@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AL AMIN POS</title>
+  <meta name="claude:search" content="Aplikasi kasir dan manajemen apotek AL AMIN POS dalam mode demo, bernuansa putih dan oranye. Pengguna masuk sebagai Owner atau kasir contoh, melihat dashboard penjualan dengan grafik, stok menipis dan obat hampir kedaluwarsa, serta mengatur logo, tampilan, pengguna dan monitoring sistem. Mirip aplikasi point of sale seperti Moka POS.">
+  <meta name="description" content="Aplikasi kasir dan manajemen Apotek Al Amin">
+  <meta name="theme-color" content="#F97316">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./img/favicon.png">
+  <link rel="apple-touch-icon" href="./img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="AL AMIN POS">
+  <link rel="preload" href="./fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./css/app.css?v=1.6.1">
+  <script>window.APP_VERSI = '1.6.1';</script>
+  <script defer src="./js/config.js?v=1.6.1"></script>
+  <script defer src="./js/inti/ikon.js?v=1.6.1"></script>
+  <script defer src="./js/inti/util.js?v=1.6.1"></script>
+  <script defer src="./js/inti/tema.js?v=1.6.1"></script>
+  <script defer src="./js/inti/api.js?v=1.6.1"></script>
+  <script defer src="./js/inti/router.js?v=1.6.1"></script>
+  <script defer src="./js/inti/shell.js?v=1.6.1"></script>
+  <script defer src="./js/inti/offline.js?v=1.6.1"></script>
+  <script defer src="./js/inti/app.js?v=1.6.1"></script>
+</head>
+<body>
+  <div id="splash" class="splash" role="status" aria-label="Memuat aplikasi">
+    <div class="splash-isi">
+      <div class="splash-logo"><img src="./img/logo.png" alt="" width="112" height="112"></div>
+      <h1 class="splash-nama">AL AMIN POS</h1>
+      <p class="splash-sub">E-Kasir &amp; Manajemen Apotek</p>
+    </div>
+    <div class="splash-kaki"><div class="splash-titik" aria-hidden="true"><i></i><i></i><i></i></div><span class="splash-versi"></span></div>
+  </div>
+  <script>
+    /* Splash (v1.6.1): logo, nama & warna dari branding tersimpan; dipindah ke <html> agar tidak terhapus saat isi <body> diganti */
+    (function () {
+      var s = document.getElementById('splash');
+      try {
+        var b = JSON.parse(localStorage.getItem('alamin_brand') || 'null');
+        if (b) {
+          if (b.logo) s.querySelector('img').src = b.logo;
+          if (b.namaApp) s.querySelector('.splash-nama').textContent = b.namaApp;
+          if (/^#[0-9a-fA-F]{6}$/.test(b.warna || '')) {
+            var n = parseInt(b.warna.slice(1), 16), terang = (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 165;
+            s.style.setProperty('--splash', b.warna); if (terang) s.classList.add('terang');
+          }
+        }
+      } catch (e) { }
+      s.querySelector('.splash-versi').textContent = 'v' + (window.APP_VERSI || '');
+      try {   // v1.6.1: belum masuk → unduh foto latar layar masuk selagi splash tampil, agar layar masuk langsung utuh
+        if (!localStorage.getItem('alamin_token')) {
+          var lebar = window.matchMedia('(min-width: 768px) and (min-aspect-ratio: 4/5)').matches, bb = b || {};
+          window.__latar = new Image(); window.__latar.src = (lebar ? bb.latarLebar : bb.latarTegak) || (lebar ? './img/latar-apotek-lebar.webp' : './img/latar-apotek-tegak.webp');
+        }
+      } catch (e) { }
+      document.documentElement.appendChild(s);
+      window.__splash0 = (window.performance && performance.now()) || 0;
+      setTimeout(function () { if (s.parentNode) { s.classList.add('hilang'); setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 500); } }, 12000);   // pengaman bila skrip gagal
+    })();
+  </script>
+  <noscript><p style="padding:24px;font-family:sans-serif">Aplikasi ini membutuhkan JavaScript. Aktifkan JavaScript di peramban Anda.</p></noscript>
+</body>
+</html>

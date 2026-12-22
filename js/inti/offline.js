@@ -1,0 +1,231 @@
+/* =====================================================================
+ * ALAMIN POS — Mesin offline-first (Tahap 2)
+ *  IDB      : penyimpanan IndexedDB sederhana (cadangan memori bila tidak tersedia)
+ *  Katalog  : salinan katalog obat di perangkat → cari & tampil instan, tetap jalan offline.
+ *             Dua bagian: master (nama, satuan, harga) & stok (jumlah, batch). Diunduh ulang
+ *             hanya bagian yang versinya berubah.
+ *  Antrean  : kotak keluar (outbox). Data yang dibuat saat offline disimpan di perangkat lalu
+ *             dikirim otomatis saat online. Setiap item membawa client_id agar server
+ *             tidak pernah mencatatnya dua kali (idempoten).
+ * ===================================================================== */
+var IDB = (function () {
+  var dbP = null, mem = {};
+  function buka() {
+    if (dbP) return dbP;
+    dbP = new Promise(function (ok) {
+      try {
+        if (!window.indexedDB) return ok(null);
+        var r = indexedDB.open('alamin_pos', 1);
+        r.onupgradeneeded = function () { if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv'); };
+        r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ok(null); }; r.onblocked = function () { ok(null); };
+      } catch (e) { ok(null); }
+    });
+    return dbP;
+  }
+  function jalankan(mode, kerja) {
+    return buka().then(function (db) {
+      if (!db) return undefined;
+      return new Promise(function (ok, gagal) {
+        var t = db.transaction('kv', mode), req = kerja(t.objectStore('kv')), hasil;
+        if (req) req.onsuccess = function () { hasil = req.result; };
+        t.oncomplete = function () { ok(hasil); }; t.onerror = t.onabort = function () { gagal(t.error); };
+      });
+    }).catch(function () { return undefined; });
+  }
+  return {
+    get: function (k) { return jalankan('readonly', function (s) { return s.get(k); }).then(function (v) { return v == null ? mem[k] : v; }); },
+    set: function (k, v) { mem[k] = v; return jalankan('readwrite', function (s) { return s.put(v, k); }); },
+    del: function (k) { delete mem[k]; return jalankan('readwrite', function (s) { return s.delete(k); }); },
+    hapusAwalan: function (awalan) {
+      Object.keys(mem).forEach(function (k) { if (k.indexOf(awalan) === 0) delete mem[k]; });
+      return jalankan('readwrite', function (s) {
+        var r = s.openCursor();
+        r.onsuccess = function () { var c = r.result; if (!c) return; if (String(c.key).indexOf(awalan) === 0) c.delete(); c.continue(); };
+        return null;
+      });
+    }
+  };
+})();
+
+/* ---------------------------------------------------------------- Katalog */
+var Katalog = {
+  m: null, s: null, P: {}, K: {}, B: {}, idxCari: [], siap: false, waktu: '', _jalan: null, _uid: null, pendengar: [],
+  kunci: function (bag) { return 'kat_' + Sesi.uid + '_' + bag; },
+  mulai: function () {
+    if (this._uid === Sesi.uid && this.siap) { this.sinkron(); return Promise.resolve(); }
+    this._uid = Sesi.uid; this.m = this.s = null; this.siap = false; this._baru = 0;
+    var self = this;
+    return Promise.all([IDB.get(this.kunci('master')), IDB.get(this.kunci('stok'))]).then(function (r) {
+      self.m = r[0] || null; self.s = r[1] || null; self.bangun(); self.sinkron();
+    });
+  },
+  // Periksa versi; unduh hanya bagian yang berubah (1 panggilan bila keduanya berubah)
+  sinkron: function (paksa) {
+    var self = this;
+    if (!Sesi.boot || navigator.onLine === false) return Promise.resolve(false);
+    if (!paksa && this._baru && Date.now() - this._baru < 30000) return Promise.resolve(false);   // baru diterima dari login/simpan
+    if (this._jalan) return this._jalan;
+    this._jalan = API.panggil('katalog.versi', paksa ? { _fresh: true } : {}, { diam: true }).then(function (v) {
+      var perlu = [];
+      if (!self.m || self.m.versi !== v.master) perlu.push(['katalog.master', {}]);
+      if (!self.s || self.s.versi !== v.stok) perlu.push(['katalog.stok', {}]);
+      if (!perlu.length) { self.waktu = v.waktu; return false; }
+      Status.atur({ sinkron: true });
+      var ambil = perlu.length === 1 ? API.panggil(perlu[0][0], {}, { diam: true }).then(function (d) { return [{ ok: true, data: d }]; })
+        : API.panggil('batch', { calls: perlu.map(function (x) { return { action: x[0], payload: {} }; }) }, { diam: true });
+      return ambil.then(function (hasil) { self.terima(perlu.map(function (x) { return x[0]; }), hasil); return true; });
+    }).catch(function () { return false; }).then(function (x) { self._jalan = null; Status.atur({ sinkron: false }); return x; });
+    return this._jalan;
+  },
+  // Hasil _sesudah dari aksi tulis (produk.simpan, stok.masuk, …) langsung dipakai tanpa panggilan tambahan
+  terima: function (aksi, hasil) {
+    var ubah = false, self = this;
+    (hasil || []).forEach(function (r, i) {
+      if (!r || !r.ok) return;
+      if (aksi[i] === 'katalog.master') { self.m = r.data; IDB.set(self.kunci('master'), r.data); ubah = true; }
+      if (aksi[i] === 'katalog.stok') { self.s = r.data; IDB.set(self.kunci('stok'), r.data); ubah = true; }
+    });
+    if (ubah) { this._baru = Date.now(); this.bangun(); this.kabari(); }
+  },
+  SESUDAH: [['katalog.master', {}], ['katalog.stok', {}]],
+  dariLogin: function (hasil) { this._uid = Sesi.uid; this.terima(['katalog.master', 'katalog.stok'], hasil); },
+  terimaSesudah: function (res) { this.terima(['katalog.master', 'katalog.stok'], res && res.sesudah); },
+  bangun: function () {
+    var self = this; this.P = {}; this.K = {}; this.B = {}; this.idxCari = [];
+    if (!this.m || !this.s) { this.siap = false; return; }
+    this.m.kategori.forEach(function (k) { self.K[k.id] = k; });
+    this.s.batch.forEach(function (b) {
+      var o = { id: b[0], pid: b[1], no: b[2], ed: b[3], sisa: b[4], hpp: b[5], masuk: b[6], sup: b[7], awal: b[8], faktur: b[9] || '', lok: (self.s.lokasi || {})[b[0]] ? 'gudang' : 'etalase' };
+      (self.B[o.pid] = self.B[o.pid] || []).push(o);
+    });
+    Object.keys(this.B).forEach(function (k) { self.B[k].sort(function (a, b) { return (a.ed || '9999') < (b.ed || '9999') ? -1 : 1; }); });   // FEFO
+    this.m.produk.forEach(function (p) {
+      p.stok = self.s.stok[p.id] || 0;
+      self.P[p.id] = p;
+      self.idxCari.push([p, [p.nama, p.zat, p.kode, p.barcode, p.rak, (self.K[p.kat] || {}).nama].concat(p.satuan.map(function (s) { return s[3]; })).join(' ').toLowerCase()]);
+    });
+    this.terapkanAntrean_();
+    this.siap = true; this.waktu = this.s.waktu || this.m.waktu || '';
+  },
+  // Penjualan yang masih di antrean sudah mengambil barang dari rak: kurangi stok lokal (FEFO) sampai server mengonfirmasi
+  terapkanAntrean_: function () {
+    var self = this;
+    (window.Antrean ? Antrean.daftar : []).forEach(function (it) {
+      if (it.aksi !== 'penjualan.simpan') return;
+      var hari = String(it.payload.waktu || '').slice(0, 10) || Fmt.hariIni();
+      (it.payload.baris || []).forEach(function (b) {
+        var p = self.P[b.pid]; if (!p) return;
+        var q = (+b.qty || 0) * (+b.isi || 1); p.stok -= q;
+        ['etalase', 'gudang'].forEach(function (lok) {          // v7: sama dengan server — Etalase dulu, kekurangan dari Gudang
+          (self.B[b.pid] || []).forEach(function (bt) { if (q <= 0 || bt.lok !== lok || bt.sisa <= 0 || (bt.ed && bt.ed < hari)) return; var a = Math.min(q, bt.sisa); bt.sisa -= a; q -= a; });
+        });
+      });
+    });
+  },
+  // Potongan stok yang dikirim server sesudah penjualan tersimpan: katalog tetap sinkron tanpa unduh ulang
+  tambal: function (stok) {
+    if (!stok || !this.s) return;
+    var s = this.s, pids = {};
+    (stok.pids || []).forEach(function (id) { pids[id] = 1; });
+    Object.keys(stok.produk || {}).forEach(function (id) { s.stok[id] = stok.produk[id]; });
+    s.batch = s.batch.filter(function (b) { return !pids[b[1]]; }).concat(stok.batch || []);
+    if (stok.lokasi) { s.lokasi = s.lokasi || {}; Object.keys(stok.lokasi).forEach(function (id) { s.lokasi[id] = stok.lokasi[id]; }); }
+    if (stok.versi) s.versi = stok.versi;
+    IDB.set(this.kunci('stok'), s); this.bangun(); this.kabari();
+  },
+  kabari: function () {
+    this.pendengar.forEach(function (f) { try { f(); } catch (e) { } });
+    if (!(Router.kini && Router.kini.def && Router.kini.def.pakaiKatalog)) return;
+    var a = document.activeElement;
+    if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && $('#isi') && $('#isi').contains(a)) {   // sedang mengetik: segarkan setelah selesai
+      a.addEventListener('blur', function () { Router.segarkanDiam(); }, { once: true });
+    } else Router.segarkanDiam();
+  },
+  hapus: function () { var u = Sesi.uid; this.m = this.s = null; this.P = {}; this.siap = false; this._uid = null; this._baru = 0; return IDB.hapusAwalan('kat_' + u + '_'); },
+  // ---- bantuan baca ----
+  produk: function (id) { return this.P[id] || null; },
+  batch: function (id) { return this.B[id] || []; },
+  semua: function () { return this.m ? this.m.produk : []; },
+  kategori: function () { return this.m ? this.m.kategori : []; },
+  hargaGol: function () { return (this.m && this.m.hargaGol) || {}; },              // v7: potongan % per golongan pelanggan
+  cari: function (q, opsi) {
+    opsi = opsi || {}; q = String(q || '').trim().toLowerCase();
+    var hasil = this.idxCari;
+    if (opsi.aktif !== false) hasil = hasil.filter(function (x) { return x[0].aktif !== false; });
+    if (opsi.kat) hasil = hasil.filter(function (x) { return x[0].kat === opsi.kat; });
+    if (!q) return hasil.map(function (x) { return x[0]; });
+    var persis = hasil.filter(function (x) { return x[0].barcode === q || x[0].kode.toLowerCase() === q || x[0].satuan.some(function (s) { return s[3] === q; }); });
+    if (persis.length) return persis.map(function (x) { return x[0]; });
+    var kata = q.split(/\s+/);
+    return hasil.filter(function (x) { return kata.every(function (k) { return x[1].indexOf(k) > -1; }); })
+      .map(function (x) { return x[0]; })
+      .sort(function (a, b) { var A = a.nama.toLowerCase().indexOf(kata[0]) === 0, B = b.nama.toLowerCase().indexOf(kata[0]) === 0; return (B - A) || a.nama.localeCompare(b.nama); });
+  }
+};
+
+/* ---------------------------------------------------------------- Antrean (outbox) */
+var Antrean = {
+  daftar: [], sibuk: false, _uid: null,
+  SIAP: {},      // aksi → fungsi(payload) dipanggil tepat sebelum dikirim (mis. menyisipkan versi stok terkini)
+  SELESAI: {},   // aksi → fungsi(data, item) setelah server menerima (mis. menambal katalog)
+  kunci: function () { return 'antre_' + Sesi.uid; },
+  mulai: function () {
+    var self = this;
+    if (this._uid === Sesi.uid) { this.proses(); return Promise.resolve(); }
+    this._uid = Sesi.uid;
+    return IDB.get(this.kunci()).then(function (d) { self.daftar = d || []; self.lapor(); if (Katalog.siap && self.daftar.length) { Katalog.bangun(); Katalog.kabari(); } self.proses(); });
+  },
+  simpan: function () { return IDB.set(this.kunci(), this.daftar); },
+  menunggu: function () { return this.daftar.filter(function (x) { return x.status !== 'gagal'; }).length; },
+  gagal: function () { return this.daftar.filter(function (x) { return x.status === 'gagal'; }); },
+  lapor: function () { Status.atur({ antre: this.menunggu(), gagalSinkron: this.gagal().length }); },
+  tambah: function (aksi, payload, label) {
+    var id = (payload && payload.client_id) || ('c-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)));
+    var item = { id: id, aksi: aksi, label: label || aksi, payload: Object.assign({}, payload, { client_id: id }), dibuat: new Date().toISOString(), coba: 0, status: 'antre', pesan: '' };
+    this.daftar.push(item);
+    var self = this;
+    return this.simpan().then(function () { self.lapor(); self.proses(); return item; });
+  },
+  proses: function () {
+    var self = this;
+    if (this.sibuk || navigator.onLine === false || !Sesi.boot) return Promise.resolve();
+    var antre = this.daftar.filter(function (x) { return x.status !== 'gagal'; });
+    if (!antre.length) return Promise.resolve();
+    this.sibuk = true; Status.atur({ sinkron: true });
+    var i = 0, berhenti = false, dicoba = {};
+    function satu() {
+      if (berhenti || i >= antre.length) return Promise.resolve();
+      var it = antre[i++]; dicoba[it.id] = 1;
+      var payload = self.SIAP[it.aksi] ? self.SIAP[it.aksi](Object.assign({}, it.payload)) : it.payload;
+      return API.panggil(it.aksi, payload, { diam: true }).then(function (data) {
+        self.daftar = self.daftar.filter(function (x) { return x.id !== it.id; });
+        if (self.SELESAI[it.aksi]) try { self.SELESAI[it.aksi](data, it); } catch (e) { console.error(e); }
+      }, function (er) {
+        it.coba++;
+        if (er.code === 'JARINGAN' || er.code === 'SERVER_BUSY' || er.code === 'AUTH_REQUIRED') berhenti = true;   // coba lagi nanti, urutan tetap
+        else { it.status = 'gagal'; it.pesan = er.message; }                                                            // ditolak server: perlu ditinjau
+      }).then(function () { return self.simpan(); }).then(satu);
+    }
+    return satu().then(function () {
+      self.sibuk = false; Status.atur({ sinkron: false }); self.lapor();
+      if (!berhenti && self.daftar.some(function (x) { return x.status !== 'gagal' && !dicoba[x.id]; })) setTimeout(function () { self.proses(); }, 30);   // ada item baru selama mengirim
+    });
+  },
+  ulangi: function (id) { this.daftar.forEach(function (x) { if (x.id === id) { x.status = 'antre'; x.pesan = ''; } }); var s = this; return this.simpan().then(function () { s.lapor(); return s.proses(); }); },
+  buang: function (id) { this.daftar = this.daftar.filter(function (x) { return x.id !== id; }); var s = this; return this.simpan().then(function () { s.lapor(); }); }
+};
+
+/* Kait antrean untuk penjualan & kasir (selalu terpasang, juga bila layar kasir belum dibuka) */
+Antrean.SIAP['penjualan.simpan'] = function (p) { p.versi_stok = Katalog.s ? Katalog.s.versi : ''; return p; };
+Antrean.SELESAI['penjualan.simpan'] = function (d, it) { if (d && d.stok) Katalog.tambal(d.stok); if (window.Kasir) Kasir.setelahSinkron(d, it); };
+['shift.buka', 'shift.kas', 'tagihan.simpan', 'tagihan.hapus'].forEach(function (a) { Antrean.SELESAI[a] = function (d, it) { if (window.Kasir) Kasir.setelahSinkron(d, it); }; });
+
+/* Pemicu sinkron: online kembali, tab terlihat lagi, dan berkala (adaptif: 60 dtk aktif, 180 dtk diam) */
+(function () {
+  var aktif = Date.now();
+  ['pointerdown', 'keydown'].forEach(function (e) { document.addEventListener(e, function () { aktif = Date.now(); }, { passive: true }); });
+  function jalan() { if (!Sesi.boot || document.hidden) return; Antrean.proses(); Katalog.sinkron(); }
+  window.addEventListener('online', function () { setTimeout(jalan, 800); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) jalan(); });
+  (function detak() { setTimeout(function () { jalan(); detak(); }, Date.now() - aktif > 120000 ? 180000 : 60000); })();
+})();

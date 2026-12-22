@@ -1,0 +1,23 @@
+{
+  "name": "AL AMIN POS",
+  "short_name": "AL AMIN POS",
+  "description": "Kasir & manajemen Apotek Al Amin",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F97316",
+  "theme_color": "#F97316",
+  "lang": "id",
+  "categories": ["business", "medical", "productivity"],
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Dashboard", "url": "./#/dashboard", "icons": [{ "src": "img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Monitoring Sistem", "url": "./#/pengaturan/monitoring", "icons": [{ "src": "img/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

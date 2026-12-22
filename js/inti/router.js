@@ -1,0 +1,108 @@
+/* =====================================================================
+ * ALAMIN POS — Router instan (kontrak gas-scale-turbo2 §4.5)
+ *  - Skrip halaman dimuat saat dibutuhkan (code-splitting tanpa build)
+ *  - Skeleton hanya bila render > 90 ms (data dari cache tampil tanpa kedip)
+ *  - Penjaga seq: respons lambat halaman lama tidak menimpa halaman baru
+ *  - segarkanDiam(): data baru masuk tanpa kedip, posisi gulir tetap
+ *  - Prefetch saat kursor/jari mendekati menu
+ * ===================================================================== */
+var Halaman = {};
+var HST = {};   // state filter/tab per halaman (dibersihkan saat ganti pengguna)
+var Router = {
+  seq: 0, kini: null,
+  SKRIP: { dashboard: ['js/hal/grafik.js', 'js/hal/dashboard.js'], pengaturan: ['js/hal/pengaturan.js'], profil: ['js/hal/pengaturan.js'],
+    library: ['js/hal/barang.js', 'js/hal/library.js'], kasir: ['js/logika/hitung.js', 'js/hal/barang.js', 'js/hal/struk.js', 'js/hal/kasir.js'], inventori: ['js/hal/barang.js', 'js/hal/retur.js', 'js/hal/mutasi.js', 'js/hal/inventori.js'], cekstok: ['js/hal/barang.js', 'js/hal/mutasi.js', 'js/hal/cekstok.js'],
+    riwayat: ['js/logika/hitung.js', 'js/hal/struk.js', 'js/hal/retur.js', 'js/hal/riwayat.js'], supplier: ['js/hal/barang.js', 'js/hal/retur.js', 'js/hal/suratpesanan.js', 'js/hal/supplier.js'],
+    pelanggan: ['js/hal/pelanggan.js'], pengeluaran: ['js/hal/pengeluaran.js'], kas: ['js/hal/kas.js'], laporan: ['js/hal/grafik.js', 'js/hal/ekspor.js', 'js/hal/laporan.js'] },
+  daftar: function (id, def) { Halaman[id] = def; },
+  parse: function () {
+    var h = location.hash.replace(/^#\/?/, ''), bagian = h.split('?'), jalur = bagian[0].split('/'), q = {};
+    (bagian[1] || '').split('&').forEach(function (x) { if (!x) return; var kv = x.split('='); q[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || ''); });
+    return { id: jalur[0] || '', sub: jalur[1] || '', q: q };
+  },
+  ke: function (hash) { if (location.hash === hash) Router.tampilkan(); else location.hash = hash; },
+  menuIzin: function (id) { var m = (Sesi.boot && Sesi.boot.menu) || []; return m.filter(function (x) { return x.id === id; })[0] || null; },
+  awal: function () { var m = (Sesi.boot && Sesi.boot.menu) || []; var siap = m.filter(function (x) { return x.siap; }); return (siap[0] || m[0] || { id: 'profil' }).id; },
+  siapkan: function (id) {
+    var m = Router.menuIzin(id);
+    var skrip = m && !m.siap ? ['js/hal/segera.js'] : (Router.SKRIP[id] || ['js/hal/segera.js']);
+    return skrip.reduce(function (p, s) { return p.then(function () { return Skrip.muat(s); }); }, Promise.resolve())
+      .then(function () { return m && !m.siap ? Halaman.segera : (Halaman[id] || Halaman.segera); });
+  },
+  tampilkan: function (o) {
+    o = o || {};
+    if (!Sesi.boot) return;
+    var r = Router.parse();
+    if (!r.id) { location.replace('#/' + Router.awal()); return; }
+    var m = Router.menuIzin(r.id);
+    if (!m) { if (r.id !== 'login') Toast.info('Menu itu tidak tersedia untuk akun Anda.'); location.replace('#/' + Router.awal()); return; }
+    var seq = ++Router.seq, t0 = performance.now(), isi = $('#isi');
+    if (Router.kini && Router.kini.r.id === r.id && !o.diam) o.tetapGulir = o.tanpaGerak = true;   // pindah tab/filter di halaman yang sama: posisi gulir tetap
+    Shell.aktifkan(r.id, m.judul);
+    if (!o.diam) Tarik.tutup();
+    var dariCache = true, skeleton = null;
+    if (!o.diam && !o.tanpaGerak) skeleton = setTimeout(function () { if (seq === Router.seq) { dariCache = false; isi.innerHTML = Router.kerangka((Halaman[r.id] || {}).kerangka); } }, 90);
+    Router.siapkan(r.id).then(function (def) {
+      if (seq !== Router.seq) return;
+      var wadah = document.createElement('div'); wadah.className = 'isi-hal';
+      var nanti = [], dengar = [];
+      var ctx = {
+        id: r.id, sub: r.sub, q: r.q, el: wadah, menu: m, seq: seq,
+        basi: function () { return seq !== Router.seq; },
+        nanti: function (fn) { nanti.push(fn); },
+        on: function (ev, sel, fn) { dengar.push([ev, sel, fn]); },
+        aksi: function (nama, fn) { dengar.push(['click', '[data-aksi="' + nama + '"]', fn]); }
+      };
+      Router.kini = { r: r, def: def, ctx: ctx };
+      return Promise.resolve(def.render(ctx)).then(function () {
+        clearTimeout(skeleton);
+        if (ctx.basi()) return;
+        dengar.forEach(function (d) { wadah.addEventListener(d[0], function (e) { var t = d[1] ? e.target.closest(d[1]) : wadah; if (t && wadah.contains(t)) d[2](e, t); }); });
+        var gulir = window.scrollY, gerak = !o.diam && !o.tanpaGerak, vt = gerak && Gerak.vt();
+        if (!gerak || vt) wadah.style.animation = 'none';          // v1.5.1: silang-pudar View Transitions; tanpa itu animasi CSS "masuk"
+        Gerak.tukar(function () {
+          if (seq !== Router.seq) return;
+          isi.innerHTML = ''; isi.appendChild(wadah); isi.setAttribute('data-hal', r.id);
+          if (o.diam || o.tetapGulir) window.scrollTo(0, gulir); else window.scrollTo(0, 0);
+          nanti.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
+          if (!o.diam) Kinerja.catatNav(r.id + (r.sub ? '/' + r.sub : ''), performance.now() - t0, dariCache);
+        }, vt);
+      });
+    }).catch(function (er) {
+      clearTimeout(skeleton);
+      if (seq !== Router.seq) return;
+      console.error(er);
+      isi.innerHTML = '<div class="kartu kosong">' + ik('circle-alert') + '<h3 style="margin-bottom:6px">Halaman gagal dimuat</h3><p class="redup">' + esc(er.message || er) +
+        '</p><button class="btn utama" style="margin-top:16px" onclick="Router.tampilkan()">' + ik('refresh-cw', 's') + 'Coba lagi</button></div>';
+    });
+  },
+  segarkanDiam: debounce(function () { if (Router.kini && !Modal.tumpuk.length) Router.tampilkan({ diam: true }); }, 120),
+  muatUlang: function () { var w = $('#isi .isi-hal'); if (w) w.classList.add('memuat-ulang'); Router.tampilkan({ diam: true }); },
+  kerangka: function (jenis) {
+    var k = function (w, h, extra) { return '<div class="kerangka" style="width:' + w + ';height:' + h + 'px;' + (extra || '') + '"></div>'; };
+    if (jenis === 'dashboard') return '<div class="kerangka-hal">' + k('100%', 110) + '<div class="grid g-3">' + [1, 2, 3, 4, 5, 6].map(function () { return k('100%', 150, 'border-radius:16px'); }).join('') + '</div><div class="grid g-2">' + k('100%', 280) + k('100%', 280) + '</div></div>';
+    return '<div class="kerangka-hal">' + k('40%', 34) + k('100%', 90) + '<div class="grid g-2">' + k('100%', 220) + k('100%', 220) + '</div></div>';
+  }
+};
+window.addEventListener('hashchange', function () { Modal.tumpuk.slice().forEach(function (m) { m.tutup(); }); Router.tampilkan(); });
+/* Tautan internal diproses sendiri: klik bawaan browser bisa menggulir ke atas sebelum router bekerja (tab di halaman yang sama jadi melompat) */
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
+  e.preventDefault();
+  var h = a.getAttribute('href'); if (location.hash !== h) location.hash = h;
+});
+
+/* Prefetch niat: kursor masuk / jari menyentuh / fokus pada tautan menu → muat skrip & data lebih dulu */
+(function () {
+  var niat = {};
+  ['mouseover', 'touchstart', 'focusin'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var a = e.target.closest && e.target.closest('a[href^="#/"]'); if (!a || !Sesi.boot) return;
+      var id = a.getAttribute('href').slice(2).split(/[?\/]/)[0];
+      if (!Router.menuIzin(id) || Date.now() - (niat[id] || 0) < 30000) return;
+      niat[id] = Date.now();
+      Router.siapkan(id).then(function (def) { if (def && def.muat) Data.prefetch(def.muat({}), true); }).catch(function () { });
+    }, { passive: true });
+  });
+})();
