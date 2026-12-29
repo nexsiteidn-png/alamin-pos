@@ -9,7 +9,6 @@ var Shell = {
     var ciut = false; try { ciut = localStorage.getItem('alamin_ciut') === '1'; } catch (e) { }
     Gerak.ganti(function () {
     document.body.innerHTML =
-        '<div class="progres" id="progres"></div>' +
         '<div class="app' + (ciut ? ' ciut' : '') + '" id="app">' +
         '<aside class="sisi" aria-label="Menu utama">' +
         '  <div class="sisi-merek"><img class="logo-app" src="' + esc(b.logo) + '" alt=""><div class="nm"><b class="nama-app">' + esc(b.namaApp) + '</b><small class="sub-app">' + esc(b.subNama) + '</small></div>' +
@@ -84,7 +83,7 @@ var Shell = {
     $('#swGelap').onchange = function (e) { Tema.gantiModePerangkat(e.target.checked); };
     $$('[data-keluar]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); Shell.keluar(); }; });
     $('#btnAkun').onclick = function () { Shell.menuAkun(this); };
-    $('#btnNotif').onclick = function () { Shell.notif(this); };
+    $('#btnNotif').onclick = Shell.notif;
     $('#btnBantu').onclick = Shell.bantuan;
     $('#statusSinkron').onclick = Shell.sinkron; $('#statusSinkron').setAttribute('role', 'button'); $('#statusSinkron').tabIndex = 0;
     $('#menuBawah').addEventListener('click', function (e) { if (e.target.closest('#btnLainnya')) Shell.lainnya(); });
@@ -95,7 +94,7 @@ var Shell = {
   },
   INDEKS: [
     ['Toko & Identitas Apotek', 'pengaturan/toko', 'store'], ['Tampilan, Logo & Nama Aplikasi', 'pengaturan/tampilan', 'palette'], ['Pengguna & Hak Akses', 'pengaturan/pengguna', 'users'],
-    ['Integrasi Login Google & WhatsApp', 'pengaturan/integrasi', 'key-round'], ['Monitoring Sistem', 'pengaturan/monitoring', 'gauge'], ['Data & Cadangan · Hapus Data Demo', 'pengaturan/data', 'database'],
+    ['Notifikasi HP, WhatsApp & Email', 'pengaturan/notifikasi', 'bell-ring'], ['Integrasi Login Google & WhatsApp', 'pengaturan/integrasi', 'key-round'], ['Monitoring Sistem', 'pengaturan/monitoring', 'gauge'], ['Data & Cadangan · Hapus Data Demo', 'pengaturan/data', 'database'],
     ['Profil Saya · Foto', 'pengaturan/profil', 'user']
   ],
   cari: function (input) {
@@ -123,19 +122,33 @@ var Shell = {
     t.querySelector('[data-gelap]').onclick = function () { Tema.gantiModePerangkat(!Tema.gelap()); var sw = $('#swGelap'); if (sw) sw.checked = Tema.gelap(); };
     var p = t.querySelector('[data-pasang]'); if (p) p.onclick = App.pasang;
   },
-  notif: function (btn) {
-    var b = (Sesi.boot && Sesi.boot.badge) || {}, isi = '';
-    if (b.stokMenipis) isi += '<a href="#/' + (Router.menuIzin('inventori') ? 'inventori' : 'dashboard') + '">' + ik('package', 's') + '<span><b>' + b.stokMenipis + ' produk</b> stok menipis</span></a>';
-    if (b.hampirED) isi += '<a href="#/inventori/batch">' + ik('hourglass', 's') + '<span><b>' + b.hampirED + ' batch</b> kedaluwarsa ≤ 90 hari</span></a>';
-    if (b.laporanStok) isi += '<a href="#/inventori">' + ik('message-circle', 's') + '<span><b>' + b.laporanStok + ' laporan</b> stok dari kasir</span></a>';
-    if (b.spMenunggu && Router.menuIzin('supplier')) isi += '<a href="#/supplier/sp">' + ik('file-signature', 's') + '<span><b>' + b.spMenunggu + ' Surat Pesanan</b> menunggu persetujuan apoteker</span></a>';
-    if (b.jatuhTempo) isi += '<a href="#/supplier">' + ik('wallet', 's') + '<span><b>' + b.jatuhTempo + ' faktur PBF</b> ' + (b.lewatTempo ? b.lewatTempo + ' lewat jatuh tempo' : 'jatuh tempo ≤ 7 hari') + '</span></a>';
-    if (b.perluPindah) isi += '<a href="#/' + (Router.menuIzin('inventori') ? 'inventori/mutasi' : 'cekstok?pindah=1') + '">' + ik('move', 's') + '<span><b>' + b.perluPindah + ' obat</b> perlu dipindah dari Gudang ke Etalase</span></a>';
-    if (b.piutangTempo && Router.menuIzin('pelanggan')) isi += '<a href="#/pelanggan/piutang">' + ik('hand-coins', 's') + '<span><b>' + b.piutangTempo + ' piutang</b> ' + (b.piutangLewat ? b.piutangLewat + ' lewat jatuh tempo' : 'jatuh tempo ≤ 7 hari') + '</span></a>';
-    if (Status.antre) isi += '<button data-sinkron>' + ik('refresh-cw', 's') + '<span><b>' + Status.antre + ' data</b> menunggu dikirim</span></button>';
-    Tarik.buka(btn, '<div class="kepala-tarik"><b>Notifikasi</b></div>' + (isi || '<div class="kosong kecil" style="padding:14px">' + ik('bell') + 'Belum ada notifikasi.</div>'), true);
-    var sk = Tarik.aktif.querySelector('[data-sinkron]'); if (sk) sk.onclick = Shell.sinkron;
+  /* v1.7.0: popup di tengah layar. Tiap baris mengarah ke halaman terkait. */
+  notif: function () {
+    var b = (Sesi.boot && Sesi.boot.badge) || {}, L = [], M = Router.menuIzin;
+    if (b.lewatTempo || b.jatuhTempo) L.push(['#/supplier', 'wallet', b.lewatTempo ? 'bahaya' : 'waspada', b.jatuhTempo + ' faktur PBF', b.lewatTempo ? b.lewatTempo + ' sudah lewat jatuh tempo' : 'Jatuh tempo dalam 7 hari']);
+    if (b.piutangTempo && M('pelanggan')) L.push(['#/pelanggan/piutang', 'hand-coins', b.piutangLewat ? 'bahaya' : 'waspada', b.piutangTempo + ' piutang pelanggan', b.piutangLewat ? b.piutangLewat + ' sudah lewat jatuh tempo' : 'Jatuh tempo dalam 7 hari']);
+    if (b.stokMenipis) L.push(['#/' + (M('inventori') ? 'inventori' : 'dashboard'), 'package', 'waspada', b.stokMenipis + ' produk menipis', 'Stok di bawah batas minimum']);
+    if (b.hampirED) L.push(['#/inventori/batch', 'hourglass', 'waspada', b.hampirED + ' batch hampir kedaluwarsa', 'Kedaluwarsa dalam 90 hari']);
+    if (b.laporanStok) L.push(['#/inventori', 'message-circle', 'info', b.laporanStok + ' laporan stok', 'Dari kasir, menunggu ditinjau']);
+    if (b.spMenunggu && M('supplier')) L.push(['#/supplier/sp', 'file-signature', 'info', b.spMenunggu + ' Surat Pesanan', 'Menunggu persetujuan apoteker']);
+    if (b.perluPindah) L.push(['#/' + (M('inventori') ? 'inventori/mutasi' : 'cekstok?pindah=1'), 'move', '', b.perluPindah + ' obat perlu dipindah', 'Dari Gudang ke Etalase']);
+    var ps = window.Push ? Push.status() : 'demo';
+    Modal.buka({
+      judul: 'Notifikasi', tengah: true, kelas: 'modal-notif',
+      isi: (L.length ? L.map(function (x) { return '<a class="nt-i" href="' + x[0] + '"><span class="nt-ikon ' + x[2] + '">' + ik(x[1], 's') + '</span><span class="nt-teks"><b>' + esc(x[3]) + '</b><small>' + esc(x[4]) + '</small></span>' + ik('chevron-right', 's') + '</a>'; }).join('') : '') +
+        (Status.antre ? '<button class="nt-i" data-sinkron><span class="nt-ikon info">' + ik('refresh-cw', 's') + '</span><span class="nt-teks"><b>' + Status.antre + ' data menunggu dikirim</b><small>Terkirim otomatis saat online</small></span>' + ik('chevron-right', 's') + '</button>' : '') +
+        (!L.length && !Status.antre ? '<div class="kosong kecil" style="padding:26px 14px">' + ik('circle-check') + '<b>Semua beres</b><br>Belum ada yang perlu ditindaklanjuti.</div>' : '') +
+        (ps === 'demo' || ps === 'tidak' ? '' : '<div class="nt-luar">' + ik(ps === 'aktif' ? 'bell-ring' : 'bell-off', 's') + '<span>' + (ps === 'aktif' ? 'Kabar penting juga masuk ke panel notifikasi perangkat ini.' : 'Terima kabar ini walau aplikasi ditutup.') + '</span><a class="btn kecil" href="' + Push.halaman() + '">' + (ps === 'aktif' ? 'Atur' : 'Aktifkan') + '</a></div>'),
+      saatBuka: function (lp, m) {
+        lp.addEventListener('click', function (e) { if (e.target.closest('a[href]')) m.tutup(); if (e.target.closest('[data-sinkron]')) { m.tutup(); Shell.sinkron(); } });
+      }
+    });
   },
+  /* Lencana & menu terbaru dari server (setelah kabar masuk, setelah sinkron, atau izin akun berubah) */
+  segarkanLencana: debounce(function () {
+    if (!Sesi.boot || navigator.onLine === false) return;
+    API.panggil('auth.boot', {}, { diam: true }).then(function (b) { if (Sesi.boot && hashData(b) !== hashData(Sesi.boot)) { Sesi.terapkanBoot(b); Shell.gambarMenu(); } }).catch(function () { });
+  }, 1200),
   lainnya: function () {
     var menu = Sesi.boot.menu.slice(4), me = Sesi.me;
     Modal.buka({
@@ -156,9 +169,9 @@ var Shell = {
     Modal.buka({
       judul: 'Bantuan & pintasan',
       isi: '<div class="daftar">' +
-        [['/', 'Fokus ke kolom cari'], ['Esc', 'Tutup jendela / menu'], ['Alt + 1…9', 'Pindah ke menu ke-1 sampai ke-9'], ['F1–F5', 'Pintasan layar kasir (aktif di Tahap 3)']]
+        [['/', 'Fokus ke kolom cari'], ['Esc', 'Tutup jendela / menu'], ['Alt + 1…9', 'Pindah ke menu ke-1 sampai ke-9'], ['Ketik / scan', 'Di layar kasir, langsung masuk ke kolom cari']]
           .map(function (x) { return '<div class="daftar-i"><code class="kode" style="min-width:86px;text-align:center">' + x[0] + '</code><span class="tengah">' + x[1] + '</span></div>'; }).join('') +
-        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · Tahap pengembangan 1.</div>'
+        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.2</b></div>'
     });
   },
   keluar: function () {
@@ -178,7 +191,7 @@ var Shell = {
           return '<div class="daftar-i"><span class="chip ' + (x.status === 'gagal' ? 'bahaya' : 'waspada') + '" style="height:22px">' + (x.status === 'gagal' ? 'Ditolak' : 'Menunggu') + '</span><div class="tengah"><b class="kecil">' + esc(x.label) + '</b><small>' + esc(new Date(x.dibuat).toLocaleString('id-ID')) + (x.pesan ? ' · ' + esc(x.pesan) : '') + '</small></div>' +
             (x.status === 'gagal' ? '<button class="btn kecil" data-ulang="' + esc(x.id) + '">Ulangi</button><button class="btn kecil ikon hantu" data-buang="' + esc(x.id) + '" title="Buang">' + ik('trash-2', 's') + '</button>' : '') + '</div>';
         }).join('') + '</div>' : '<div class="kosong kecil">' + ik('circle-check') + 'Semua data sudah terkirim.</div>') +
-        '<p class="mini redup" style="margin-top:12px">Data yang dibuat saat offline (mis. laporan stok, dan transaksi kasir di Tahap 3) disimpan di perangkat lalu dikirim otomatis begitu online. Server menolak data ganda, jadi aman bila terkirim ulang.</p>';
+        '<p class="mini redup" style="margin-top:12px">Data yang dibuat saat offline (penjualan, shift, bill, stok masuk, opname, mutasi, pengeluaran, pelanggan, laporan stok) disimpan di perangkat lalu dikirim otomatis begitu online. Server menolak data ganda, jadi aman bila terkirim ulang.</p>';
     };
     Modal.buka({ judul: 'Status sinkronisasi', isi: '<div id="isiSinkron">' + isi() + '</div>',
       kaki: '<button class="btn" data-tutup>Tutup</button><button class="btn utama" id="btnSinkronSekarang"' + (Status.online ? '' : ' disabled') + '>' + ik('refresh-cw', 's') + 'Sinkronkan sekarang</button>',
@@ -191,7 +204,7 @@ var Shell = {
         });
         lp.querySelector('#btnSinkronSekarang').onclick = function () {
           var btn = this; Form.sibuk(btn, true, 'Menyinkronkan…');
-          Promise.all([Antrean.proses(), Katalog.sinkron(true)]).then(function () { Form.sibuk(btn, false); segar(); Toast.sukses('Sinkronisasi selesai.'); });
+          Promise.all([Antrean.proses(), Katalog.sinkron(true), Shell.segarkanLencana()]).then(function () { Form.sibuk(btn, false); segar(); Toast.sukses('Sinkronisasi selesai.'); });
         };
       } });
   }

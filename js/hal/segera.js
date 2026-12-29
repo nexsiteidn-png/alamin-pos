@@ -5,7 +5,7 @@
 (function () {
   var RENCANA = {
     kasir: ['Grid produk bergambar, cari nama dagang/zat aktif, scan barcode (kamera & scanner USB)', 'Multi-satuan (Tablet/Strip/Box) dengan potong stok otomatis FEFO',
-      'Bayar Tunai (kalkulator kembalian), QRIS, Transfer, Kartu', 'Simpan Tagihan, Billing List, Split Bill, input nominal Custom', 'Mode resep: data pasien & dokter, obat golongan khusus wajib data resep',
+      'Bayar Tunai (kalkulator kembalian), QRIS, Transfer, Kartu', 'Simpan Bill, Daftar Bill, Split Bill, input nominal Custom', 'Mode resep: data pasien & dokter, obat golongan khusus wajib data resep',
       'Tetap jalan saat offline — transaksi tersimpan di perangkat lalu disinkronkan', 'Cetak struk thermal 58/80 mm, kirim struk via WhatsApp', 'Pintasan F1–F5 & Esc di desktop, keranjang bottom-sheet di HP', 'Tutup shift & hitung laci kasir'],
     library: ['Daftar produk dengan foto, kategori berinisial, harga jual per satuan', 'Tambah/ubah/nonaktifkan produk & unggah foto kemasan', 'Kategori, satuan konversi, dan produk favorit'],
     cekstok: ['Cari obat cepat: nama dagang, zat aktif, barcode, atau nomor rak', 'Sisa stok per satuan & tanggal kedaluwarsa terdekat', 'Harga jual (tanpa harga modal — khusus Owner)'],

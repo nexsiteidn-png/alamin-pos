@@ -39,7 +39,7 @@ var Router = {
     var seq = ++Router.seq, t0 = performance.now(), isi = $('#isi');
     if (Router.kini && Router.kini.r.id === r.id && !o.diam) o.tetapGulir = o.tanpaGerak = true;   // pindah tab/filter di halaman yang sama: posisi gulir tetap
     Shell.aktifkan(r.id, m.judul);
-    if (!o.diam) Tarik.tutup();
+    if (!o.diam) { Tarik.tutup(); Data.dipakai = {}; }              // v1.7.0: hanya data milik halaman yang terbuka yang boleh memicu gambar ulang
     var dariCache = true, skeleton = null;
     if (!o.diam && !o.tanpaGerak) skeleton = setTimeout(function () { if (seq === Router.seq) { dariCache = false; isi.innerHTML = Router.kerangka((Halaman[r.id] || {}).kerangka); } }, 90);
     Router.siapkan(r.id).then(function (def) {
@@ -54,19 +54,20 @@ var Router = {
         aksi: function (nama, fn) { dengar.push(['click', '[data-aksi="' + nama + '"]', fn]); }
       };
       Router.kini = { r: r, def: def, ctx: ctx };
+      Data.mulaiHalaman(o.tunggu);
       return Promise.resolve(def.render(ctx)).then(function () {
         clearTimeout(skeleton);
         if (ctx.basi()) return;
         dengar.forEach(function (d) { wadah.addEventListener(d[0], function (e) { var t = d[1] ? e.target.closest(d[1]) : wadah; if (t && wadah.contains(t)) d[2](e, t); }); });
-        var gulir = window.scrollY, gerak = !o.diam && !o.tanpaGerak, vt = gerak && Gerak.vt();
-        if (!gerak || vt) wadah.style.animation = 'none';          // v1.5.1: silang-pudar View Transitions; tanpa itu animasi CSS "masuk"
-        Gerak.tukar(function () {
+        var gulir = window.scrollY, gerak = !o.diam && !o.tanpaGerak;
+        if (!gerak) wadah.style.animation = 'none';                // v1.7.0: hanya pudar-masuk singkat (compositor); tidak lagi memotret seluruh layar
+        (function () {
           if (seq !== Router.seq) return;
-          isi.innerHTML = ''; isi.appendChild(wadah); isi.setAttribute('data-hal', r.id);
+          isi.replaceChildren(wadah); isi.setAttribute('data-hal', r.id);
           if (o.diam || o.tetapGulir) window.scrollTo(0, gulir); else window.scrollTo(0, 0);
           nanti.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
           if (!o.diam) Kinerja.catatNav(r.id + (r.sub ? '/' + r.sub : ''), performance.now() - t0, dariCache);
-        }, vt);
+        })();
       });
     }).catch(function (er) {
       clearTimeout(skeleton);
@@ -76,8 +77,13 @@ var Router = {
         '</p><button class="btn utama" style="margin-top:16px" onclick="Router.tampilkan()">' + ik('refresh-cw', 's') + 'Coba lagi</button></div>';
     });
   },
-  segarkanDiam: debounce(function () { if (Router.kini && !Modal.tumpuk.length) Router.tampilkan({ diam: true }); }, 120),
-  muatUlang: function () { var w = $('#isi .isi-hal'); if (w) w.classList.add('memuat-ulang'); Router.tampilkan({ diam: true }); },
+  segarkanDiam: debounce(function () {
+    if (!Router.kini || Modal.tumpuk.length) return;
+    var a = document.activeElement, isi = $('#isi');
+    if (a && isi && isi.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { a.addEventListener('blur', function () { Router.segarkanDiam(); }, { once: true }); return; }   // sedang mengetik: jangan diganggu
+    Router.tampilkan({ diam: true });
+  }, 120),
+  muatUlang: function () { var w = $('#isi .isi-hal'); if (w) w.classList.add('memuat-ulang'); Router.tampilkan({ diam: true, tunggu: true }); },
   kerangka: function (jenis) {
     var k = function (w, h, extra) { return '<div class="kerangka" style="width:' + w + ';height:' + h + 'px;' + (extra || '') + '"></div>'; };
     if (jenis === 'dashboard') return '<div class="kerangka-hal">' + k('100%', 110) + '<div class="grid g-3">' + [1, 2, 3, 4, 5, 6].map(function () { return k('100%', 150, 'border-radius:16px'); }).join('') + '</div><div class="grid g-2">' + k('100%', 280) + k('100%', 280) + '</div></div>';
@@ -100,7 +106,7 @@ document.addEventListener('click', function (e) {
     document.addEventListener(ev, function (e) {
       var a = e.target.closest && e.target.closest('a[href^="#/"]'); if (!a || !Sesi.boot) return;
       var id = a.getAttribute('href').slice(2).split(/[?\/]/)[0];
-      if (!Router.menuIzin(id) || Date.now() - (niat[id] || 0) < 30000) return;
+      if (!Router.menuIzin(id) || Date.now() - (niat[id] || 0) < 15000) return;
       niat[id] = Date.now();
       Router.siapkan(id).then(function (def) { if (def && def.muat) Data.prefetch(def.muat({}), true); }).catch(function () { });
     }, { passive: true });

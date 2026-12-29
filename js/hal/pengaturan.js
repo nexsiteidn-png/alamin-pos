@@ -7,7 +7,7 @@
     ['AKUN', [['profil', 'user', 'Profil Saya']]],
     ['APOTEK', [['toko', 'store', 'Toko & Identitas'], ['tampilan', 'palette', 'Tampilan & Logo'], ['pengguna', 'users', 'Pengguna & Akses'], ['sp', 'file-signature', 'Surat Pesanan']]],
     ['PENJUALAN', [['struk', 'printer', 'Struk & Printer'], ['pembayaran', 'credit-card', 'Pembayaran, Diskon & Pajak'], ['niaga', 'hand-coins', 'Harga Golongan & Piutang']]],
-    ['SISTEM', [['integrasi', 'key-round', 'Integrasi'], ['notifikasi', 'bell-ring', 'Notifikasi WA & Email'], ['monitoring', 'gauge', 'Monitoring Sistem'], ['data', 'database', 'Data & Cadangan']]]
+    ['SISTEM', [['integrasi', 'key-round', 'Integrasi'], ['notifikasi', 'bell-ring', 'Notifikasi'], ['monitoring', 'gauge', 'Monitoring Sistem'], ['data', 'database', 'Data & Cadangan']]]
   ];
   var JUDUL = {}; MENU.forEach(function (g) { g[1].forEach(function (m) { JUDUL[m[0]] = m[2]; }); });
   var lebar = function () { return window.matchMedia('(min-width: 1024px)').matches; };
@@ -226,13 +226,13 @@
           if (!u.username) cara.push('<span style="color:var(--waspada)">' + ik('triangle-alert', 's') + ' Username belum diisi</span>');
           else cara.push(u.punyaPin ? ik('key-round', 's') + ' PIN' : '<span style="color:var(--waspada)">' + ik('triangle-alert', 's') + ' PIN belum diatur</span>');
           return '<tr style="' + (u.aktif ? '' : 'opacity:.55') + '"><td><div style="display:flex;gap:10px;align-items:center">' + avatarHtml(u, 'kecil') + '<div><b>' + esc(u.nama) + '</b><div class="mini redup">' + esc(u.email || '@' + u.username) + '</div></div></div></td>' +
-            '<td><span class="chip ' + (u.peran === 'owner' ? 'p' : 'info') + '">' + esc(u.peranLabel) + '</span></td><td class="kecil">' + cara.join('<br>') + '</td>' +
+            '<td><span class="chip ' + (u.peran === 'owner' ? 'p' : 'info') + '">' + esc(u.peranLabel) + '</span>' + ((u.izin || []).length ? '<div class="izin-chip">' + u.izin.map(function (z) { return '<span class="chip p" style="height:20px;font-size:.7rem">+ ' + esc((izinDari(z) || { judul: z }).judul) + '</span>'; }).join('') + '</div>' : '') + '</td><td class="kecil">' + cara.join('<br>') + '</td>' +
             '<td>' + (u.aktif ? '<span class="chip sukses"><span class="titik"></span>Aktif</span>' : '<span class="chip">Nonaktif</span>') + '<div class="mini redup" style="margin-top:4px;white-space:nowrap" title="Terakhir masuk">' + ik('clock', 's') + ' ' + esc(Fmt.relatif(u.loginTerakhir)) + '</div></td>' +
             '<td class="num" style="white-space:nowrap"><button class="btn kecil ikon" data-aksi="pin" data-id="' + esc(u.id) + '" title="Atur PIN" aria-label="Atur PIN ' + esc(u.nama) + '">' + ik('key-round', 's') + '</button> ' +
             '<button class="btn kecil ikon" data-aksi="ubah" data-id="' + esc(u.id) + '" title="Ubah" aria-label="Ubah ' + esc(u.nama) + '">' + ik('pencil', 's') + '</button></td></tr>';
         }).join('') + '</tbody></table></div></div>' +
         '<div class="grid g-2" style="margin-top:var(--gap)"><div class="panduan"><b>' + ik('shield-check', 's') + ' Owner / Apoteker</b><ul><li>Akses semua menu: laporan laba, HPP, pengaturan, pengguna.</li><li>Masuk lewat tab <b>ADMIN</b>: username + PIN, atau Google bila emailnya terdaftar di sini.</li></ul></div>' +
-        '<div class="panduan"><b>' + ik('shopping-cart', 's') + ' Kasir</b><ul><li>Hanya kasir, cek stok & harga jual, riwayat, dan profil sendiri.</li><li>Masuk lewat tab <b>KASIR</b>: username + PIN, atau Google bila emailnya terdaftar.</li><li>Tidak bisa melihat harga modal (HPP), laba, atau menghapus data master — diperiksa di server.</li></ul></div></div>';
+        '<div class="panduan"><b>' + ik('shopping-cart', 's') + ' Kasir</b><ul><li>Bawaan: kasir, cek stok & harga jual, riwayat, pelanggan, dan profil sendiri.</li><li><b>Akses tambahan</b> bisa diberikan per orang lewat tombol Ubah, tanpa mengubah perannya.</li><li>Masuk lewat tab <b>KASIR</b>: username + PIN, atau Google bila emailnya terdaftar.</li><li>Tanpa akses tambahan, tidak bisa melihat harga modal (HPP) atau laba. Semua diperiksa di server.</li></ul></div></div>';
       var cari = function (id) { return list.filter(function (u) { return u.id === id; })[0]; };
       ctx.aksi('tambah', function () { formPengguna(null); });
       ctx.aksi('ubah', function (e, t) { formPengguna(cari(t.dataset.id)); });
@@ -243,6 +243,14 @@
       });
     });
   };
+  function izinDari(id) { return ((Sesi.boot && Sesi.boot.izinTersedia) || []).filter(function (z) { return z.id === id; })[0]; }
+  /* v1.7.0: akses tambahan per pengguna — hanya tampil untuk peran Kasir */
+  function htmlIzin(u) {
+    var L = (Sesi.boot && Sesi.boot.izinTersedia) || []; if (!L.length) return '';
+    return '<div class="medan" id="blokIzin"><label>Akses tambahan</label><div class="bantu" style="margin:-2px 0 6px">Hanya untuk akun ini. Kasir lain tidak ikut berubah.</div><div class="kartu-dalam" style="padding:2px 14px">' + L.map(function (z) {
+      return '<label class="izin-i">' + ik(z.ikon, 's') + '<span class="tengah"><b class="kecil">' + esc(z.judul) + '</b><small>' + esc(z.ket) + (z.modal ? '. <b>Ikut melihat harga modal (HPP).</b>' : '') + '</small></span><span class="saklar"><input type="checkbox" data-izin="' + esc(z.id) + '"' + ((u.izin || []).indexOf(z.id) > -1 ? ' checked' : '') + '><span></span></span></label>';
+    }).join('') + '</div></div>';
+  }
   function formPengguna(u) {
     var baru = !u; u = u || { peran: 'kasir', aktif: true, nama: '', email: '', username: '' };
     Modal.buka({
@@ -251,16 +259,18 @@
         '<div class="medan"><label>Peran</label><div class="segmen penuh" id="segPeran"><button type="button" data-v="kasir">Kasir</button><button type="button" data-v="owner">Owner / Apoteker</button></div><input type="hidden" name="peran" value="' + u.peran + '"></div>' +
         medan('username', 'Username (masuk bersama PIN)', u.username, { maks: 30, ph: 'mis. budi', bantu: 'Huruf kecil/angka tanpa spasi. PIN diatur setelah pengguna disimpan.' }) +
         medan('email', 'Email Google (opsional)', u.email, { tipe: 'email', ph: 'nama@gmail.com', bantu: 'Isi bila pengguna ini juga ingin bisa masuk dengan tombol Google.' }) +
+        htmlIzin(u) +
         (baru ? '' : '<label class="baris-atur" style="cursor:pointer"><span class="ket"><b>Akun aktif</b><small>Menonaktifkan akan langsung mengeluarkan pengguna dari semua perangkat.</small></span><span class="saklar"><input type="checkbox" name="aktif"' + (u.aktif ? ' checked' : '') + '><span></span></span></label>') +
         '</form>',
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="btnSimpanUser">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         var f = lp.querySelector('#fUser'), seg = lp.querySelector('#segPeran');
-        var atur = function () { var p = f.peran.value; $$('button', seg).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === p); }); };
+        var atur = function () { var p = f.peran.value; $$('button', seg).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === p); }); var bi = lp.querySelector('#blokIzin'); if (bi) bi.hidden = p !== 'kasir'; };
         seg.onclick = function (e) { var b = e.target.closest('button'); if (b) { f.peran.value = b.dataset.v; atur(); } };
         atur();
         lp.querySelector('#btnSimpanUser').onclick = function () {
           var v = Form.nilai(f); if (!baru) v.id = u.id; else v.aktif = true;
+          if (lp.querySelector('#blokIzin')) v.izin = v.peran === 'kasir' ? $$('[data-izin]', lp).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.izin; }) : [];
           simpanForm(f, this, 'pengguna.simpan', v, [['pengguna.list', {}]], baru ? 'Pengguna ditambahkan.' : 'Perubahan tersimpan.').then(function (res) {
             m.tutup(); Router.muatUlang();
             if ((baru || !u.username) && res.data.username) setTimeout(function () { formPin(res.data); }, 280);
@@ -474,7 +484,8 @@
     return Q('notif.info', {}).then(function (n) {
       if (ctx.basi()) return;
       var S = n.setelan, ST = { terkirim: 'sukses', gagal: 'bahaya', antri: 'waspada', proses: 'info' };
-      w.innerHTML = kepala('Notifikasi WA & Email', 'Ringkasan mingguan untuk Owner: stok menipis/habis, obat mendekati kedaluwarsa (H-90, H-60, H-30), faktur PBF jatuh tempo, dan Surat Pesanan yang menunggu persetujuan.') +
+      w.innerHTML = kepala('Notifikasi', 'Kabar langsung ke HP & laptop, dan ringkasan mingguan lewat email atau WhatsApp: stok menipis/habis, obat mendekati kedaluwarsa (H-90, H-60, H-30), faktur PBF jatuh tempo, dan Surat Pesanan yang menunggu persetujuan.') +
+        '<div class="kartu" id="kPush" style="margin-bottom:var(--gap)"></div>' +
         '<div class="kartu"><div class="kartu-kepala"><div><h3>' + ik('calendar-clock', 's') + ' Ringkasan mingguan</h3><div class="sub">' + esc(n.jadwal) + ' · berikutnya <b>' + esc(Fmt.tgl(n.berikut.slice(0, 10))) + ' ' + esc(n.berikut.slice(11)) + '</b></div></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-aksi="pratinjau">' + ik('eye', 's') + 'Pratinjau</button><button class="btn utama" data-aksi="kirim">' + ik('send', 's') + 'Kirim sekarang</button></div></div>' +
         '<div class="stat-mini"><div><small>Terakhir terkirim</small><b style="font-size:.95rem">' + (n.terakhir ? esc(Fmt.tgl(n.terakhir.waktu.slice(0, 10)) + ' ' + n.terakhir.waktu.slice(11)) : 'Belum pernah') + '</b>' + (n.terakhir ? '<span class="mini redup">' + esc(n.terakhir.n + ' pesan · ' + n.terakhir.oleh) + '</span>' : '') + '</div>' +
@@ -494,6 +505,7 @@
           return '<tr><td class="mini">' + esc(r.dikirim || r.dibuat) + '</td><td>' + ik(r.kanal === 'wa' ? 'message-circle' : 'mail', 's') + '</td><td class="mini">' + esc(r.tujuan) + '</td><td class="mini">' + esc(r.event) + '</td>' +
             '<td><span class="chip ' + (ST[r.status] || '') + '">' + esc(r.status) + (r.percobaan > 1 ? ' · ' + r.percobaan + 'x' : '') + '</span></td><td class="mini redup">' + esc(r.galat || r.respon || '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<div class="kosong kecil">' + ik('bell') + 'Belum ada pesan.</div>') + '</div>';
+      ctx.nanti(function () { Push.kartu($('#kPush', w)); });
       var f = $('#fNotif', w);
       f.onsubmit = function (e) {
         e.preventDefault();
@@ -758,7 +770,7 @@
       });
       w.addEventListener('click', function (e) {
         var b = e.target.closest('[data-baru],[data-ubah],[data-hps]'); if (!b) return;
-        if (b.dataset.hps) { var h = cari(b.dataset.hps); Modal.konfirmasi({ judul: 'Hapus ' + h[1].nama + '?', pesan: 'Transaksi lama tidak berubah. Tagihan tersimpan yang memakai ini akan ditandai saat dibayar.', ya: 'Hapus', bahaya: true }).then(function (ya) { if (ya) T('penyesuaian.hapus', { jenis_data: h[0], id: h[1].id }).then(function (d) { py = d; ['diskon', 'pajak', 'biaya'].forEach(gambarDaftar); }).catch(function (er) { Toast.galat(er.message); }); }); return; }
+        if (b.dataset.hps) { var h = cari(b.dataset.hps); Modal.konfirmasi({ judul: 'Hapus ' + h[1].nama + '?', pesan: 'Transaksi lama tidak berubah. Bill tersimpan yang memakai ini akan ditandai saat dibayar.', ya: 'Hapus', bahaya: true }).then(function (ya) { if (ya) T('penyesuaian.hapus', { jenis_data: h[0], id: h[1].id }).then(function (d) { py = d; ['diskon', 'pajak', 'biaya'].forEach(gambarDaftar); }).catch(function (er) { Toast.galat(er.message); }); }); return; }
         var j = b.dataset.baru || b.dataset.ubah.split('|')[0], x = b.dataset.ubah ? cari(b.dataset.ubah)[1] : { jenis: j === 'diskon' ? 'persen' : 'nominal', aktif: true, berlaku: j === 'diskon' ? 'transaksi' : 'manual' };
         Modal.buka({
           judul: (x.id ? 'Ubah ' : 'Tambah ') + JENIS_PY[j][0].toLowerCase(), laci: true,
@@ -797,7 +809,8 @@
       '<div class="baris-atur"><div class="ket"><b>Mode gelap di perangkat ini</b><small>Tidak mengubah tampilan perangkat lain.</small></div><span class="saklar"><input type="checkbox" id="swGelapProfil"' + (Tema.gelap() ? ' checked' : '') + '><span></span></span></div>' +
       (me.peran === 'kasir' ? '<div class="baris-atur"><div class="ket"><b>PIN masuk</b><small>PIN hanya bisa diganti oleh Owner. Jangan bagikan PIN Anda.</small></div>' + ik('lock', 's') + '</div>' : '') +
       (App.bisaPasang() ? '<div class="baris-atur"><div class="ket"><b>Pasang aplikasi</b><small>Buka lebih cepat dari ikon di layar utama, tetap jalan saat offline.</small></div><button class="btn" data-aksi="pasang">' + ik('download', 's') + 'Pasang</button></div>' : '') +
-      '<div class="baris-atur"><div class="ket"><b>Keluar</b><small>Akhiri sesi di perangkat ini.</small></div><button class="btn" data-aksi="keluar">' + ik('log-out', 's') + 'Keluar</button></div></div>';
+      '<div class="baris-atur"><div class="ket"><b>Keluar</b><small>Akhiri sesi di perangkat ini.</small></div><button class="btn" data-aksi="keluar">' + ik('log-out', 's') + 'Keluar</button></div></div>' + (me.peran === 'kasir' ? '<div class="kartu" id="kPush" style="margin-top:var(--gap)"></div>' : '');
+    if (me.peran === 'kasir') ctx.nanti(function () { Push.kartu($('#kPush', w)); });
     $('#swGelapProfil', w).onchange = function (e) { Tema.gantiModePerangkat(e.target.checked); var sw = $('#swGelap'); if (sw) sw.checked = e.target.checked; };
     ctx.aksi('pasang', App.pasang);
     ctx.aksi('keluar', Shell.keluar);

@@ -36,6 +36,15 @@ var IDB = (function () {
     get: function (k) { return jalankan('readonly', function (s) { return s.get(k); }).then(function (v) { return v == null ? mem[k] : v; }); },
     set: function (k, v) { mem[k] = v; return jalankan('readwrite', function (s) { return s.put(v, k); }); },
     del: function (k) { delete mem[k]; return jalankan('readwrite', function (s) { return s.delete(k); }); },
+    awalan: function (awalan) {                                        // semua [kunci, nilai] dengan awalan ini
+      return buka().then(function (db) {
+        if (!db) return Object.keys(mem).filter(function (k) { return k.indexOf(awalan) === 0; }).map(function (k) { return [k, mem[k]]; });
+        return new Promise(function (ok) {
+          var t = db.transaction('kv', 'readonly'), s = t.objectStore('kv'), r = IDBKeyRange.bound(awalan, awalan + '\uffff'), a = s.getAllKeys(r), b = s.getAll(r);
+          t.oncomplete = function () { ok(a.result.map(function (k, i) { return [String(k), b.result[i]]; })); }; t.onerror = t.onabort = function () { ok([]); };
+        });
+      });
+    },
     hapusAwalan: function (awalan) {
       Object.keys(mem).forEach(function (k) { if (k.indexOf(awalan) === 0) delete mem[k]; });
       return jalankan('readwrite', function (s) {
@@ -111,6 +120,7 @@ var Katalog = {
   terapkanAntrean_: function () {
     var self = this;
     (window.Antrean ? Antrean.daftar : []).forEach(function (it) {
+      if (it.status !== 'gagal' && self.EFEK[it.aksi]) { self.EFEK[it.aksi](self, it.payload); return; }      // v1.7.0: stok masuk / opname / mutasi yang belum terkirim
       if (it.aksi !== 'penjualan.simpan') return;
       var hari = String(it.payload.waktu || '').slice(0, 10) || Fmt.hariIni();
       (it.payload.baris || []).forEach(function (b) {
@@ -121,6 +131,32 @@ var Katalog = {
         });
       });
     });
+  },
+  urut_: function (pid) { (this.B[pid] || []).sort(function (a, b) { return (a.ed || '9999') < (b.ed || '9999') ? -1 : 1; }); },
+  /* Efek sementara di perangkat sampai server mencatatnya (id batch berawalan "lokal-") */
+  EFEK: {
+    'stok.masuk': function (k, p) {
+      (p.item || []).forEach(function (x, i) {
+        var pr = k.P[x.produk_id]; if (!pr) return; var s = pr.satuan.filter(function (z) { return z[0] === x.satuan; })[0], q = Math.floor(+x.qty || 0) * (s ? s[1] : 1), nb = String(x.no_batch || 'NON-BATCH').toUpperCase(), lok = p.lokasi === 'gudang' ? 'gudang' : 'etalase';
+        var ada = (k.B[pr.id] || []).filter(function (b) { return b.no.toUpperCase() === nb && b.ed === (x.ed || '') && b.lok === lok; })[0]; pr.stok += q;
+        if (ada) ada.sisa += q; else { (k.B[pr.id] = k.B[pr.id] || []).push({ id: 'lokal-' + p.client_id + '-' + i, pid: pr.id, no: nb, ed: x.ed || '', sisa: q, hpp: s ? (+x.harga_beli || 0) / s[1] : 0, masuk: String(p.waktu || '').slice(0, 10), sup: p.supplier_id || '', awal: q, faktur: '', lok: lok }); k.urut_(pr.id); }
+      });
+    },
+    'stok.opname': function (k, p) {
+      var peta = {}; Object.keys(k.B).forEach(function (pid) { k.B[pid].forEach(function (b) { peta[b.id] = b; }); });
+      (p.item || []).forEach(function (x) { var b = peta[x.batch_id]; if (!b) return; var sel = Math.max(-b.sisa, x.fisik - x.sistem); b.sisa += sel; if (k.P[b.pid]) k.P[b.pid].stok += sel; });
+    },
+    'stok.mutasi': function (k, p) {
+      (p.item || []).forEach(function (x) {
+        var pr = k.P[x.produk_id]; if (!pr) return; var s = pr.satuan.filter(function (z) { return z[0] === x.satuan; })[0], q = Math.round((+x.qty || 0) * (s ? s[1] : 1));
+        (k.B[pr.id] || []).slice().forEach(function (b) {
+          if (q <= 0 || b.lok !== p.dari || b.sisa <= 0) return; var a = Math.min(q, b.sisa); b.sisa -= a; q -= a;
+          var t = k.B[pr.id].filter(function (z) { return z.no === b.no && z.ed === b.ed && z.lok === p.ke; })[0];
+          if (t) t.sisa += a; else k.B[pr.id].push(Object.assign({}, b, { id: 'lokal-' + p.client_id + '-' + b.id, sisa: a, lok: p.ke }));
+        });
+        k.B[pr.id] = (k.B[pr.id] || []).filter(function (b) { return b.sisa > 0; }); k.urut_(pr.id);
+      });
+    }
   },
   // Potongan stok yang dikirim server sesudah penjualan tersimpan: katalog tetap sinkron tanpa unduh ulang
   tambal: function (stok) {
@@ -186,6 +222,19 @@ var Antrean = {
     var self = this;
     return this.simpan().then(function () { self.lapor(); self.proses(); return item; });
   },
+  /* v1.7.0: kirim sekarang bila online; offline atau jaringan putus di tengah jalan → simpan di perangkat & kirim otomatis nanti.
+   * client_id dibuat di awal, jadi permintaan yang sempat sampai ke server tidak dicatat dua kali.
+   * Hasil: respons lengkap server, atau { antre: true }. */
+  bisaAntre: function () { return API.demo() || ((Sesi.boot && Sesi.boot.server && Sesi.boot.server.skema) || 0) >= 8; },       // server lama belum menolak data ganda
+  kirim: function (aksi, payload, o) {
+    o = o || {}; var self = this, p = Object.assign({}, payload, { client_id: payload.client_id || 'c-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)) });
+    var antre = function () {
+      p.luring = true; p.waktu = p.waktu || Fmt.sekarang();
+      return self.tambah(aksi, p, o.label).then(function () { if (Katalog.EFEK[aksi]) { Katalog.bangun(); Katalog.kabari(); } return { antre: true, data: {} }; });
+    };
+    if (navigator.onLine === false) return self.bisaAntre() ? antre() : Promise.reject(new ApiError('JARINGAN', 'Perangkat sedang offline.'));
+    return API.panggil(aksi, p, { sesudah: o.sesudah, lengkap: true }).catch(function (er) { if (er.code === 'JARINGAN' && self.bisaAntre()) return antre(); throw er; });
+  },
   proses: function () {
     var self = this;
     if (this.sibuk || navigator.onLine === false || !Sesi.boot) return Promise.resolve();
@@ -219,6 +268,12 @@ var Antrean = {
 Antrean.SIAP['penjualan.simpan'] = function (p) { p.versi_stok = Katalog.s ? Katalog.s.versi : ''; return p; };
 Antrean.SELESAI['penjualan.simpan'] = function (d, it) { if (d && d.stok) Katalog.tambal(d.stok); if (window.Kasir) Kasir.setelahSinkron(d, it); };
 ['shift.buka', 'shift.kas', 'tagihan.simpan', 'tagihan.hapus'].forEach(function (a) { Antrean.SELESAI[a] = function (d, it) { if (window.Kasir) Kasir.setelahSinkron(d, it); }; });
+
+/* v1.7.0: sesudah kiriman stok diterima server, ambil katalog terbaru (batch sementara diganti batch asli) */
+var segarStok = debounce(function () { Katalog.sinkron(true).then(function (x) { if (!x) { Katalog.bangun(); Katalog.kabari(); } Shell.segarkanLencana(); }); }, 400);
+['stok.masuk', 'stok.opname', 'stok.mutasi'].forEach(function (a) { Antrean.SELESAI[a] = segarStok; });
+['pengeluaran.simpan', 'pelanggan.simpan', 'stok.laporSelesai'].forEach(function (a) { Antrean.SELESAI[a] = function () { Router.segarkanDiam(); }; });
+Antrean.SELESAI['shift.tutup'] = function (d, it) { if (window.Kasir) Kasir.setelahSinkron(d, it); };
 
 /* Pemicu sinkron: online kembali, tab terlihat lagi, dan berkala (adaptif: 60 dtk aktif, 180 dtk diam) */
 (function () {

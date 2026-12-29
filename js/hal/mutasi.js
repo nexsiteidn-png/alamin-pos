@@ -14,10 +14,10 @@ var Mutasi = (function () {
   function opsiSat(p, pilih) { return Barang.satuanTurun(p).map(function (s) { return '<option value="' + esc(s[0]) + '" data-isi="' + s[1] + '"' + (s[0] === pilih ? ' selected' : '') + '>' + esc(s[0]) + '</option>'; }).join(''); }
   function refBaru() { return 'MUT-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(); }
   function kirim(dari, ke, item, catatan, btn) {
-    if (!Barang.online()) return Promise.reject(null);
     Form.sibuk(btn, true, 'Memindah…');
     var sesudah = Katalog.SESUDAH.concat([['mutasi.data', {}]]), iM = sesudah.length - 1;
-    return T('stok.mutasi', { dari: dari, ke: ke, item: item, catatan: catatan || '', ref: refBaru() }, { sesudah: sesudah, lengkap: true }).then(function (res) {
+    return Antrean.kirim('stok.mutasi', { dari: dari, ke: ke, item: item, catatan: catatan || '', ref: refBaru() }, { sesudah: sesudah, label: 'Mutasi ' + LOK[dari] + ' → ' + LOK[ke] + ' · ' + item.length + ' obat' }).then(function (res) {
+      if (res.antre) { Toast.sukses('Mutasi disimpan di perangkat. Terkirim otomatis saat online.'); return res; }
       Katalog.terimaSesudah(res);
       Toast.sukses((res.data.obat || item.length) + ' obat dipindah ' + LOK[dari] + ' → ' + LOK[ke] + '.');
       var md = res.sesudah && res.sesudah[iM];
@@ -85,7 +85,7 @@ var Mutasi = (function () {
     },
     // Jendela (kasir di Cek Stok, atau dari lencana)
     buka: function () {
-      if (!Barang.online()) return;
+      if (navigator.onLine === false && !(Antrean.bisaAntre() && Data.punya('mutasi.data', {})) && !Barang.online()) return;
       Modal.buka({
         judul: 'Mutasi Gudang ⇄ Etalase', laci: true, lebar: true, isi: '<div id="mtIsi"><div class="kerangka" style="height:240px"></div></div>',
         saatBuka: function (lp) {

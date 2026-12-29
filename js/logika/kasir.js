@@ -147,9 +147,14 @@ CC.daftar('shift.tutup', {
     // Tahap 7: uang yang diserahkan ke Kas apotek (masuk buku kas). Bawaan = fisik − modal awal (modal tetap di laci sebagai uang kembalian).
     var setor = String(p.setor_kas == null ? '' : p.setor_kas).trim() === '' ? Math.max(0, fisik - r.modal) : Math.round(CC.angka(p.setor_kas));
     if (setor < 0 || setor > fisik) throw CC.galat('VALIDATION', 'Uang yang disetor ke kas harus antara 0 dan uang fisik di laci.', { setor_kas: '0 – ' + fisik });
-    CC.env.db.update('Shift', sh.id, { tutup: CC.waktuStr(), tunai_fisik: fisik, tunai_sistem: r.tunaiSistem, selisih: fisik - r.tunaiSistem, non_tunai: r.nonTunai, status: 'tutup',
+    CC.env.db.update('Shift', sh.id, { tutup: p.waktu ? CC.waktuKlien_(p.waktu) : CC.waktuStr(), tunai_fisik: fisik, tunai_sistem: r.tunaiSistem, selisih: fisik - r.tunaiSistem, non_tunai: r.nonTunai, status: 'tutup',
       catatan: CC.teks(p.catatan, 300) || sh.catatan || '', ditutup_oleh: ctx.user.nama, setor_kas: setor });
     CC.audit(ctx, 'shift.tutup', sh.id + ' fisik ' + fisik + ' selisih ' + (fisik - r.tunaiSistem) + ' setor kas ' + setor + (sh.kasir_id !== ctx.user.id ? ' (serah terima dari ' + sh.kasir_nama + ')' : ''));
+    if (CC.push_) {
+      var slP = fisik - r.tunaiSistem;
+      CC.push_(ctx, { jenis: 'shift', kunci: 'shift-' + sh.id, judul: slP ? 'Shift ditutup, laci ' + (slP < 0 ? 'kurang ' : 'lebih ') + CC.rpTeks_(Math.abs(slP)) : 'Shift ditutup, laci pas',
+        isi: 'Shift ' + sh.kasir_nama + ' · ' + CC.angka(sh.trx) + ' transaksi · omzet ' + CC.rpTeks_(sh.omzet), url: '#/riwayat' });
+    }
     return { shift: CC.ringkasShift_(CC.env.db.get('Shift', sh.id)) };
   }
 });
@@ -177,9 +182,9 @@ CC.daftar('tagihan.simpan', {
   roles: ['owner', 'kasir'], tulis: true,
   fn: function (ctx, p) {
     var data = JSON.stringify(p.data || {});
-    if (data.length > 45000) throw CC.galat('VALIDATION', 'Tagihan terlalu besar untuk disimpan. Bayar sebagian dulu.');
+    if (data.length > 45000) throw CC.galat('VALIDATION', 'Bill terlalu besar untuk disimpan. Bayar sebagian dulu.');
     var id = /^tg-[\w-]{4,40}$/.test(String(p.id || '')) ? p.id : CC.uid_('tg-'), ada = CC.env.db.get('Tagihan', id), w = CC.waktuKlien_(p.waktu);
-    var row = { nama: CC.teks(p.nama, 60) || 'Tagihan', tipe: CC.TIPE_JUAL.indexOf(p.tipe) > -1 ? p.tipe : 'Umum', pelanggan_nama: CC.teks(p.pelanggan_nama, 80),
+    var row = { nama: CC.teks(p.nama, 60) || 'Bill', tipe: CC.TIPE_JUAL.indexOf(p.tipe) > -1 ? p.tipe : 'Umum', pelanggan_nama: CC.teks(p.pelanggan_nama, 80),
       item: CC.angka(p.item), total: Math.round(CC.angka(p.total)), data: data, diubah: w, status: 'aktif' };
     if (ada) { if (ada.status === 'dibayar') return { id: id, ganda: true }; CC.env.db.update('Tagihan', id, row); }
     else { row.id = id; row.dibuat = w; row.dibuat_oleh = ctx.user.nama; row.client_id = CC.teks(p.client_id, 60); CC.env.db.insert('Tagihan', [row]); }
@@ -229,21 +234,21 @@ CC.daftar('penjualan.simpan', {
     var baris = (p.baris || []).slice(0, 200);
     if (!baris.length) throw CC.galat('VALIDATION', 'Keranjang kosong.');
     var tandai = [], tanda = function (t) { if (tandai.indexOf(t) < 0) tandai.push(t); };
-    var waktu = CC.waktuKlien_(p.waktu), hari = waktu.slice(0, 10), peran = ctx.user.peran;
+    var waktu = CC.waktuKlien_(p.waktu), hari = waktu.slice(0, 10), peran = CC.peranKatalog_(ctx.user);
     if (p.waktu && waktu !== p.waktu) tanda('waktu_server');
     var versiAwal = p.versi_stok ? CC.env.hash(JSON.stringify(CC.katalogStok_(peran))) : '';
     var satAll = db.all('Satuan_Konversi'), BP = {}, persenGol = CC.persenGolongan_();
     // v7: pelanggan terdaftar menentukan golongan harga (Member, Grosir, …); piutang hanya Owner & wajib pelanggan
     var pel0 = p.pelanggan || null, pelLama = pel0 && pel0.id ? db.get('Pelanggan', pel0.id) : null, katPel = pelLama ? (pelLama.kategori || 'Umum') : 'Umum';
     var piutang = p.metode === CC.METODE_PIUTANG;
-    if (piutang && peran !== 'owner') throw CC.galat('FORBIDDEN', 'Penjualan piutang (bon) hanya bisa dicatat Owner/Admin.');
+    if (piutang && !CC.punyaIzin_(ctx.user, 'piutang')) throw CC.galat('FORBIDDEN', 'Penjualan piutang (bon) hanya bisa dicatat Owner/Admin.');
     if (piutang && !pelLama && !(pel0 && CC.teks(pel0.nama) && CC.teks(pel0.hp))) throw CC.galat('VALIDATION', 'Piutang wajib memilih pelanggan terdaftar (atau isi nama & nomor HP pelanggan baru).');
     db.all('Batch').forEach(function (b) { (BP[b.produk_id] = BP[b.produk_id] || []).push(b); });
     var D = CC.peta(db.all('Diskon').map(function (r) { return CC.normPenyesuaian_('Diskon', r); })), split = !!CC.teks(p.split_dari);   // split bill: nominal dibagi proporsional
     var cekDiskon = function (d) {
       if (!d) return null;
       var asli = D[d.id], o = { id: CC.teks(d.id, 40), nama: CC.teks(d.nama, 60) || 'Diskon', jenis: d.jenis === 'persen' ? 'persen' : 'nominal', nilai: CC.angka(d.nilai), min_belanja: CC.angka(d.min_belanja) };
-      if (d.id === 'manual') { if (peran !== 'owner') tanda('diskon_manual_kasir'); }
+      if (d.id === 'manual') { if (!CC.punyaIzin_(ctx.user, 'diskon')) tanda('diskon_manual_kasir'); }
       else if (!asli || !asli.aktif || (split ? asli.jenis !== o.jenis || (o.jenis === 'persen' && !CC.samaPenyesuaian_(asli, o)) : !CC.samaPenyesuaian_(asli, o))) tanda('diskon_beda');
       return o;
     };
@@ -375,6 +380,9 @@ CC.daftar('penjualan.simpan', {
     }
     // 10) potongan stok untuk katalog perangkat: tanpa unduh ulang seluruh katalog
     var hasil = { id: trxId, no_struk: noStruk, tandai: trx.tandai, total: h.total };
+    // v1.7.0: transaksi besar → kabari Owner (push), sekali per transaksi
+    var btsPush = CC.angka(s.push_batas_trx);
+    if (CC.push_ && btsPush > 0 && h.total >= btsPush) CC.push_(ctx, { jenis: 'transaksi', kunci: 'trx-' + trxId, judul: 'Transaksi besar ' + CC.rpTeks_(h.total), isi: noStruk + ' · ' + h.item + ' item · kasir ' + ctx.user.nama + (pelNama ? ' · ' + pelNama : ''), url: '#/riwayat?id=' + trxId });
     if (piut) hasil.piutang = { id: piut.id, jatuh_tempo: piut.jatuh_tempo };
     if (p.versi_stok !== undefined) {
       var ks = CC.katalogStok_(peran), pid = Object.keys(ubahP);

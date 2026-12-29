@@ -15,8 +15,10 @@
   Router.daftar('inventori', {
     judul: 'Inventori', pakaiKatalog: true,
     muat: function () { return [['stok.laporList', {}]]; },
+    muatLuring: function () { return [['mutasi.data', {}], ['opname.riwayat', {}]]; },
     render: function (ctx) {
-      var s = st(), tab = TAB.some(function (t) { return t[0] === ctx.sub; }) ? ctx.sub : '';
+      var bStok = Sesi.bisa('stok'), bBeli = Sesi.bisa('pembelian'), bProduk = Sesi.bisa('produk'), TAB1 = TAB.filter(function (t) { return t[0] !== 'retur' || bBeli; });       // v1.7.0: tombol & tab mengikuti hak akses
+      var s = st(), tab = TAB1.some(function (t) { return t[0] === ctx.sub; }) ? ctx.sub : '';
       if (ctx.q.q != null) s.q = ctx.q.q; if (ctx.q.p) s.kp = ctx.q.p;
       if (!Katalog.siap) { Barang.menungguKatalog(ctx.el); return; }
       var semua = Katalog.semua().filter(function (p) { return p.aktif; });
@@ -25,7 +27,7 @@
       var lap = Data.punya('stok.laporList', {}) ? Data.c[Data.kunci('stok.laporList', {})].d : null;
       ctx.el.innerHTML =
         '<div class="kepala-hal"><div><h1>Inventori & Stok Obat</h1><p>Pantau ketersediaan stok, harga modal, dan prioritas kedaluwarsa metode FEFO (keluar lebih dulu: obat dengan kedaluwarsa terdekat).</p></div>' +
-        '<div class="aksi"><button class="btn" data-aksi="menuStok">' + ik('sliders-horizontal', 's') + 'Aksi stok' + ik('chevron-down', 's') + '</button><button class="btn garis-p" data-aksi="fotoFaktur">' + ik('camera', 's') + 'Foto faktur</button><button class="btn garis-p" data-aksi="masuk">' + ik('plus', 's') + 'Input stok</button><button class="btn utama" data-aksi="tambah">' + ik('plus', 's') + 'Tambah produk</button></div></div>' +
+        '<div class="aksi"><button class="btn" data-aksi="menuStok">' + ik('sliders-horizontal', 's') + 'Aksi stok' + ik('chevron-down', 's') + '</button>' + (bBeli ? '<button class="btn garis-p" data-aksi="fotoFaktur">' + ik('camera', 's') + 'Foto faktur</button>' : '') + '<button class="btn garis-p" data-aksi="masuk">' + ik('plus', 's') + 'Input stok</button>' + (bProduk ? '<button class="btn utama" data-aksi="tambah">' + ik('plus', 's') + 'Tambah produk</button>' : '') + '</div></div>' +
         '<div id="lapKasir"></div>' +
         '<div class="grid g-4 g-kpi" style="margin-bottom:var(--gap)">' +
         '<div class="kartu kpi sorot"><div class="kpi-kepala"><span>Total SKU obat</span><span class="kpi-ikon">' + ik('package', 's') + '</span></div><div class="kpi-nilai">' + Fmt.angka(k.total) + '</div><div class="kpi-banding"><span>Produk aktif</span></div></div>' +
@@ -33,7 +35,7 @@
         '<div class="kartu kpi"><div class="kpi-kepala"><span>Waspada (H-60 / menipis)</span><span class="kpi-ikon" style="background:var(--waspada-l);color:var(--waspada)">' + ik('clock', 's') + '</span></div><div class="kpi-nilai" style="color:var(--waspada)">' + Fmt.angka(k.waspada) + '</div><div class="kpi-banding"><span>Prioritaskan penjualan / restok</span></div></div>' +
         '<div class="kartu kpi"><div class="kpi-kepala"><span>Kritis (H-30 / habis / ED)</span><span class="kpi-ikon" style="background:var(--bahaya-l);color:var(--bahaya)">' + ik('circle-alert', 's') + '</span></div><div class="kpi-nilai" style="color:var(--bahaya)">' + Fmt.angka(k.kritis) + '</div><div class="kpi-banding"><span>Perlu retur, restok, atau tindakan</span></div></div>' +
         '</div>' +
-        '<div class="kartu" style="padding-top:6px"><nav class="tab-bar">' + TAB.map(function (t) { return '<a href="#/inventori' + (t[0] ? '/' + t[0] : '') + '" class="' + (t[0] === tab ? 'aktif' : '') + '">' + ik(t[2], 's') + '<span>' + t[1] + '</span></a>'; }).join('') + '</nav><div id="isiTab"></div></div>';
+        '<div class="kartu" style="padding-top:6px"><nav class="tab-bar">' + TAB1.map(function (t) { return '<a href="#/inventori' + (t[0] ? '/' + t[0] : '') + '" class="' + (t[0] === tab ? 'aktif' : '') + '">' + ik(t[2], 's') + '<span>' + t[1] + '</span></a>'; }).join('') + '</nav><div id="isiTab"></div></div>';
       var w = $('#isiTab', ctx.el);
       ({ '': tabProduk, batch: tabBatch, kartu: tabKartu, opname: tabOpname, mutasi: Mutasi.tab, retur: Retur.tabRiwayat })[tab](ctx, w, s);
       gambarLaporan(ctx, lap);
@@ -42,10 +44,10 @@
       ctx.aksi('fotoFaktur', function () { Skrip.muat('js/hal/fotofaktur.js').then(function () { FotoFaktur.buka({ setelah: function () { Router.muatUlang(); } }); }).catch(function (er) { Toast.galat(er.message); }); });
       ctx.aksi('tambah', function () { Barang.formProduk(null); });
       ctx.aksi('menuStok', function (e, t) {
-        Tarik.buka(t, '<a href="#/inventori/opname">' + ik('clipboard-list', 's') + 'Stok opname</a><a href="#/inventori/kartu">' + ik('scroll-text', 's') + 'Kartu stok</a><a href="#/library">' + ik('book-open', 's') + 'Library produk</a>' +
-          '<button data-x="kat">' + ik('layers', 's') + 'Kelola kategori</button><button data-x="retur">' + ik('truck', 's') + 'Retur ke PBF</button><a href="#/inventori/retur">' + ik('rotate-ccw', 's') + 'Riwayat retur</a>');
-        Tarik.aktif.querySelector('[data-x=kat]').onclick = Barang.kelolaKategori;
-        Tarik.aktif.querySelector('[data-x=retur]').onclick = function () { Retur.formBeli({}); };
+        Tarik.buka(t, '<a href="#/inventori/opname">' + ik('clipboard-list', 's') + 'Stok opname</a><a href="#/inventori/kartu">' + ik('scroll-text', 's') + 'Kartu stok</a>' + (bProduk ? '<a href="#/library">' + ik('book-open', 's') + 'Library produk</a>' +
+          '<button data-x="kat">' + ik('layers', 's') + 'Kelola kategori</button>' : '') + (bBeli ? '<button data-x="retur">' + ik('truck', 's') + 'Retur ke PBF</button><a href="#/inventori/retur">' + ik('rotate-ccw', 's') + 'Riwayat retur</a>' : ''));
+        var xk = Tarik.aktif.querySelector('[data-x=kat]'), xr = Tarik.aktif.querySelector('[data-x=retur]');
+        if (xk) xk.onclick = Barang.kelolaKategori; if (xr) xr.onclick = function () { Retur.formBeli({}); };
       });
       ctx.on('click', '[data-detail]', function (e, t) { Barang.detail(t.dataset.detail); });
     }
@@ -138,7 +140,7 @@
             var sup = ((Katalog.m.supplier || []).filter(function (z) { return z.id === x.b.sup; })[0] || {}).nama || '—';
             return '<tr data-detail="' + esc(x.p.id) + '" style="cursor:pointer' + (x.lv.level === 'kedaluwarsa' ? ';background:var(--bahaya-l)' : '') + '"><td><b class="kecil">' + esc(x.p.nama) + '</b><div class="mini redup">Rak ' + esc(x.p.rak || '—') + '</div></td><td class="kecil">' + esc(x.b.no) + '<div style="margin-top:4px">' + Barang.chipLokasi(x.b.lok) + '</div></td>' +
               '<td>' + Barang.chipED(x.b) + (x.lv.level === 'kedaluwarsa' ? '<div class="mini" style="color:var(--bahaya);margin-top:4px">' + ik('lock', 's') + ' Terkunci, tidak dijual</div>' : '') +
-                (x.b.sup && x.b.sisa > 0 && (x.lv.level === 'kedaluwarsa' || x.lv.level === 'h30' || x.lv.level === 'h60') ? '<button class="btn kecil" data-retur="' + esc(x.b.id) + '" style="margin-top:6px">' + ik('rotate-ccw', 's') + 'Retur ke PBF</button>' : '') + '</td>' +
+                (Sesi.bisa('pembelian') && x.b.sup && x.b.sisa > 0 && (x.lv.level === 'kedaluwarsa' || x.lv.level === 'h30' || x.lv.level === 'h60') ? '<button class="btn kecil" data-retur="' + esc(x.b.id) + '" style="margin-top:6px">' + ik('rotate-ccw', 's') + 'Retur ke PBF</button>' : '') + '</td>' +
               '<td class="num kecil">' + esc(Barang.rincian(x.p, x.b.sisa)) + '</td><td class="num kecil">' + Fmt.rp(x.b.hpp || 0) + '</td><td class="num kecil"><b>' + Fmt.rp(x.b.sisa * (x.b.hpp || 0)) + '</b></td>' +
               '<td class="kecil redup">' + Fmt.tgl(x.b.masuk) + '</td><td class="kecil redup">' + esc(sup) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<div class="kosong">' + ik('circle-check') + 'Tidak ada batch pada filter ini.</div>') +
@@ -218,7 +220,7 @@
     function gambar() {
       var daftar = Katalog.cari(s.oq, { kat: s.okat }).filter(function (p) { return !s.orak || String(p.rak).split('-')[0] === s.orak; });
       var html = '', n = 0;
-      daftar.forEach(function (p) { Katalog.batch(p.id).forEach(function (b) { if (n < 150) { html += baris(p, b); n++; } }); });
+      daftar.forEach(function (p) { Katalog.batch(p.id).forEach(function (b) { if (n < 150 && b.id.indexOf('lokal-') !== 0) { html += baris(p, b); n++; } }); });
       $('#daftarOpn', w).innerHTML = html || '<div class="kosong">' + ik('clipboard-list') + 'Tidak ada batch pada filter ini.</div>';
       if (n >= 150) $('#daftarOpn', w).insertAdjacentHTML('beforeend', '<p class="mini redup" style="text-align:center;margin-top:8px">Menampilkan 150 batch pertama. Persempit dengan cari, kategori, atau rak.</p>');
       $$('.baris-opname', w).forEach(hitungBaris); ringkas();
@@ -231,8 +233,9 @@
     $('#barOpn', w).addEventListener('click', function (e) {
       var x = e.target.closest('[data-x]'); if (!x) return;
       if (x.dataset.x === 'kosong') { Modal.konfirmasi({ judul: 'Kosongkan hitungan?', pesan: 'Semua angka fisik yang sudah diisi akan dihapus dari perangkat ini.', ya: 'Kosongkan' }).then(function (ya) { if (ya) { d = {}; simpanDraft(d); gambar(); } }); return; }
-      if (!Barang.online()) return;
-      var item = Object.keys(d).filter(function (bid) { return d[bid] && d[bid]._fisik != null; }).map(function (bid) { return { batch_id: bid, fisik: d[bid]._fisik }; });
+      var sis = {}; Katalog.semua().forEach(function (p) { Katalog.batch(p.id).forEach(function (b) { sis[b.id] = b.sisa; }); });
+      var item = Object.keys(d).filter(function (bid) { return d[bid] && d[bid]._fisik != null && sis[bid] !== undefined; }).map(function (bid) { return { batch_id: bid, fisik: d[bid]._fisik, sistem: sis[bid] }; });
+      if (!item.length) { Toast.info('Belum ada batch yang dihitung.'); return; }
       Modal.buka({
         judul: 'Simpan stok opname',
         isi: '<p>' + item.length + ' batch akan dicatat. Batch yang berbeda dengan sistem akan disesuaikan dan tercatat di kartu stok.</p><div class="medan" style="margin-top:14px"><label>Catatan (opsional)</label><input class="input" id="catOpn" maxlength="200" placeholder="mis. Opname akhir bulan rak A"></div>',
@@ -240,7 +243,8 @@
         saatBuka: function (lp, m) {
           lp.querySelector('#yaOpn').onclick = function () {
             var btn = this; Form.sibuk(btn, true);
-            T('stok.opname', { item: item, catatan: lp.querySelector('#catOpn').value }, { sesudah: Barang.sesudah([['opname.riwayat', {}]]), lengkap: true }).then(function (res) {
+            Antrean.kirim('stok.opname', { item: item, catatan: lp.querySelector('#catOpn').value }, { sesudah: Barang.sesudah([['opname.riwayat', {}]]), label: 'Stok opname · ' + item.length + ' batch' }).then(function (res) {
+              if (res.antre) { d = {}; simpanDraft(d); m.tutup(); gambar(); Toast.sukses('Opname disimpan di perangkat. Terkirim otomatis saat online.'); return; }
               Katalog.terimaSesudah(res); d = {}; simpanDraft(d); m.tutup();
               Toast.sukses('Opname tersimpan: ' + res.data.item_selisih + ' batch disesuaikan (' + Fmt.rp(res.data.nilai_selisih) + ').');
             }).catch(function (er) { Form.sibuk(btn, false); Toast.galat(er.message); });

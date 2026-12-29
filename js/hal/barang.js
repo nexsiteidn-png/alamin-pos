@@ -19,7 +19,7 @@ var Barang = (function () {
       return o;
     },
     chipLokasi: function (lok) { return '<span class="chip-lok ' + (lok === 'gudang' ? 'gudang' : 'etalase') + '">' + ik(lok === 'gudang' ? 'box' : 'store', 's') + (lok === 'gudang' ? 'Gudang' : 'Etalase') + '</span>'; },
-    online: function () { if (navigator.onLine === false) { Toast.galat('Perangkat sedang offline. Perubahan data produk & stok wajib online.'); return false; } return true; },
+    online: function () { if (navigator.onLine === false) { Toast.galat('Sedang offline. Bagian ini perlu internet; stok masuk, opname, dan mutasi tetap bisa dicatat.'); return false; } return true; },
     levelED: function (ed) {
       if (!ed) return { level: 'nonED', hari: null, label: 'Tanpa ED', kelas: '' };
       var h = selisihHari(Fmt.hariIni(), String(ed).slice(0, 10));
@@ -64,7 +64,7 @@ var Barang = (function () {
     khusus: function (gol) { return !!KHUSUS[gol]; },
     foto: function (p, kelas) {
       var k = Katalog.K[p.kat] || {};
-      if (p.foto) return '<img class="' + (kelas || 'foto-produk') + '" src="' + esc(p.foto) + '" alt="" loading="lazy" onerror="this.outerHTML=\'<span class=&quot;' + (kelas || 'foto-produk') + ' foto-kosong&quot;>' + esc(k.inisial || '?') + '</span>\'">';
+      if (p.foto) return '<img class="' + (kelas || 'foto-produk') + '" src="' + esc(fotoProduk(p.foto)) + '" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=\'<span class=&quot;' + (kelas || 'foto-produk') + ' foto-kosong&quot;>' + esc(k.inisial || '?') + '</span>\'">';
       return '<span class="' + (kelas || 'foto-produk') + ' foto-kosong" style="background:' + esc(k.warna || '#9CA3AF') + '22;color:' + esc(k.warna || '#6B7280') + '">' + esc(k.inisial || '?') + '</span>';
     },
     chipED: function (b) { var lv = B.levelED(b && b.ed); if (lv.level === 'nonED') return '<span class="lv aman">Tanpa ED</span>'; return '<span class="lv ' + lv.kelas + '">' + ik(lv.level === 'kedaluwarsa' ? 'lock' : lv.level === 'aman' ? 'circle-check' : 'clock', 's') + (lv.level === 'aman' ? 'Aman' : lv.label) + ' · ' + Fmt.tgl(b.ed) + '</span>'; },
@@ -256,8 +256,9 @@ var Barang = (function () {
 
   // opsi: { supplier_id, faktur: true } — dari menu Supplier ("Terima barang + faktur")
   B.formInputStok = function (pidAwal, opsi) {
-    if (!B.online()) return;
     opsi = opsi || {};
+    var luringAwal = navigator.onLine === false;                      // v1.7.0: stok masuk biasa tetap bisa dicatat offline; faktur/Surat Pesanan/foto butuh server
+    if ((opsi.faktur || opsi.dariSP || opsi.isian || !Antrean.bisaAntre()) && !B.online()) return;
     var sup = ((Katalog.m && Katalog.m.supplier) || []).slice(), baris = [], hari = Fmt.hariIni(), H = opsi.isian || null, fotoL = opsi.fotoLokal || [];
     var RAGU_MEDAN = { ed: 'ed', no_batch: 'no_batch', qty: 'qty', harga: 'harga_beli', subtotal: 'harga_beli', satuan: 'satuan' };
     function htmlBaris(i) {
@@ -296,7 +297,7 @@ var Barang = (function () {
         '<div class="medan"><label>Catatan</label><input class="input" name="catatan" maxlength="120" placeholder="mis. Pesanan rutin mingguan"></div></div>' +
         '<div class="medan"><label>Simpan di</label><div class="segmen" id="segLokasi"><button type="button" data-v="gudang">' + ik('box', 's') + 'Gudang</button><button type="button" data-v="etalase">' + ik('store', 's') + 'Etalase</button></div>' +
         '<input type="hidden" name="lokasi" value="' + esc((Katalog.m && Katalog.m.lokasiMasuk) || 'gudang') + '"><div class="bantu">Kasir menjual dari Etalase. Barang di Gudang dipindah lewat Inventori › Mutasi.</div></div>' +
-        '<label class="saklar-baris"><span class="saklar"><input type="checkbox" id="pakaiFaktur"' + (opsi.faktur ? ' checked' : '') + '><span></span></span><span><b>Catat sebagai faktur pembelian</b><small class="redup">Tagihan ke PBF, jatuh tempo & pembayaran ikut tercatat di menu Supplier</small></span></label>' +
+        '<label class="saklar-baris"><span class="saklar"><input type="checkbox" id="pakaiFaktur"' + (opsi.faktur ? ' checked' : '') + (luringAwal ? ' disabled' : '') + '><span></span></span><span><b>Catat sebagai faktur pembelian</b><small class="redup">' + (luringAwal ? 'Sedang offline: faktur dicatat saat ada internet. Stok masuk tetap bisa disimpan sekarang.' : 'Tagihan ke PBF, jatuh tempo & pembayaran ikut tercatat di menu Supplier') + '</small></span></label>' +
         '<div id="kotakFaktur" class="kotak-faktur" hidden><div class="baris-3">' +
         '<div class="medan"><label>No. faktur</label><input class="input" id="fkNo" maxlength="40" placeholder="mis. FKT-2026-0231" style="text-transform:uppercase"></div>' +
         '<div class="medan"><label>Tanggal faktur</label><input class="input" id="fkTgl" type="date" max="' + hari + '" value="' + hari + '"></div>' +
@@ -466,7 +467,8 @@ var Barang = (function () {
         } else tambah(pidAwal ? Katalog.produk(pidAwal) : null);
         ringkas();
         lp.querySelector('#btnMasuk').onclick = function () {
-          if (!B.online()) return;
+          var luring = navigator.onLine === false;
+          if (luring && (cbF.checked || opsi.dariSP)) { Toast.galat('Sedang offline. Stok bisa dicatat tanpa faktur; faktur & Surat Pesanan dicatat saat online.'); return; }
           var f = Form.nilai(lp.querySelector('#fMasuk')), btn = this, g = lp.querySelector('#galatMasuk');
           var belum = baris.filter(function (b) { return !b.hapus && !b.p && (b.isi || b.el.querySelector('[data-cari]').value); });
           if (belum.length) {
@@ -487,7 +489,11 @@ var Barang = (function () {
           if (opsi.dariSP) f.sp_id = opsi.dariSP.id;
           if (H) f.alias = baris.filter(function (b) { return !b.hapus && b.p && b.isi && b.isi.nama_faktur; }).map(function (b) { return { nama: b.isi.nama_faktur, produk_id: b.p.id, satuan: b.el.querySelector('[data-f=satuan]').value }; });
           g.hidden = true; Form.sibuk(btn, true);
-          T('stok.masuk', f, { sesudah: B.sesudah(), lengkap: true }).then(function (res) {
+          // ketentuan server diperiksa di sini juga, supaya kiriman offline tidak ditolak belakangan
+          var hr = Fmt.hariIni(), salah = f.item.map(function (x) { var pr = Katalog.produk(x.produk_id), n = pr ? pr.nama : ''; return !(+x.qty > 0) ? n + ': isi jumlah.' : x.ed && x.ed <= hr ? n + ': ED sudah lewat, barang tidak boleh diterima.' : !x.ed && ['Alkes', 'Lainnya'].indexOf(pr && pr.gol) < 0 ? n + ': isi tanggal kedaluwarsa.' : x.ed && !x.no_batch.trim() ? n + ': isi nomor batch.' : ''; }).filter(Boolean);
+          if (!f.item.length || salah.length) { Form.sibuk(btn, false); g.textContent = salah.join('\n') || 'Tambahkan minimal satu barang.'; g.hidden = false; return; }
+          Antrean.kirim('stok.masuk', f, { sesudah: B.sesudah(), label: 'Stok masuk · ' + f.item.length + ' barang' }).then(function (res) {
+            if (res.antre) { m.tutup(); Toast.sukses('Stok masuk disimpan di perangkat. Terkirim otomatis saat online.'); if (opsi.setelah) opsi.setelah({}); return; }
             Katalog.terimaSesudah(res); m.tutup();
             Toast.sukses('Stok masuk tersimpan (' + res.data.referensi + ', ' + res.data.baris + ' barang)' + (res.data.faktur_id ? ' · faktur ' + Fmt.rp(res.data.faktur_total) + ' tercatat' : '') + (res.data.sp_diterima ? ' · SP ditandai diterima' : '') + '.');
             if (opsi.setelah) opsi.setelah(res.data);
@@ -526,7 +532,7 @@ var Barang = (function () {
   /* ---------- Detail produk ---------- */
   B.detail = function (pid) {
     var p = Katalog.produk(pid); if (!p) return;
-    var owner = Sesi.me.peran === 'owner', bs = Katalog.batch(pid), st = B.status(p), k = Katalog.K[p.kat] || {}, kunci = B.stokTerkunci(p);
+    var bStok = Sesi.bisa('stok') || Sesi.bisa('pembelian'), bProduk = Sesi.bisa('produk'), owner = p.hpp !== undefined && (bStok || bProduk), bs = Katalog.batch(pid), st = B.status(p), k = Katalog.K[p.kat] || {}, kunci = B.stokTerkunci(p);
     Modal.buka({
       judul: p.nama, lebar: true,
       isi: '<div class="detail-produk"><div class="dp-foto">' + B.foto(p, 'foto-besar') + '</div><div style="min-width:0;flex:1">' +
@@ -542,7 +548,7 @@ var Barang = (function () {
         '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:8px">BATCH (FEFO — keluar lebih dulu dari atas)</div>' +
         (bs.length ? '<div class="daftar">' + bs.map(function (b, i) { return '<div class="daftar-i"><span class="redup tebal" style="width:16px">' + (i + 1) + '</span><div class="tengah"><b class="kecil">' + esc(b.no) + '</b><small>' + esc(B.rincian(p, b.sisa)) + (owner && b.hpp ? ' · HPP ' + Fmt.rp(b.hpp) + ' · masuk ' + Fmt.tgl(b.masuk) : '') + '</small></div>' + B.chipLokasi(b.lok) + B.chipED(b) + '</div>'; }).join('') + '</div>'
           : '<div class="kosong kecil">Belum ada batch. ' + (owner ? 'Tambahkan lewat Input Stok.' : '') + '</div>'),
-      kaki: owner ? '<button class="btn" data-a="kartu">' + ik('scroll-text', 's') + 'Kartu stok</button><button class="btn" data-a="masuk">' + ik('package', 's') + 'Input stok</button><button class="btn utama" data-a="ubah">' + ik('pencil', 's') + 'Ubah produk</button>'
+      kaki: bStok || bProduk ? (Sesi.bisa('stok') ? '<button class="btn" data-a="kartu">' + ik('scroll-text', 's') + 'Kartu stok</button>' : '') + (bStok ? '<button class="btn' + (bProduk ? '' : ' utama') + '" data-a="masuk">' + ik('package', 's') + 'Input stok</button>' : '') + (bProduk ? '<button class="btn utama" data-a="ubah">' + ik('pencil', 's') + 'Ubah produk</button>' : '')
         : '<button class="btn" data-tutup>Tutup</button><button class="btn garis-p" data-a="lapor">' + ik('message-circle', 's') + 'Laporkan ke Owner</button>',
       saatBuka: function (lp, m) {
         lp.addEventListener('click', function (e) {

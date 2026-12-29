@@ -81,7 +81,7 @@
       }).catch(function (er) { m0.tutup(); Toast.galat(er.message); });
     },
     detail: function (d, O) {
-      var J = JENIS[d.jenis] || JENIS.reguler, khusus = d.jenis !== 'reguler', B = d.boleh;
+      var J = JENIS[d.jenis] || JENIS.reguler, khusus = d.jenis !== 'reguler', B = Sesi.me.peran === 'owner' ? d.boleh : Object.assign({}, d.boleh, { hapus: false, batal: false, setujui: false });   // v1.7.0: kasir berizin hanya menyusun & mengajukan
       var judul = d.nomor ? 'SP ' + d.nomor : J.label + (d.status === 'draf' ? ' · draf' : ' · belum bernomor');
       var waktu = [['Dibuat', d.dibuat, d.dibuat_oleh], ['Diajukan', d.diajukan, ''], ['Disetujui', d.disetujui, d.disetujui_nama], ['Barang diterima', d.diterima, ''], ['Dibatalkan', d.batal && d.batal.waktu, d.batal && d.batal.oleh]]
         .filter(function (x) { return x[1]; });

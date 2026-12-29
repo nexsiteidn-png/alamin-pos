@@ -19,6 +19,7 @@
   Router.daftar('supplier', {
     judul: 'Supplier', pakaiKatalog: true,
     muat: function () { var s = st(); return [['faktur.list', { status: s.f }], ['supplier.list', {}]]; },
+    muatLuring: function () { return [['sp.list', { status: 'aktif' }], ['sp.opsi', {}]]; },
     render: function (ctx) {
       var s = st(), tab = ctx.sub === 'daftar' || ctx.sub === 'sp' ? ctx.sub : '';
       if (ctx.sub === 'faktur') tab = '';
@@ -92,7 +93,7 @@
           '<div><span>Sudah dibayar</span><b>' + Fmt.rp(f.dibayar) + '</b></div><div class="rt-besar"><span>Sisa tagihan</span><b style="color:' + (f.sisa ? 'var(--bahaya)' : 'var(--sukses)') + '">' + Fmt.rp(f.sisa) + '</b></div>' +
           (f.lebih ? '<div><span>Kelebihan bayar (minta potong faktur berikutnya)</span><b>' + Fmt.rp(f.lebih) + '</b></div>' : '') + '</div>' +
           '<div class="rw-blok"><h4>' + ik('wallet', 's') + ' Pembayaran</h4>' + (f.bayar.length ? f.bayar.map(function (b) {
-            return '<div class="daftar-i" style="padding:6px 0"><div class="tengah"><b class="kecil">' + Fmt.rp(b.nominal) + ' · ' + esc(b.metode) + '</b><small>' + Fmt.tgl(b.tanggal) + ' · ' + esc(b.pencatat) + (b.catatan ? ' · ' + esc(b.catatan) : '') + '</small></div><button class="btn kecil ikon hantu" data-hapus-bayar="' + esc(b.id) + '" title="Hapus (salah input)">' + ik('trash-2', 's') + '</button></div>';
+            return '<div class="daftar-i" style="padding:6px 0"><div class="tengah"><b class="kecil">' + Fmt.rp(b.nominal) + ' · ' + esc(b.metode) + '</b><small>' + Fmt.tgl(b.tanggal) + ' · ' + esc(b.pencatat) + (b.catatan ? ' · ' + esc(b.catatan) : '') + '</small></div>' + (Sesi.me.peran === 'owner' ? '<button class="btn kecil ikon hantu" data-hapus-bayar="' + esc(b.id) + '" title="Hapus (salah input)">' + ik('trash-2', 's') + '</button>' : '') + '</div>';
           }).join('') : '<p class="mini redup">Belum ada pembayaran.</p>') + '</div>' +
           (f.returList.length ? '<div class="rw-blok"><h4>' + ik('rotate-ccw', 's') + ' Retur ke supplier</h4>' + f.returList.map(function (r) { return '<div class="mini" style="margin-bottom:4px"><b>' + esc(r.kode) + '</b> · ' + Fmt.tgl(r.tanggal) + ' · ' + esc(r.nama) + ' ' + Fmt.angka(r.qty) + ' ' + esc(r.satuan) + ' · <b>' + Fmt.rp(r.nilai) + '</b><br><span class="redup">' + esc(r.alasan) + '</span></div>'; }).join('') + '</div>' : '') +
           (f.catatan ? '<p class="mini redup" style="margin-top:8px">Catatan: ' + esc(f.catatan) + '</p>' : '') + (f.ref_stok ? '<p class="mini redup">Penerimaan barang: ' + esc(f.ref_stok) + ' (lihat kartu stok)</p>' : ''),
@@ -172,7 +173,7 @@
         '<div class="baris-2"><div class="medan"><label>Tempo pembayaran (hari)</label><input class="input angka" name="tempo" type="number" min="0" max="365" value="' + (x ? x.tempo : 30) + '"><small class="redup">0 = tunai / COD. Dipakai menghitung jatuh tempo faktur.</small></div><div class="medan"><label>NPWP</label><input class="input" name="npwp" maxlength="30" value="' + esc(x ? x.npwp : '') + '"></div></div>' +
         '<div class="medan"><label>Catatan</label><input class="input" name="catatan" maxlength="200" value="' + esc(x ? x.catatan : '') + '" placeholder="mis. Sales: Pak Andi, kirim Selasa & Jumat"></div>' +
         (x ? '<div class="baris-atur"><div><b>Supplier aktif</b><small>Supplier nonaktif tidak muncul saat input stok</small></div><label class="saklar"><input type="checkbox" name="aktif"' + (x.aktif ? ' checked' : '') + '><span></span></label></div>' : '') + '</form>',
-      kaki: (x ? '<button class="btn hantu bahaya-teks" id="supHapus" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="supOk">' + ik('check', 's') + 'Simpan</button>',
+      kaki: (x && Sesi.me.peran === 'owner' ? '<button class="btn hantu bahaya-teks" id="supHapus" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="supOk">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         lp.querySelector('#supOk').onclick = function () {
           if (!online()) return; var btn = this, fm = lp.querySelector('#fSup'), v = Form.nilai(fm); if (x) v.id = x.id; Form.sibuk(btn, true);

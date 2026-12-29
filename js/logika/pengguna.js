@@ -15,7 +15,7 @@ CC.publikPengguna = function (u) {
   return {
     id: u.id, nama: u.nama, email: u.email || '', username: u.username || '', peran: u.peran,
     peranLabel: CC.PERAN_LABEL[u.peran] || u.peran, foto: u.foto_url || '', inisial: CC.inisial(u.nama),
-    aktif: CC.bool(u.aktif), loginTerakhir: u.login_terakhir || ''
+    aktif: CC.bool(u.aktif), loginTerakhir: u.login_terakhir || '', izin: u.peran === 'kasir' ? CC.izinRapi_(u.izin) : []
   };
 };
 CC.cariPengguna = function (fn) {
@@ -102,20 +102,20 @@ CC.daftar('auth.boot', {
       if (!row || !CC.bool(row.aktif)) throw CC.galat('AUTH_REQUIRED', 'Akun tidak aktif lagi. Silakan hubungi Owner.');
       me = CC.publikPengguna(row);
     }
-    var badge = {};
-    if (u.peran === 'owner') {
+    var badge = {}, bisa = function (z) { return CC.punyaIzin_(u, z); };                 // v1.7.0: lencana mengikuti izin akun
+    if (bisa('stok') || bisa('pembelian') || bisa('piutang')) {
       var hari = CC.tglStr();
-      badge.stokMenipis = CC.env.db.all('Produk').filter(function (r) { return CC.bool(r.aktif) && CC.angka(r.stok) <= CC.angka(r.stok_min); }).length;
-      badge.hampirED = CC.env.db.all('Batch').filter(function (b) { return CC.angka(b.sisa) > 0 && b.ed && CC.selisihHari(hari, String(b.ed).slice(0, 10)) <= 90; }).length;
-      try { badge.laporanStok = CC.env.db.all('Laporan_Stok').filter(function (r) { return r.status === 'baru'; }).length; } catch (e) { badge.laporanStok = 0; }   // tab v2 belum dimigrasi
-      try { badge.spMenunggu = CC.env.db.all('Surat_Pesanan').filter(function (r) { return r.status === 'menunggu'; }).length; } catch (e) { badge.spMenunggu = 0; }   // tab v6 belum dimigrasi
-      try { var hu = CC.hutang_ ? CC.hutang_() : null; badge.jatuhTempo = hu ? hu.dekat.n + hu.lewat.n : 0; badge.lewatTempo = hu ? hu.lewat.n : 0; } catch (e) { badge.jatuhTempo = 0; }
-      try { var pi = CC.piutang_ ? CC.piutang_() : null; badge.piutangTempo = pi ? pi.dekat.n + pi.lewat.n : 0; badge.piutangLewat = pi ? pi.lewat.n : 0; } catch (e) { badge.piutangTempo = 0; }   // v7
+      if (bisa('stok')) badge.stokMenipis = CC.env.db.all('Produk').filter(function (r) { return CC.bool(r.aktif) && CC.angka(r.stok) <= CC.angka(r.stok_min); }).length;
+      if (bisa('stok')) badge.hampirED = CC.env.db.all('Batch').filter(function (b) { return CC.angka(b.sisa) > 0 && b.ed && CC.selisihHari(hari, String(b.ed).slice(0, 10)) <= 90; }).length;
+      if (bisa('stok')) try { badge.laporanStok = CC.env.db.all('Laporan_Stok').filter(function (r) { return r.status === 'baru'; }).length; } catch (e) { badge.laporanStok = 0; }   // tab v2 belum dimigrasi
+      if (bisa('pembelian')) try { badge.spMenunggu = CC.env.db.all('Surat_Pesanan').filter(function (r) { return r.status === 'menunggu'; }).length; } catch (e) { badge.spMenunggu = 0; }   // tab v6 belum dimigrasi
+      if (bisa('pembelian')) try { var hu = CC.hutang_ ? CC.hutang_() : null; badge.jatuhTempo = hu ? hu.dekat.n + hu.lewat.n : 0; badge.lewatTempo = hu ? hu.lewat.n : 0; } catch (e) { badge.jatuhTempo = 0; }
+      if (bisa('piutang')) try { var pi = CC.piutang_ ? CC.piutang_() : null; badge.piutangTempo = pi ? pi.dekat.n + pi.lewat.n : 0; badge.piutangLewat = pi ? pi.lewat.n : 0; } catch (e) { badge.piutangTempo = 0; }   // v7
     }
     try { badge.perluPindah = CC.perluPindah_ ? CC.perluPindah_().length : 0; } catch (e) { badge.perluPindah = 0; }      // v7: Gudang → Etalase (owner & kasir)
     return {
-      me: me, menu: CC.menuUntuk(u.peran), branding: CC.branding(s), toko: CC.setelanPublik(s),
-      badge: badge, server: { versi: CC.VERSI, tahap: CC.TAHAP, mode: CC.env.mode, skema: CC.SKEMA_VERSI }
+      me: me, menu: CC.menuUntuk(u.peran, u.izin), izinTersedia: u.peran === 'owner' ? CC.IZIN.map(function (z) { return { id: z.id, judul: z.judul, ket: z.ket, ikon: z.ikon, modal: !!z.modal }; }) : undefined, branding: CC.branding(s), toko: CC.setelanPublik(s),
+      badge: badge, server: { versi: CC.VERSI, tahap: CC.TAHAP, mode: CC.env.mode, skema: CC.SKEMA_VERSI, rilis: CC.RILIS }
     };
   }
 });
@@ -138,6 +138,9 @@ CC.daftar('pengguna.simpan', {
       nama: CC.teks(p.nama, 80), email: CC.normEmail(p.email), username: CC.teks(p.username, 30).toLowerCase(),
       peran: p.peran, aktif: p.aktif === undefined ? true : CC.bool(p.aktif)
     };
+    var izin = p.izin === undefined ? null : data.peran === 'kasir' ? CC.izinRapi_(p.izin) : [];       // v1.7.0: akses tambahan (hanya kasir)
+    if (izin) data.izin = izin.join(',');
+    else if (data.peran === 'owner') data.izin = '';
     if (!data.nama) f.nama = 'Nama wajib diisi.';
     if (['owner', 'kasir'].indexOf(data.peran) < 0) f.peran = 'Pilih Owner atau Kasir.';
     if (data.email && !CC.emailValid(data.email)) f.email = 'Format email tidak valid.';
@@ -156,9 +159,11 @@ CC.daftar('pengguna.simpan', {
       if (p.id === ctx.user.id && (data.peran !== 'owner' || !data.aktif)) throw CC.galat('VALIDATION', 'Anda tidak bisa menonaktifkan atau menurunkan peran akun sendiri.');
       var ownerAktif = semua.filter(function (r) { return r.peran === 'owner' && CC.bool(r.aktif) && r.id !== p.id; }).length;
       if (lama.peran === 'owner' && (data.peran !== 'owner' || !data.aktif) && ownerAktif === 0) throw CC.galat('VALIDATION', 'Minimal harus ada satu Owner aktif.');
+      var izinLama = lama.izin;
       CC.env.db.update('Pengguna', p.id, data);
       if (lama.peran !== data.peran || (CC.bool(lama.aktif) && !data.aktif)) CC.env.sesi.cabut(p.id);   // keluarkan dari semua perangkat
       CC.audit(ctx, 'pengguna.ubah', data.nama + ' (' + data.peran + (data.aktif ? '' : ', nonaktif') + ')');
+      if (izin && izin.join(',') !== CC.izinRapi_(izinLama).join(',')) CC.audit(ctx, 'pengguna.izin', data.nama + ': akses tambahan ' + (izin.join(', ') || 'dikosongkan'));
       return CC.publikPengguna(CC.env.db.get('Pengguna', p.id));
     }
     var baru = { id: 'u-' + CC.env.uuid().slice(0, 8), foto_url: '', login_terakhir: '', dibuat: CC.waktuStr() };

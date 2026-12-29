@@ -82,7 +82,7 @@ CC.demoData = function (hariIni, opsi) {
     var id = 'd-' + p[0];
     var row = { id: id, kode: 'OBT-' + CC.pad(i + 1, 4), barcode: '899' + CC.pad(1000000 + i * 7919, 10).slice(-10), nama: p[1], zat_aktif: p[2],
       kategori_id: 'd-' + p[3], golongan: p[4], satuan_dasar: p[5], hpp: p[7], harga_jual: p[6][0][2], stok: 0, rak: p[9], stok_min: p[8],
-      foto_url: 'img/produk/' + p[0] + '.svg', favorit: i < 6, wajib_resep: !!p[10], aktif: true, dibuat: dibuat, diubah: dibuat };
+      foto_url: 'img/produk/' + p[0] + '.webp', favorit: i < 6, wajib_resep: !!p[10], aktif: true, dibuat: dibuat, diubah: dibuat };
     D.Produk.push(row); P[id] = { row: row, satuan: p[6], bobot: p[11] };
     p[6].forEach(function (s, j) { D.Satuan_Konversi.push({ id: 'd-sk-' + p[0] + '-' + j, produk_id: id, satuan: s[0], isi: s[1], harga_jual: s[2], barcode: '', urutan: j + 1 }); });
   });

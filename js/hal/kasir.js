@@ -52,6 +52,7 @@ var Kasir = (function () {
       if (it.aksi === 'penjualan.simpan') { var t = +p.total_klien || 0; sh.trx++; sh.omzet += t; sh.rincian[p.metode] = (sh.rincian[p.metode] || 0) + t; if (p.metode === 'tunai') sh.tunaiSistem += t; else if (p.metode !== 'piutang') sh.nonTunai += t; }
       if (it.aksi === 'shift.kas') { var n = +p.nominal || 0; sh.rincian[p.jenis] = (sh.rincian[p.jenis] || 0) + n; sh.tunaiSistem += p.jenis === 'masuk' ? n : -n; }
     }
+    if (it && it.aksi === 'shift.tutup' && K.data && sh && sh.id === p.shift_id) K.data.shift = null;
     if (it && it.aksi === 'tagihan.simpan' && K.data) { K.data.tagihan = (K.data.tagihan || []).filter(function (x) { return x.id !== p.id; }).concat([{ id: p.id, nama: p.nama, tipe: p.tipe, pelanggan: p.pelanggan_nama, item: p.item, total: p.total, diubah: p.waktu, oleh: Sesi.me.nama, data: p.data }]); }
     if (it && (it.aksi === 'tagihan.hapus' || (it.aksi === 'penjualan.simpan' && p.tagihan_id)) && K.data) { var hid = it.aksi === 'tagihan.hapus' ? p.id : p.tagihan_id; K.data.tagihan = (K.data.tagihan || []).filter(function (x) { return x.id !== hid; }); }
     if (K.data) IDB.set('kd_' + Sesi.uid, K.data);
@@ -142,6 +143,7 @@ var Kasir = (function () {
     var sh = K.data.shift ? salin(K.data.shift) : null;
     Antrean.daftar.forEach(function (it) {
       var p = it.payload;
+      if (it.aksi === 'shift.tutup' && sh && sh.id === p.shift_id && it.status !== 'gagal') sh = null;       // v1.7.0: ditutup saat offline, menunggu dikirim
       if (it.aksi === 'shift.buka' && (!sh || sh.status !== 'buka' || sh.id !== p.id)) {
         sh = { id: p.id, kasir_id: Sesi.uid, kasir: Sesi.me.nama, buka: p.waktu, status: 'buka', modal: +p.modal_awal || 0, trx: 0, omzet: 0,
           rincian: { tunai: 0, qris: 0, transfer: 0, kartu: 0, masuk: 0, keluar: 0 }, tunaiSistem: +p.modal_awal || 0, nonTunai: 0, kas: [], lokal: true };
@@ -267,7 +269,7 @@ var Kasir = (function () {
       var ket = (d.jenis === 'persen' ? d.nilai + '%' : Fmt.rp(d.nilai)) + ' · ' + (d.berlaku === 'item' ? 'per item' + (d.kategori_id && Katalog.K[d.kategori_id] ? ' ' + Katalog.K[d.kategori_id].nama : '') : 'seluruh belanja') + (d.min_belanja ? ' · min. ' + Fmt.rpRingkas(d.min_belanja) : '');
       return '<button class="ks-dk' + (dipakai ? ' aktif' : '') + '" data-dk="' + esc(d.id) + '"><span class="ks-dk-ikon">' + ik('percent') + '</span><b>' + esc(d.nama) + '</b><small>' + esc(ket) + '</small><em>' + (dipakai ? ik('circle-check', 's') + 'Dipakai' : 'Ketuk untuk pakai') + '</em></button>';
     }).join('');
-    if (isOwner()) kartu += '<button class="ks-dk manual' + (c.diskon && c.diskon.id === 'manual' ? ' aktif' : '') + '" data-dk="manual"><span class="ks-dk-ikon">' + ik('pencil') + '</span><b>Diskon manual</b><small>Khusus Owner · persen atau nominal</small><em>' + (c.diskon && c.diskon.id === 'manual' ? ik('circle-check', 's') + 'Dipakai' : 'Atur') + '</em></button>';
+    if (Sesi.bisa('diskon')) kartu += '<button class="ks-dk manual' + (c.diskon && c.diskon.id === 'manual' ? ' aktif' : '') + '" data-dk="manual"><span class="ks-dk-ikon">' + ik('pencil') + '</span><b>Diskon manual</b><small>Khusus Owner · persen atau nominal</small><em>' + (c.diskon && c.diskon.id === 'manual' ? ik('circle-check', 's') + 'Dipakai' : 'Atur') + '</em></button>';
     return (kartu || '<div class="kosong">' + ik('percent') + 'Owner belum membuat diskon. Atur di Pengaturan › Pembayaran.</div>') +
       (h.diskonTidakBerlaku ? '<p class="mini redup" style="grid-column:1/-1">' + ik('info', 's') + ' Diskon transaksi belum berlaku karena belanja belum mencapai minimum.</p>' : '');
   }
@@ -324,14 +326,14 @@ var Kasir = (function () {
     var adaBiaya = K.data.penyesuaian.biaya.some(function (b) { return b.berlaku === 'manual' || b.bisa_ubah; });
     r += '<div class="ks-r total"><span>Total</span><span>' + Fmt.rp(h.total) + '</span></div>';
     el.innerHTML = shiftBar(sh) +
-      '<div class="ks-t-atas"><button class="btn ikon ks-bill" data-k="bill" title="Daftar tagihan (Billing List)">' + ik('receipt-text') + (nTg ? '<span class="lencana">' + nTg + '</span>' : '') + '</button>' +
+      '<div class="ks-t-atas"><button class="btn ikon ks-bill" data-k="bill" title="Daftar Bill" aria-label="Daftar Bill">' + ik('receipt-text') + (nTg ? '<span class="lencana">' + nTg + '</span>' : '') + '</button>' +
       '<button class="btn ks-pel" data-k="pel">' + ik(c.pelanggan ? 'user' : 'user-plus', 's') + '<span>' + esc(c.pelanggan ? c.pelanggan.nama : '+ Tambah Pelanggan') + '</span>' + ik('chevron-down', 's') + '</button></div>' +
       '<select class="input ks-tipe" data-k="tipe" aria-label="Tipe penjualan">' + CC.TIPE_JUAL.map(function (t) { return '<option' + (t === c.tipe ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>' +
-      (c.tagihan ? '<div class="ks-info tg">' + ik('receipt-text', 's') + '<span>Tagihan tersimpan: <b>' + esc(c.tagihan.nama) + '</b></span></div>' : '') + info +
+      (c.tagihan ? '<div class="ks-info tg">' + ik('receipt-text', 's') + '<span>Bill tersimpan: <b>' + esc(c.tagihan.nama) + '</b></span></div>' : '') + info +
       '<div class="ks-items">' + (baris || '<div class="ks-kosong">' + ik('shopping-cart') + '<b>Keranjang kosong</b><span>Ketuk produk, scan barcode, atau pakai Custom.</span></div>') + '</div>' +
       '<div class="ks-rincian">' + (kosong ? '' : r) + (kosong || !adaBiaya ? '' : '<button class="ks-tautan" data-k="biaya">' + ik('plus', 's') + 'Biaya tambahan</button>') + '</div>' +
       '<div class="ks-aksi"><button class="ks-hapus" data-k="hapus"' + dis + '>Hapus Penjualan</button>' +
-      '<div class="ks-dua"><button class="btn" data-k="simpan"' + dis + '>' + ik('save', 's') + 'Simpan Tagihan</button><button class="btn" data-k="cetakTagihan"' + dis + '>' + ik('printer', 's') + 'Cetak Tagihan</button></div>' +
+      '<div class="ks-dua"><button class="btn" data-k="simpan"' + dis + '>' + ik('save', 's') + 'Simpan Bill</button><button class="btn" data-k="cetakTagihan"' + dis + '>' + ik('printer', 's') + 'Cetak Bill</button></div>' +
       '<div class="ks-bayar"><button class="btn ks-split" data-k="split"' + (h.item > 1 ? '' : ' disabled') + '>' + ik('split', 's') + '<span>Split Bill</span></button>' +
       '<button class="btn utama ks-btn-bayar" data-k="bayar"' + dis + '>Bayar ' + Fmt.rp(h.total) + '</button></div></div>';
     var lc = K.root && $('#ksLencana', K.root); if (lc) lc.hidden = !(nTg || Antrean.menunggu());
@@ -339,12 +341,12 @@ var Kasir = (function () {
   function gambarBarHp() {
     var el = K.root && K.root.parentNode && $('#ksBarHp', K.root.parentNode); if (!el || !K.data) return;
     var h = K.hitung(K.cart);
-    el.innerHTML = K.cart.baris.length ? '<button data-k="sheet"><span>' + ik('shopping-cart', 's') + '<b>' + Fmt.angka(h.item) + ' Item</b> · ' + Fmt.rp(h.total) + '</span><span class="btn utama kecil">Lihat Tagihan / Bayar</span></button>'
+    el.innerHTML = K.cart.baris.length ? '<button data-k="sheet"><span>' + ik('shopping-cart', 's') + '<b>' + Fmt.angka(h.item) + ' Item</b> · ' + Fmt.rp(h.total) + '</span><span class="btn utama kecil">Lihat Bill / Bayar</span></button>'
       : '<button data-k="sheet" class="kosong"><span>' + ik('shopping-cart', 's') + 'Keranjang kosong</span><span class="redup kecil">' + (K.shift() ? 'Shift aktif' : 'Belum buka shift') + '</span></button>';
   }
   function bukaSheet() {
     K.sheetM = Modal.buka({
-      judul: 'Tagihan', laci: true, isi: '<div class="ks-tagihan sheet" id="ksPanelHp"></div>',
+      judul: 'Bill', laci: true, isi: '<div class="ks-tagihan sheet" id="ksPanelHp"></div>',
       saatBuka: function (lp) { K.panelEl = lp.querySelector('#ksPanelHp'); K.panelEl.addEventListener('click', aksi); K.panelEl.addEventListener('change', aksi); gambarTagihan(); },
       saatTutup: function () { K.sheetM = null; K.panelEl = K.root && $('#ksPanel', K.root); gambarTagihan(); }
     });
@@ -366,7 +368,7 @@ var Kasir = (function () {
       case 'tambah': if (c.baris[i]) { var pp = c.baris[i].pid && Katalog.produk(c.baris[i].pid); if (pp && !c.izinMinus[pp.id] && qtyDasar(c, pp.id) + c.baris[i].isi > Barang.stokJual(pp)) { K.tambah(pp, pp.satuan.map(function (s) { return s[0]; }).indexOf(c.baris[i].satuan)); } else { c.baris[i].qty++; ubah(); } } break;
       case 'edit': modalBaris(i); break;
       case 'hapusDiskon': c.diskon = null; ubah(); break;
-      case 'hapus': Modal.konfirmasi({ judul: 'Hapus Penjualan?', pesan: 'Yakin ingin menghapus semua item pada tagihan ini? Tindakan ini tidak dapat dibatalkan.', ya: 'Ya, Hapus', bahaya: true }).then(function (ya) { if (ya) { K.cart = cartKosong(); ubah(); } }); break;
+      case 'hapus': Modal.konfirmasi({ judul: 'Hapus Penjualan?', pesan: 'Yakin ingin menghapus semua item pada bill ini? Tindakan ini tidak dapat dibatalkan.', ya: 'Ya, Hapus', bahaya: true }).then(function (ya) { if (ya) { K.cart = cartKosong(); ubah(); } }); break;
       case 'simpan': modalSimpanTagihan(); break;
       case 'cetakTagihan': cetakTagihan(); break;
       case 'bill': modalDaftarTagihan(); break;
@@ -388,7 +390,7 @@ var Kasir = (function () {
   function menuKasir(tombol) {
     var sh = K.shift(), bolehKas = isOwner() || K.data.bayar.kasKasir;
     Tarik.buka(tombol, (sh ? (bolehKas ? '<button data-m="kas">' + ik('wallet', 's') + 'Kas masuk / keluar laci</button>' : '') + '<button data-m="tutup">' + ik('lock', 's') + 'Ringkasan & tutup shift</button>' : '<button data-m="buka">' + ik('banknote', 's') + 'Buka shift</button>') +
-      '<a href="#/riwayat">' + ik('rotate-ccw', 's') + 'Riwayat, retur & void</a><button data-m="struk">' + ik('history', 's') + 'Struk terakhir di perangkat</button><button data-m="tagihan">' + ik('receipt-text', 's') + 'Daftar tagihan</button>' +
+      '<a href="#/riwayat">' + ik('rotate-ccw', 's') + 'Riwayat, retur & void</a><button data-m="struk">' + ik('history', 's') + 'Struk terakhir di perangkat</button><button data-m="tagihan">' + ik('receipt-text', 's') + 'Daftar Bill</button>' +
       '<button data-m="printer">' + ik('printer', 's') + 'Printer perangkat ini</button><button data-m="sinkron">' + ik('refresh-cw', 's') + 'Status sinkron' + (Antrean.menunggu() ? ' (' + Antrean.menunggu() + ')' : '') + '</button>', true);
     Tarik.aktif.addEventListener('click', function (e) {
       var m = e.target.closest('[data-m]'); if (!m) return; Tarik.tutup();   // tautan <a> ditangani router
@@ -407,9 +409,9 @@ var Kasir = (function () {
       isi: (p ? '<div class="medan"><label>Satuan</label><div class="pilih-sat">' + p.satuan.map(function (s, j) { return '<button type="button" class="chip-pilih' + (s[0] === b.satuan ? ' aktif' : '') + '" data-s="' + j + '">' + esc(s[0]) + ' · ' + Fmt.rp(s[2]) + '</button>'; }).join('') + '</div><div class="bantu">Stok siap jual: ' + esc(Barang.rincian(p, Barang.stokJual(p))) + '</div></div>' : '') +
         '<div class="medan"><label>Jumlah</label><div class="stepper besar"><button type="button" data-q="-1">' + ik('minus') + '</button><input class="input angka" id="mbQty" type="number" min="1" inputmode="numeric" value="' + b.qty + '"><button type="button" data-q="1">' + ik('plus') + '</button></div></div>' +
         (b.custom ? '<div class="baris-2"><div class="medan"><label>Nama item</label><input class="input" id="mbNama" value="' + esc(b.nama) + '" maxlength="60"></div><div class="medan"><label>Harga</label><input class="input angka" id="mbHarga" type="number" min="0" value="' + b.harga + '"></div></div>' : '') +
-        (dItem.length || isOwner() ? '<div class="medan"><label>Diskon item</label><select class="input" id="mbDisk"><option value="">Tanpa diskon</option>' + dItem.map(function (d) { return '<option value="' + esc(d.id) + '"' + (b.diskon && b.diskon.id === d.id ? ' selected' : '') + '>' + esc(d.nama) + ' (' + (d.jenis === 'persen' ? d.nilai + '%' : Fmt.rp(d.nilai)) + ')</option>'; }).join('') +
-          (isOwner() ? '<option value="manual"' + (b.diskon && b.diskon.id === 'manual' ? ' selected' : '') + '>Diskon manual (Owner)…</option>' : '') + '</select>' +
-          (isOwner() ? '<div class="baris-2" id="mbManual" style="margin-top:8px' + (b.diskon && b.diskon.id === 'manual' ? '' : ';display:none') + '"><select class="input" id="mbMJenis"><option value="persen">Persen (%)</option><option value="nominal"' + (b.diskon && b.diskon.jenis === 'nominal' ? ' selected' : '') + '>Nominal (Rp)</option></select><input class="input angka" id="mbMNilai" type="number" min="0" value="' + (b.diskon && b.diskon.id === 'manual' ? b.diskon.nilai : '') + '" placeholder="Nilai"></div>' : '') + '</div>' : '') +
+        (dItem.length || Sesi.bisa('diskon') ? '<div class="medan"><label>Diskon item</label><select class="input" id="mbDisk"><option value="">Tanpa diskon</option>' + dItem.map(function (d) { return '<option value="' + esc(d.id) + '"' + (b.diskon && b.diskon.id === d.id ? ' selected' : '') + '>' + esc(d.nama) + ' (' + (d.jenis === 'persen' ? d.nilai + '%' : Fmt.rp(d.nilai)) + ')</option>'; }).join('') +
+          (Sesi.bisa('diskon') ? '<option value="manual"' + (b.diskon && b.diskon.id === 'manual' ? ' selected' : '') + '>Diskon manual (Owner)…</option>' : '') + '</select>' +
+          (Sesi.bisa('diskon') ? '<div class="baris-2" id="mbManual" style="margin-top:8px' + (b.diskon && b.diskon.id === 'manual' ? '' : ';display:none') + '"><select class="input" id="mbMJenis"><option value="persen">Persen (%)</option><option value="nominal"' + (b.diskon && b.diskon.jenis === 'nominal' ? ' selected' : '') + '>Nominal (Rp)</option></select><input class="input angka" id="mbMNilai" type="number" min="0" value="' + (b.diskon && b.diskon.id === 'manual' ? b.diskon.nilai : '') + '" placeholder="Nilai"></div>' : '') + '</div>' : '') +
         (butuhAturan ? '<div class="medan"><label>Aturan pakai' + (b.resep ? ' *' : '') + '</label><input class="input" id="mbAturan" value="' + esc(b.aturan) + '" maxlength="120" placeholder="mis. 3 x sehari 1 tablet sesudah makan">' + chipAturan() + '</div>' : '') +
         '<div class="medan"><label>Catatan</label><input class="input" id="mbCat" value="' + esc(b.catatan) + '" maxlength="100" placeholder="opsional"></div>',
       kaki: '<button class="btn hantu bahaya-teks" id="mbHapus" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus</button><button class="btn" data-tutup>Batal</button><button class="btn utama" id="mbOk">' + ik('check', 's') + 'Simpan</button>',
@@ -584,21 +586,21 @@ var Kasir = (function () {
 
   /* ---------- Tagihan tersimpan ---------- */
   function modalSimpanTagihan() {
-    var c = K.cart, saran = c.tagihan ? c.tagihan.nama : (c.pelanggan ? c.pelanggan.nama : 'Tagihan ' + Fmt.sekarang().slice(11));
+    var c = K.cart, saran = c.tagihan ? c.tagihan.nama : (c.pelanggan ? c.pelanggan.nama : 'Bill ' + Fmt.sekarang().slice(11));
     Modal.buka({
-      judul: c.tagihan ? 'Perbarui tagihan' : 'Simpan tagihan',
-      isi: '<div class="medan"><label>Nama tagihan</label><input class="input" id="tgNama" value="' + esc(saran) + '" maxlength="60" placeholder="mis. Bu Ani (ambil uang dulu)"></div><p class="mini redup">Tagihan bisa dibuka lagi dari perangkat kasir mana pun lewat tombol Billing List.</p>',
+      judul: c.tagihan ? 'Perbarui bill' : 'Simpan bill',
+      isi: '<div class="medan"><label>Nama bill</label><input class="input" id="tgNama" value="' + esc(saran) + '" maxlength="60" placeholder="mis. Bu Ani (ambil uang dulu)"></div><p class="mini redup">Bill bisa dibuka lagi dari perangkat kasir mana pun lewat tombol Daftar Bill.</p>',
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="tgOk">' + ik('save', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         var inp = lp.querySelector('#tgNama'); inp.select();
-        lp.querySelector('#tgOk').onclick = function () { simpanTagihan(c, inp.value.trim() || saran); K.cart = cartKosong(); m.tutup(); ubah(); Toast.sukses('Tagihan disimpan.'); };
+        lp.querySelector('#tgOk').onclick = function () { simpanTagihan(c, inp.value.trim() || saran); K.cart = cartKosong(); m.tutup(); ubah(); Toast.sukses('Bill disimpan.'); };
         inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') lp.querySelector('#tgOk').click(); });
       }
     });
   }
   function simpanTagihan(c, nama) {
     var id = c.tagihan ? c.tagihan.id : 'tg-' + acak(10), h = K.hitung(c);
-    Antrean.tambah('tagihan.simpan', { id: id, nama: nama, tipe: c.tipe, pelanggan_nama: c.pelanggan ? c.pelanggan.nama : '', item: h.item, total: h.total, data: dataCart(c), waktu: Fmt.sekarang() }, 'Tagihan ' + nama);
+    Antrean.tambah('tagihan.simpan', { id: id, nama: nama, tipe: c.tipe, pelanggan_nama: c.pelanggan ? c.pelanggan.nama : '', item: h.item, total: h.total, data: dataCart(c), waktu: Fmt.sekarang() }, 'Bill ' + nama);
     return id;
   }
   function bukaTagihan(t) {
@@ -606,16 +608,16 @@ var Kasir = (function () {
     K.cart = Object.assign(cartKosong(), d, { tagihan: { id: t.id, nama: t.nama }, izinMinus: {} });
     K.cart.biayaManual = K.cart.biayaManual || []; K.cart.biayaNominal = K.cart.biayaNominal || {}; K.cart.biayaPorsi = K.cart.biayaPorsi || {};
     K.cart.baris = (d.baris || []).map(rapikanBaris);
-    ubah(); Toast.info('Tagihan "' + t.nama + '" dibuka.');
+    ubah(); Toast.info('Bill "' + t.nama + '" dibuka.');
   }
   function modalDaftarTagihan() {
     var L = K.daftarTagihan();
     Modal.buka({
-      judul: 'Daftar tagihan (' + L.length + ')', laci: true,
+      judul: 'Daftar Bill (' + L.length + ')', laci: true,
       isi: L.length ? '<div class="daftar">' + L.map(function (t) {
         return '<div class="daftar-i"><span class="kotak-ikon">' + ik('receipt-text', 's') + '</span><div class="tengah"><b class="kecil">' + esc(t.nama) + '</b><small>' + esc([t.tipe, t.pelanggan, Fmt.angka(t.item) + ' item', String(t.diubah).slice(11, 16), t.oleh].filter(Boolean).join(' · ')) + (t.lokal ? ' · belum tersinkron' : '') + '</small></div>' +
           '<b class="kecil" style="white-space:nowrap">' + Fmt.rp(t.total) + '</b><button class="btn kecil" data-buka="' + esc(t.id) + '">Buka</button><button class="btn kecil ikon hantu" data-hps="' + esc(t.id) + '" title="Hapus">' + ik('trash-2', 's') + '</button></div>';
-      }).join('') + '</div>' : '<div class="kosong">' + ik('receipt-text') + '<b>Belum ada tagihan tersimpan</b><span class="redup kecil">Pakai "Simpan Tagihan" untuk pelanggan yang menunggu racikan atau mengambil uang dulu.</span></div>',
+      }).join('') + '</div>' : '<div class="kosong">' + ik('receipt-text') + '<b>Belum ada bill tersimpan</b><span class="redup kecil">Pakai "Simpan Bill" untuk pelanggan yang menunggu racikan atau mengambil uang dulu.</span></div>',
       kaki: '<button class="btn" data-tutup>Tutup</button>',
       saatBuka: function (lp, m) {
         lp.addEventListener('click', function (e) {
@@ -623,15 +625,15 @@ var Kasir = (function () {
           if (b) {
             var t = L.filter(function (x) { return x.id === b.dataset.buka; })[0];
             if (K.cart.baris.length && (!K.cart.tagihan || K.cart.tagihan.id !== t.id)) {
-              Modal.konfirmasi({ judul: 'Keranjang masih berisi', pesan: 'Keranjang saat ini akan disimpan sebagai tagihan dulu, lalu tagihan "' + t.nama + '" dibuka.', ya: 'Simpan & buka' }).then(function (ya) {
-                if (!ya) return; simpanTagihan(K.cart, K.cart.tagihan ? K.cart.tagihan.nama : (K.cart.pelanggan ? K.cart.pelanggan.nama : 'Tagihan ' + Fmt.sekarang().slice(11))); m.tutup(); bukaTagihan(t);
+              Modal.konfirmasi({ judul: 'Keranjang masih berisi', pesan: 'Keranjang saat ini akan disimpan sebagai bill dulu, lalu bill "' + t.nama + '" dibuka.', ya: 'Simpan & buka' }).then(function (ya) {
+                if (!ya) return; simpanTagihan(K.cart, K.cart.tagihan ? K.cart.tagihan.nama : (K.cart.pelanggan ? K.cart.pelanggan.nama : 'Bill ' + Fmt.sekarang().slice(11))); m.tutup(); bukaTagihan(t);
               });
             } else { m.tutup(); bukaTagihan(t); }
           }
           if (h) {
             var x = L.filter(function (y) { return y.id === h.dataset.hps; })[0];
-            Modal.konfirmasi({ judul: 'Hapus tagihan?', pesan: 'Tagihan "' + x.nama + '" (' + Fmt.rp(x.total) + ') akan dihapus dari daftar.', ya: 'Hapus', bahaya: true }).then(function (ya) {
-              if (!ya) return; Antrean.tambah('tagihan.hapus', { id: x.id }, 'Hapus tagihan ' + x.nama);
+            Modal.konfirmasi({ judul: 'Hapus bill?', pesan: 'Bill "' + x.nama + '" (' + Fmt.rp(x.total) + ') akan dihapus dari daftar.', ya: 'Hapus', bahaya: true }).then(function (ya) {
+              if (!ya) return; Antrean.tambah('tagihan.hapus', { id: x.id }, 'Hapus bill ' + x.nama);
               if (K.cart.tagihan && K.cart.tagihan.id === x.id) K.cart.tagihan = null;
               m.tutup(); ubah(); modalDaftarTagihan();
             });
@@ -725,10 +727,10 @@ var Kasir = (function () {
     return s.sort(function (a, b) { return a - b; }).slice(0, 6);
   }
   function modalBayar(c, opsi) {
-    var h = K.hitung(c), metode = K.data.bayar.metode.concat(isOwner() ? [CC.METODE_PIUTANG] : []), pilih = metode[0], IK = { tunai: 'banknote', qris: 'qr-code', transfer: 'landmark', kartu: 'credit-card', piutang: 'hand-coins' };
+    var h = K.hitung(c), metode = K.data.bayar.metode.concat(Sesi.bisa('piutang') ? [CC.METODE_PIUTANG] : []), pilih = metode[0], IK = { tunai: 'banknote', qris: 'qr-code', transfer: 'landmark', kartu: 'credit-card', piutang: 'hand-coins' };
     Modal.buka({
       judul: opsi.split ? 'Bayar sebagian (Split Bill)' : 'Pembayaran', lebar: true,
-      isi: '<div class="bayar-total"><small>Total tagihan</small><b>' + Fmt.rp(h.total) + '</b><span>' + Fmt.angka(h.item) + ' item' + (c.pelanggan ? ' · ' + esc(c.pelanggan.nama) : '') + ' · ' + esc(c.tipe) + '</span></div>' +
+      isi: '<div class="bayar-total"><small>Total bill</small><b>' + Fmt.rp(h.total) + '</b><span>' + Fmt.angka(h.item) + ' item' + (c.pelanggan ? ' · ' + esc(c.pelanggan.nama) : '') + ' · ' + esc(c.tipe) + '</span></div>' +
         '<div class="bayar-metode">' + metode.map(function (m) { return '<button type="button" data-met="' + m + '"' + (m === pilih ? ' class="aktif"' : '') + '>' + ik(IK[m]) + '<span>' + esc(CC.METODE_SEMUA[m]) + '</span></button>'; }).join('') + '</div>' +
         '<div id="byIsi"></div>',
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama besar" id="byOk">' + ik('check', 's') + 'Selesaikan · ' + Fmt.rp(h.total) + '</button>',
@@ -806,7 +808,7 @@ var Kasir = (function () {
       isi: '<div class="sukses-bayar">' + ik('circle-check-big', 'xl') + (trx.metode === 'tunai' ? '<small>Kembalian</small><b>' + Fmt.rp(trx.kembali) + '</b>' : '<small>' + esc(CC.METODE_SEMUA[trx.metode]) + (trx.jatuhTempo ? ' · jatuh tempo ' + esc(Fmt.tgl(trx.jatuhTempo)) : '') + '</small><b>' + Fmt.rp(trx.h.total) + '</b>') +
         '<span>' + esc(trx.no) + ' · ' + Fmt.rp(trx.h.total) + (trx.metode === 'tunai' ? ' · diterima ' + Fmt.rp(trx.bayar) : '') + '</span>' +
         '<em>' + ik(navigator.onLine === false ? 'cloud-off' : 'cloud', 's') + (navigator.onLine === false ? 'Tersimpan di perangkat · terkirim otomatis saat online' : 'Tersimpan · dikirim ke server di latar') + '</em>' +
-        (split ? '<p class="panduan kecil" style="margin-top:12px">' + ik('split', 's') + ' Sisa tagihan masih ada di keranjang.</p>' : '') + '</div>' +
+        (split ? '<p class="panduan kecil" style="margin-top:12px">' + ik('split', 's') + ' Sisa bill masih ada di keranjang.</p>' : '') + '</div>' +
         '<details class="sukses-pratinjau"><summary>Lihat struk</summary>' + Struk.pratinjau(Struk.penjualan(trx, K.setelStruk()), K.data.struk.kertas) + '</details>',
       kaki: '<button class="btn" id="skWa">' + ik('message-circle', 's') + '<span class="sembunyi-hp">WhatsApp</span></button>' + (adaResep ? '<button class="btn" id="skEtiket">' + ik('tag', 's') + '<span class="sembunyi-hp">Etiket</span></button>' : '') +
         '<button class="btn" id="skCetak">' + ik('printer', 's') + 'Cetak struk</button><button class="btn utama" data-tutup>' + (split ? 'Lanjut' : 'Transaksi baru') + '</button>',
@@ -903,13 +905,16 @@ var Kasir = (function () {
   }
   function modalTutupShift() {
     var sh = K.shift(); if (!sh) return;
-    if (navigator.onLine === false) { Toast.galat('Tutup shift perlu internet agar semua transaksi terhitung.'); return; }
-    if (Antrean.menunggu()) {
+    var luring = navigator.onLine === false;
+    if (luring && !Antrean.bisaAntre()) { Toast.galat('Tutup shift perlu internet.'); return; }
+    if (!luring && Antrean.menunggu() && !K._tutupPaksa) {
       Toast.info('Mengirim ' + Antrean.menunggu() + ' data yang belum tersinkron…');
-      Antrean.proses().then(function () { if (Antrean.menunggu()) Toast.galat('Masih ada data yang belum terkirim. Coba lagi sebentar.'); else modalTutupShift(); });
+      Antrean.proses().then(function () { K._tutupPaksa = true; modalTutupShift(); K._tutupPaksa = false; });
       return;
     }
-    Q('shift.ringkasan', { shift_id: sh.id }, { paksa: true }).then(function (d) {
+    luring = luring || Antrean.menunggu() > 0;
+    // Offline: ringkasan dihitung dari data di perangkat (termasuk transaksi yang belum terkirim); server menghitung ulang saat data terkirim
+    (luring ? Promise.resolve({ shift: Object.assign({ catatan: '' }, sh) }) : Q('shift.ringkasan', { shift_id: sh.id }, { paksa: true })).then(function (d) {
       var r = d.shift; if (!r) { Toast.info('Shift sudah ditutup.'); K.muatData(true).then(function () { gambarTagihan(); }); return; }
       var rc = r.rincian;
       var baris = function (l, v, kelas) { return '<div class="tutup-r' + (kelas ? ' ' + kelas : '') + '"><span>' + l + '</span><b>' + v + '</b></div>'; };
@@ -926,6 +931,7 @@ var Kasir = (function () {
           '<div class="tutup-status" id="tsStatus"></div>' +
           '<div class="medan"><label>Disetor ke kas apotek (Rp)</label><input class="input angka" id="tsSetor" type="number" min="0" inputmode="numeric"><div class="bantu">Uang yang diserahkan ke Owner dan masuk <b>Buku Kas</b>. Bawaan: uang fisik − modal awal ' + Fmt.rp(r.modal) + ' (modal tetap di laci).</div></div>' +
           '<div class="medan"><label>Catatan (opsional)</label><input class="input" id="tsCat" maxlength="300" placeholder="mis. selisih karena uang receh"></div>' +
+          (luring ? '<div class="panduan kecil" style="margin-bottom:8px">' + ik('cloud-off', 's') + ' Sedang offline. Angka dihitung dari perangkat ini; penutupan dikirim otomatis saat online dan selisihnya dihitung ulang server bila ada transaksi dari perangkat lain.</div>' : '') +
           (r.kasir_id !== Sesi.uid ? '<div class="panduan kecil">' + ik('info', 's') + ' Anda menutup shift milik ' + esc(r.kasir) + ' (serah terima). Nama Anda tercatat sebagai penutup.</div>' : ''),
         kaki: '<button class="btn" data-tutup>Batal</button><button class="btn" id="tsCetak">' + ik('printer', 's') + 'Cetak ringkasan</button><button class="btn utama" id="tsOk" disabled>' + ik('lock', 's') + 'Konfirmasi tutup shift</button>',
         saatBuka: function (lp, m) {
@@ -942,15 +948,16 @@ var Kasir = (function () {
           lp.querySelector('#tsCetak').onclick = function () { Struk.cetak(Struk.shift(Object.assign({}, r, { catatan: lp.querySelector('#tsCat').value }), K.setelStruk(), f.value.trim() === '' ? null : Math.round(+f.value)), K.data.struk.kertas); };
           ok.onclick = function () {
             var btn = this; Form.sibuk(btn, true);
-            T('shift.tutup', { shift_id: r.id, tunai_fisik: Math.round(+f.value || 0), setor_kas: fs.value.trim() === '' ? '' : Math.round(+fs.value), catatan: lp.querySelector('#tsCat').value.trim() }).then(function (d2) {
-              m.tutup(); K.data.shift = null; IDB.set('kd_' + Sesi.uid, K.data); gambarTagihan(); gambarBarHp();
+            var isi2 = { shift_id: r.id, tunai_fisik: Math.round(+f.value || 0), setor_kas: fs.value.trim() === '' ? '' : Math.round(+fs.value), catatan: lp.querySelector('#tsCat').value.trim(), waktu: Fmt.sekarang() };
+            (luring ? Antrean.tambah('shift.tutup', isi2, 'Tutup shift ' + r.kasir).then(function () { return { shift: Object.assign({}, r, { selisih: isi2.tunai_fisik - r.tunaiSistem, fisik: isi2.tunai_fisik, catatan: isi2.catatan, tutup: isi2.waktu, status: 'tutup' }) }; }) : T('shift.tutup', isi2)).then(function (d2) {
+              m.tutup(); if (!luring) { K.data.shift = null; IDB.set('kd_' + Sesi.uid, K.data); } gambarTagihan(); gambarBarHp();
               var s2 = d2.shift;
               Modal.buka({
                 judul: 'Shift ditutup', isi: '<div class="sukses-bayar">' + ik('circle-check-big', 'xl') + '<small>Selisih laci</small><b' + (s2.selisih ? ' style="color:var(--bahaya)"' : '') + '>' + (s2.selisih < 0 ? '− ' : s2.selisih > 0 ? '+ ' : '') + Fmt.rp(Math.abs(s2.selisih || 0)) + '</b><span>' + Fmt.angka(s2.trx) + ' transaksi · omzet ' + Fmt.rp(s2.omzet) + '</span></div>',
                 kaki: '<button class="btn" id="tsC2">' + ik('printer', 's') + 'Cetak ringkasan</button><button class="btn utama" data-tutup>Selesai</button>',
                 saatBuka: function (lp2) { lp2.querySelector('#tsC2').onclick = function () { Struk.cetak(Struk.shift(s2, K.setelStruk()), K.data.struk.kertas); }; }
               });
-              K.muatData(true).catch(function () { });
+              if (!luring) K.muatData(true).catch(function () { });
             }).catch(function (er) { Form.sibuk(btn, false); if (er.fields && er.fields.setor_kas) fs.closest('.medan').classList.add('galat'); Toast.galat(er.message); });
           };
           segar();

@@ -178,7 +178,7 @@ CC.daftar('notif.info', {
   roles: ['owner'],
   fn: function () {
     var s = CC.setelan(), st = CC.setelanNotif_(s), N = CC.env.notif || {};
-    var riwayat = CC.env.db.all('Antrean_Notif').slice(-40).reverse().map(CC.ringkasAntrean_);
+    var riwayat = CC.env.db.all('Antrean_Notif').filter(function (r) { return r.kanal !== 'push'; }).slice(-40).reverse().map(CC.ringkasAntrean_);
     return { setelan: { email: st.email, wa: st.wa, emailKe: st.emailKe.join(', '), waKe: st.waKe.join(', ') }, emailOwner: CC.emailOwner_(),
       waToken: CC.env.rahasia.ada('FONNTE_TOKEN'), waSamar: CC.env.rahasia.ada('FONNTE_TOKEN') ? CC.env.rahasia.samar('FONNTE_TOKEN') : '',
       kuotaEmail: N.kuotaEmail ? N.kuotaEmail() : null, terakhir: N.info ? N.info() : null, berikut: CC.jadwalNotifBerikut_(), jadwal: CC.NOTIF_JADWAL,

@@ -32,7 +32,7 @@ CC.ringkasPelanggan_ = function (p) {
 CC.daftar('pelanggan.list', {
   roles: ['owner', 'kasir'],
   fn: function (ctx) {
-    var owner = ctx.user.peran === 'owner', pi = owner && CC.piutang_ ? CC.piutang_() : null;
+    var owner = ctx.user.peran === 'owner', pi = CC.punyaIzin_(ctx.user, 'piutang') && CC.piutang_ ? CC.piutang_() : null;
     var rows = CC.env.db.all('Pelanggan').filter(function (p) { return owner || CC.pelangganAktif_(p); }).map(function (p) {
       var o = CC.ringkasPelanggan_(p); if (pi) { var x = pi.per[p.id]; o.piutang = x ? x.sisa : 0; o.piutangLewat = x ? x.lewat : 0; } return o;
     }).sort(function (a, b) { return String(b.terakhir).localeCompare(String(a.terakhir)) || a.nama.localeCompare(b.nama); });
@@ -49,7 +49,7 @@ CC.daftar('pelanggan.detail', {
       return { id: t.id, no: t.no_struk, waktu: t.waktu, tipe: t.tipe, total: CC.angka(t.total), metode: t.metode, status: t.status, item: CC.angka(t.item), kasir: t.kasir_nama };
     });
     var o = CC.ringkasPelanggan_(pl); o.transaksi = trx;
-    if (ctx.user.peran === 'owner' && CC.ringkasPiutang_) {     // v7: piutang pelanggan ini
+    if (CC.punyaIzin_(ctx.user, 'piutang') && CC.ringkasPiutang_) {     // v7: piutang pelanggan ini
       var hari = CC.tglStr(); o.piutang = CC.env.db.all('Piutang').filter(function (r) { return r.pelanggan_id === pl.id; }).map(function (r) { return CC.ringkasPiutang_(r, hari); })
         .sort(function (a, b) { return (b.sisa > 0) - (a.sisa > 0) || String(a.jatuh_tempo).localeCompare(String(b.jatuh_tempo)); }).slice(0, 60);
       o.tempoEfektif = CC.tempoPiutang_(pl);
@@ -58,7 +58,7 @@ CC.daftar('pelanggan.detail', {
   }
 });
 CC.daftar('pelanggan.simpan', {
-  roles: ['owner', 'kasir'], tulis: true,
+  roles: ['owner', 'kasir'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, ada = p.id ? db.get('Pelanggan', p.id) : null, f = {}, nama = CC.teks(p.nama, 80), hp = CC.teks(p.hp, 20), hpN = CC.hpNorm_(hp);
     if (p.id && !ada && !/^c-[\w-]{4,40}$/.test(String(p.id))) throw CC.galat('NOT_FOUND', 'Pelanggan tidak ditemukan.');
@@ -114,7 +114,7 @@ CC.daftar('pengeluaran.list', {
   }
 });
 CC.daftar('pengeluaran.simpan', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, ada = p.id ? db.get('Pengeluaran', p.id) : null, f = {};
     if (p.id && !ada) throw CC.galat('NOT_FOUND', 'Data pengeluaran tidak ditemukan.');

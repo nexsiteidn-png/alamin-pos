@@ -38,9 +38,10 @@
           }).join('') + '</div>' : '<div class="kosong">' + ik('chart-pie') + 'Belum ada pengeluaran.</div>') + '</div>' +
           '<div class="kartu"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h3 class="judul-kartu" style="margin:0">Daftar pengeluaran' + (s.kat ? ' · ' + esc(s.kat) : '') + '</h3>' + (s.kat ? '<button class="btn kecil" data-kat="">Semua kategori</button>' : '') + '</div><div id="pgDaftar"></div></div></div>';
         var rows = d.pengeluaran.filter(function (x) { return !s.kat || x.kategori === s.kat; }), w = $('#pgDaftar', ctx.el);
-        w.innerHTML = rows.length ? '<div class="daftar">' + rows.map(function (x) {
+        var tunda = Antrean.daftar.filter(function (i) { return i.aksi === 'pengeluaran.simpan'; }).map(function (i) { return '<div class="daftar-i"><span class="chip ' + (i.status === 'gagal' ? 'bahaya">Ditolak' : 'waspada">Menunggu') + '</span><div class="tengah"><b class="kecil">' + esc(i.payload.kategori) + '</b><small>' + esc(i.payload.keterangan || Fmt.tgl(i.payload.tanggal)) + '</small></div><b class="kecil">' + Fmt.rp(i.payload.nominal) + '</b></div>'; }).join('');   // v1.7.0: dicatat offline
+        w.innerHTML = tunda + (rows.length ? '<div class="daftar">' + rows.map(function (x) {
           return '<div class="daftar-i pg-i" data-id="' + esc(x.id) + '"' + (x.laci ? '' : ' style="cursor:pointer"') + '><span class="pg-titik" style="background:' + (warna[x.kategori] || '#999') + '"></span><div class="tengah"><b class="kecil">' + esc(x.kategori) + '</b><small>' + esc(Fmt.tgl(x.tanggal)) + ' · ' + esc(x.keterangan || '-') + '</small><small class="redup">' + esc(x.metode) + ' · ' + esc(x.pencatat) + (x.laci ? ' · ' + ik('lock', 's') + ' dari kas laci' : '') + '</small></div><b class="kecil">' + Fmt.rp(x.nominal) + '</b></div>';
-        }).join('') + '</div>' : '<div class="kosong">' + ik('receipt') + 'Tidak ada pengeluaran pada periode ini.</div>';
+        }).join('') + '</div>' : '<div class="kosong">' + ik('receipt') + 'Tidak ada pengeluaran pada periode ini.</div>');
         ctx.on('click', '[data-pre]', function (e, t) { var x = PRESET.filter(function (y) { return y[0] === t.dataset.pre; })[0]; s.dari = x[2]; s.sampai = x[3]; Router.tampilkan(); });
         ctx.on('change', '#pgDari', function (e, t) { s.dari = t.value; if (s.sampai < s.dari) s.sampai = s.dari; Router.tampilkan(); });
         ctx.on('change', '#pgSampai', function (e, t) { s.sampai = t.value; Router.tampilkan(); });
@@ -59,14 +60,16 @@
         '<div class="medan"><label>Kategori</label><div class="chip-baris pilih-kat">' + d.kategori.map(function (k) { return '<label class="chip-radio"><input type="radio" name="kategori" value="' + esc(k) + '"' + (x && x.kategori === k ? ' checked' : '') + '><span>' + esc(k) + '</span></label>'; }).join('') + '</div></div>' +
         '<div class="baris-2"><div class="medan"><label>Keterangan</label><input class="input" name="keterangan" maxlength="200" value="' + esc(x ? x.keterangan : '') + '" placeholder="mis. Token listrik Desember"></div>' +
         '<div class="medan"><label>Dibayar dengan</label><select class="input" name="metode">' + d.metode.map(function (m) { return '<option' + (x && x.metode === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></div></div></form>',
-      kaki: (x ? '<button class="btn hantu bahaya-teks" id="pgHapus" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="pgOk">' + ik('check', 's') + 'Simpan</button>',
+      kaki: (x && Sesi.me.peran === 'owner' ? '<button class="btn hantu bahaya-teks" id="pgHapus" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="pgOk">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         var s = st(), muat = [['pengeluaran.list', { dari: s.dari, sampai: s.sampai }]];
         lp.querySelector('#pgOk').onclick = function () {
-          if (!online()) return; var btn = this, fm = lp.querySelector('#fPg'), v = Form.nilai(fm);
+          if (x && !online()) return; var btn = this, fm = lp.querySelector('#fPg'), v = Form.nilai(fm);
           v.kategori = (fm.querySelector('[name=kategori]:checked') || {}).value || ''; if (x) v.id = x.id;
           Form.sibuk(btn, true);
-          T('pengeluaran.simpan', v, { sesudah: muat }).then(function () { m.tutup(); Toast.sukses('Pengeluaran tersimpan.'); Router.muatUlang(); })
+          var g = {}; if (!(+v.nominal > 0)) g.nominal = 'Isi nominal.'; if (!v.kategori) Toast.galat('Pilih kategori.'); if (v.kategori === 'Lain-lain' && !v.keterangan.trim()) g.keterangan = 'Tulis keterangan.';
+          if (Object.keys(g).length || !v.kategori) { Form.sibuk(btn, false); Form.galat(fm, g); return; }
+          (x ? T('pengeluaran.simpan', v, { sesudah: muat }) : Antrean.kirim('pengeluaran.simpan', v, { sesudah: muat, label: 'Pengeluaran ' + v.kategori + ' ' + Fmt.rp(v.nominal) })).then(function (r) { m.tutup(); Toast.sukses(r && r.antre ? 'Disimpan di perangkat. Terkirim otomatis saat online.' : 'Pengeluaran tersimpan.'); Router.muatUlang(); })
             .catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields || er.fields.kategori) Toast.galat(er.message); });
         };
         var h = lp.querySelector('#pgHapus'); if (h) h.onclick = function () {

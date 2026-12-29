@@ -134,7 +134,8 @@ CC.daftar('dash.data', {
       metode: metode, tipe: tipe, terlaris: terlaris, kurangLaku: kurangLaku, kategori: kategori,
       bulanProduk: bulanDari === bulanSampai ? bulanDari : bulanDari + '–' + bulanSampai,
       menipis: menipis.slice(0, 8), jumlahMenipis: menipis.length, hampirED: hampirED.slice(0, 8), jumlahHampirED: hampirED.length,
-      kasirAktif: kasirAktif, hutang: CC.hutang_ ? CC.hutang_() : null, piutang: CC.piutang_ ? (function (x) { return { total: x.total, n: x.n, lewat: x.lewat, dekat: x.dekat }; })(CC.piutang_()) : null, diperbarui: CC.waktuStr()
+      kasirAktif: kasirAktif, hutang: CC.hutang_ ? CC.hutang_() : null, piutang: CC.piutang_ ? (function (x) { return { total: x.total, n: x.n, lewat: x.lewat, dekat: x.dekat }; })(CC.piutang_()) : null, diperbarui: CC.waktuStr(),
+      tagihan: CC.infoTagihan_ ? CC.infoTagihan_() : []                              // v1.7.0: satu baris per tagihan untuk info bergulir
     };
   }
 });

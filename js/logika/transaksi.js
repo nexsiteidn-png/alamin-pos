@@ -148,7 +148,7 @@ CC.stokKembali_ = function (ctx, pr, bagian, jenis, ref, catatan, waktu) {
   return total;
 };
 CC.patchKatalog_ = function (ctx, pids) {
-  var ks = CC.katalogStok_(ctx.user.peran), u = {}; pids.forEach(function (id) { u[id] = 1; });
+  var ks = CC.katalogStok_(CC.peranKatalog_(ctx.user)), u = {}; pids.forEach(function (id) { u[id] = 1; });
   var o = { produk: {}, batch: ks.batch.filter(function (b) { return u[b[1]]; }), pids: pids, lokasi: {} };
   o.batch.forEach(function (b) { if (ks.lokasi[b[0]]) o.lokasi[b[0]] = 'g'; });
   pids.forEach(function (id) { o.produk[id] = ks.stok[id]; });
@@ -208,6 +208,7 @@ CC.daftar('transaksi.void', {
     if (piut) CC.env.db.update('Piutang', piut.id, { status: 'Batal', diubah: waktu, catatan: ('Batal: ' + alasan + (piut.catatan ? ' · ' + piut.catatan : '')).slice(0, 200) });
     // 5) pelanggan
     if (t.pelanggan_id) { var pl = db.get('Pelanggan', t.pelanggan_id); if (pl) db.update('Pelanggan', pl.id, { n_trx: Math.max(0, CC.angka(pl.n_trx) - 1), total_belanja: Math.max(0, CC.angka(pl.total_belanja) - tot) }); }
+    if (CC.push_) CC.push_(ctx, { jenis: 'transaksi', kunci: 'void-' + t.id, judul: 'Transaksi dibatalkan ' + CC.rpTeks_(tot), isi: t.no_struk + ' · oleh ' + ctx.user.nama + ' · ' + alasan, url: '#/riwayat?id=' + t.id });
     CC.audit(ctx, 'transaksi.void', t.no_struk + ' Rp ' + tot + ' · ' + alasan + (laci === 'luar' ? ' · uang dikembalikan di luar laci' : ''));
     return { id: t.id, no: t.no_struk, status: 'void', total: tot, uang: laci, stok: CC.patchKatalog_(ctx, Object.keys(pids)) };
   }
@@ -280,6 +281,7 @@ CC.daftar('retur.jual', {
       db.update('Shift', shAk.id, { rincian: JSON.stringify(rc), tunai_sistem: CC.angka(shAk.tunai_sistem) - uang });
     }
     if (t.pelanggan_id) { var pl = db.get('Pelanggan', t.pelanggan_id); if (pl) db.update('Pelanggan', pl.id, { total_belanja: Math.max(0, CC.angka(pl.total_belanja) - total) }); }
+    if (CC.push_) CC.push_(ctx, { jenis: 'transaksi', kunci: 'retur-' + kode, judul: 'Retur penjualan ' + CC.rpTeks_(total), isi: t.no_struk + ' · oleh ' + ctx.user.nama + ' · ' + alasan, url: '#/riwayat?id=' + t.id });
     CC.audit(ctx, 'retur.jual', kode + ' ' + t.no_struk + ' Rp ' + total + (potong ? ' (potong piutang Rp ' + potong + ')' : '') + ' · ' + alasan);
     return { kode: kode, no: t.no_struk, nilai: total, metode: uang > 0 ? metode : 'piutang', potongPiutang: potong, uang: uang, tanggal: waktu, pencatat: ctx.user.nama,
       baris: rows.map(function (r) { return [r.produk_nama, r.qty_satuan, r.satuan, r.nilai, r.layak_jual]; }), stok: CC.patchKatalog_(ctx, Object.keys(pids)) };

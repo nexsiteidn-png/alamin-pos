@@ -9,7 +9,8 @@
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
-CC.VERSI = '1.6.1';
+CC.VERSI = '1.7.0';
+CC.RILIS = '2026 V.0.2';
 CC.TAHAP = 7;
 CC.OFFSET_MENIT = 420; // WIB (UTC+7). Bisa diubah lewat pengaturan zona_offset.
 
@@ -30,14 +31,15 @@ CC.handle = function (req) {
     if (!a.publik) {
       var u = CC.verifikasiToken(req.token, ctx.sesi);
       if (!u) return { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Sesi Anda berakhir. Silakan masuk lagi.' } };
-      if (a.roles && a.roles.indexOf(u.peran) < 0) {
+      if (u.peran === 'kasir') u.izin = CC.izinPengguna_(u.id);                  // v1.7.0: akses tambahan dibaca dari tab Pengguna tiap permintaan (langsung berlaku)
+      if (a.roles && a.roles.indexOf(u.peran) < 0 && !CC.izinAksi_(u, req.action)) {
         return { ok: false, error: { code: 'FORBIDDEN', message: 'Akun Anda tidak punya akses ke fitur ini.' } };
       }
       ctx.user = u;
     }
     var p = req.payload || {};
     CC.muatZona_();
-    var data = a.tulis ? CC.env.lock(function () { return a.fn(ctx, p); }) : a.fn(ctx, p);
+    var data = a.tulis ? CC.env.lock(function () { return CC.sekali_(ctx, a, req.action, p); }) : a.fn(ctx, p);
     var res = { ok: true, data: data };
     if (ctx.sesi.tokenBaru) res.tokenBaru = ctx.sesi.tokenBaru;
     return res;
@@ -47,6 +49,53 @@ CC.handle = function (req) {
     return { ok: false, error: { code: code, message: e.message || 'Terjadi kesalahan di server.', fields: e.fields || null } };
   }
 };
+
+/* ---------- Kiriman ulang aman (v1.7.0) ----------
+ * Aksi bertanda `sekali` boleh dikirim dari antrean offline. client_id yang sudah pernah diproses
+ * tidak dijalankan lagi: hasil pertama dikembalikan. Pemeriksaan & pencatatan terjadi di dalam lock yang sama. */
+CC.sekali_ = function (ctx, a, aksi, p) {
+  var id = a.sekali ? CC.teks(p.client_id, 80) : '', db = CC.env.db, lama = null;
+  if (!id) return a.fn(ctx, p);
+  try { lama = db.get('Sinkron_Masuk', id); } catch (e) { return a.fn(ctx, p); }            // tab v8 belum ada
+  if (lama) { var h = CC.json(lama.hasil, {}) || {}; h.ganda = true; return h; }
+  var hasil = a.fn(ctx, p), j = JSON.stringify(hasil || {});
+  db.insert('Sinkron_Masuk', [{ id: id, aksi: aksi, waktu: CC.waktuStr(), pelaku: ctx.user ? ctx.user.id : '', hasil: j.length <= 3000 ? j : '{}' }]);
+  return hasil;
+};
+
+/* ---------- Hak akses khusus per pengguna (v1.7.0) ----------
+ * Peran tetap owner/kasir. Owner bisa menambahkan izin di bawah ini ke SATU akun kasir.
+ * Izin hanya membuka aksi yang terdaftar di sini; semua aksi Owner lain tetap tertutup.
+ * modal: pemegang izin ikut melihat harga modal (HPP), karena layarnya tidak bisa dipakai tanpanya. */
+CC.IZIN = [
+  { id: 'stok', judul: 'Kelola stok barang', ket: 'Input barang masuk, stok opname, kartu stok, dan menindaklanjuti laporan stok', ikon: 'package', menu: ['inventori'], modal: true,
+    aksi: ['stok.masuk', 'stok.opname', 'opname.riwayat', 'stok.kartu', 'stok.laporList', 'stok.laporSelesai'] },
+  { id: 'produk', judul: 'Kelola produk & harga', ket: 'Tambah dan ubah produk, harga jual, foto, serta kategori', ikon: 'book-open', menu: ['library'], modal: true,
+    aksi: ['produk.simpan', 'produk.aktif', 'kategori.simpan'] },
+  { id: 'pembelian', judul: 'Supplier, faktur & retur PBF', ket: 'Terima barang dengan faktur, catat pembayaran hutang, retur ke PBF, dan buat draf Surat Pesanan', ikon: 'truck', menu: ['supplier'], modal: true,
+    aksi: ['stok.masuk', 'supplier.list', 'supplier.simpan', 'faktur.list', 'faktur.detail', 'faktur.ubah', 'faktur.bayar', 'faktur.foto', 'faktur.baca', 'ai.info', 'retur.beli', 'retur.list',
+      'sp.opsi', 'sp.list', 'sp.detail', 'sp.simpan', 'sp.ajukan', 'sp.salin'] },
+  { id: 'piutang', judul: 'Piutang pelanggan', ket: 'Jual dengan tempo (bon), lihat daftar piutang, dan catat pelunasan', ikon: 'hand-coins', menu: ['pelanggan'],
+    aksi: ['piutang.list', 'piutang.detail', 'piutang.bayar'] },
+  { id: 'pengeluaran', judul: 'Catat pengeluaran', ket: 'Lihat dan catat pengeluaran operasional apotek', ikon: 'receipt', menu: ['pengeluaran'], aksi: ['pengeluaran.list', 'pengeluaran.simpan'] },
+  { id: 'laporan', judul: 'Lihat laporan', ket: 'Buka semua laporan termasuk laba, dan unduh Excel/PDF', ikon: 'chart-column', menu: ['laporan'], modal: true, aksi: ['laporan.data'] },
+  { id: 'diskon', judul: 'Diskon manual', ket: 'Memberi diskon bebas di kasir tanpa ditandai untuk diperiksa', ikon: 'percent', menu: [], aksi: [] }
+];
+CC.izinRapi_ = function (v) {
+  var a = Array.isArray(v) ? v : String(v || '').split(',');
+  a = a.map(function (x) { return String(x).trim(); });
+  return CC.IZIN.map(function (z) { return z.id; }).filter(function (id) { return a.indexOf(id) > -1; });
+};
+CC.izinPengguna_ = function (id) {
+  try { var r = CC.env.db.get('Pengguna', id); return r && r.peran === 'kasir' && CC.bool(r.aktif) ? CC.izinRapi_(r.izin) : []; } catch (e) { return []; }
+};
+CC.punyaIzin_ = function (u, id) { return !!u && (u.peran === 'owner' || (u.izin || []).indexOf(id) > -1); };
+CC.izinAksi_ = function (u, aksi) {
+  var i = u.izin || [];
+  return CC.IZIN.some(function (z) { return i.indexOf(z.id) > -1 && z.aksi.indexOf(aksi) > -1; });
+};
+/* Peran untuk isi katalog: pemegang izin stok/produk/pembelian butuh HPP & supplier; lainnya tetap katalog kasir */
+CC.peranKatalog_ = function (u) { return CC.punyaIzin_(u, 'stok') || CC.punyaIzin_(u, 'produk') || CC.punyaIzin_(u, 'pembelian') ? 'owner' : u.peran; };
 
 /* Zona waktu apotek (WIB/WITA/WIT) dibaca dari Pengaturan sekali per permintaan (murah: tabel kecil ter-cache) */
 CC.muatZona_ = function () {
@@ -163,7 +212,8 @@ CC.MENU = [
   { id: 'pengaturan', judul: 'Pengaturan', ikon: 'settings', roles: ['owner'], tahap: 1 },
   { id: 'profil', judul: 'Profil Saya', ikon: 'user', roles: ['kasir'], tahap: 1 }
 ];
-CC.menuUntuk = function (peran) {
-  return CC.MENU.filter(function (m) { return m.roles.indexOf(peran) > -1; })
+CC.menuUntuk = function (peran, izin) {
+  var buka = {}; CC.IZIN.forEach(function (z) { if ((izin || []).indexOf(z.id) > -1) z.menu.forEach(function (m) { buka[m] = 1; }); });
+  return CC.MENU.filter(function (m) { return m.roles.indexOf(peran) > -1 || buka[m.id]; })
     .map(function (m) { return { id: m.id, judul: m.judul, ikon: m.ikon, tahap: m.tahap, siap: m.tahap <= CC.TAHAP }; });
 };

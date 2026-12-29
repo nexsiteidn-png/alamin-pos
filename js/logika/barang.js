@@ -71,17 +71,17 @@ CC.katalogStok_ = function (peran) {
 CC.daftar('katalog.versi', {
   roles: ['owner', 'kasir'],
   fn: function (ctx) {
-    var m = CC.katalogMaster_(ctx.user.peran), s = CC.katalogStok_(ctx.user.peran);
+    var m = CC.katalogMaster_(CC.peranKatalog_(ctx.user)), s = CC.katalogStok_(CC.peranKatalog_(ctx.user));
     return { master: CC.env.hash(JSON.stringify(m)), stok: CC.env.hash(JSON.stringify(s)), waktu: CC.waktuStr() };
   }
 });
 CC.daftar('katalog.master', {
   roles: ['owner', 'kasir'],
-  fn: function (ctx) { var m = CC.katalogMaster_(ctx.user.peran); m.versi = CC.env.hash(JSON.stringify(m)); m.waktu = CC.waktuStr(); return m; }
+  fn: function (ctx) { var m = CC.katalogMaster_(CC.peranKatalog_(ctx.user)); m.versi = CC.env.hash(JSON.stringify(m)); m.waktu = CC.waktuStr(); return m; }
 });
 CC.daftar('katalog.stok', {
   roles: ['owner', 'kasir'],
-  fn: function (ctx) { var s = CC.katalogStok_(ctx.user.peran); s.versi = CC.env.hash(JSON.stringify(s)); s.waktu = CC.waktuStr(); return s; }
+  fn: function (ctx) { var s = CC.katalogStok_(CC.peranKatalog_(ctx.user)); s.versi = CC.env.hash(JSON.stringify(s)); s.waktu = CC.waktuStr(); return s; }
 });
 
 /* ---------- Produk ---------- */
@@ -210,14 +210,17 @@ CC.daftar('kategori.simpan', {
 });
 
 /* ---------- Stok: barang masuk ---------- */
+/* v1.7.0: data yang dicatat saat offline diberi keterangan waktu pencatatannya di kartu stok */
+CC.ketLuring_ = function (p) { return p && p.luring && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(String(p.waktu || '')) ? ' · dicatat offline ' + p.waktu : ''; };
 CC.logStok_ = function (ctx, row) {
   row.id = 'ls-' + CC.env.uuid().slice(0, 10); row.waktu = row.waktu || CC.waktuStr(); row.pelaku = ctx.user.nama || ctx.user.id; row.outlet = 'PUSAT';
   CC.env.db.append('Log_Stok', [row]);
 };
 CC.daftar('stok.masuk', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
-    var item = (p.item || []).slice(0, 50), hari = CC.tglStr(), f = {}, galatBaris = [];
+    if (p.faktur && CC.teks(p.faktur.no_faktur) && !CC.punyaIzin_(ctx.user, 'pembelian')) throw CC.galat('FORBIDDEN', 'Akun Anda boleh menginput stok, tetapi belum diberi akses mencatat faktur PBF.');   // v1.7.0
+    var item = (p.item || []).slice(0, 50), hari = CC.tglStr(), f = {}, galatBaris = [], luring = CC.ketLuring_(p);
     var lokasi = p.lokasi === 'etalase' || p.lokasi === 'gudang' ? p.lokasi : CC.lokasiDari(CC.setelan().lokasi_masuk);     // v7
     if (!item.length) throw CC.galat('VALIDATION', 'Tambahkan minimal satu barang.');
     if (p.supplier_id && !CC.env.db.get('Supplier', p.supplier_id)) f.supplier_id = 'Supplier tidak ditemukan.';
@@ -275,7 +278,7 @@ CC.daftar('stok.masuk', {
       var stokBaru = CC.angka(x.pr.stok) + x.qtyDasar;
       CC.env.db.update('Produk', x.pr.id, { stok: stokBaru, hpp: x.hppDasar, diubah: CC.waktuStr() });    // HPP = harga beli terakhir
       CC.logStok_(ctx, { produk_id: x.pr.id, batch_id: b.id, jenis: 'masuk', qty: x.qtyDasar, saldo: stokBaru, referensi: ref,
-        catatan: x.qty + ' ' + x.satuan + ' @ Rp ' + Math.round(x.hppDasar * x.isi) + ' · ' + CC.LOKASI[lokasi] + (fk ? ' · Faktur ' + noF : '') + (p.catatan ? ' · ' + CC.teks(p.catatan, 120) : '') });
+        catatan: x.qty + ' ' + x.satuan + ' @ Rp ' + Math.round(x.hppDasar * x.isi) + ' · ' + CC.LOKASI[lokasi] + (fk ? ' · Faktur ' + noF : '') + (p.catatan ? ' · ' + CC.teks(p.catatan, 120) : '') + luring });
       total += x.qtyDasar * x.hppDasar; x.batchId = b.id;
     });
     if (fk) {
@@ -296,7 +299,7 @@ CC.daftar('stok.masuk', {
 
 /* ---------- Stok opname (penyesuaian stok fisik per batch) ---------- */
 CC.daftar('stok.opname', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var item = (p.item || []).slice(0, 400), ubah = [], nilai = 0, P = {};
     if (!item.length) throw CC.galat('VALIDATION', 'Belum ada batch yang dihitung.');
@@ -304,8 +307,11 @@ CC.daftar('stok.opname', {
       var b = CC.env.db.get('Batch', it.batch_id), fisik = Math.floor(CC.angka(it.fisik));
       if (!b) throw CC.galat('VALIDATION', 'Batch ' + it.batch_id + ' tidak ditemukan. Muat ulang data lalu coba lagi.');
       if (fisik < 0 || String(it.fisik) === '' || it.fisik === null) throw CC.galat('VALIDATION', 'Jumlah fisik tidak boleh kosong atau negatif.');
-      var sel = fisik - CC.angka(b.sisa);
-      if (sel !== 0) ubah.push({ b: b, fisik: fisik, sel: sel });
+      // Offline: selisih dihitung terhadap stok yang terlihat SAAT menghitung, lalu diterapkan ke stok terkini —
+      // penjualan yang terjadi di perangkat lain di antaranya tidak ikut terhapus.
+      var kini = CC.angka(b.sisa), acuan = p.luring && it.sistem !== undefined && it.sistem !== null && it.sistem !== '' ? CC.angka(it.sistem) : kini;
+      var sel = Math.max(-kini, fisik - acuan);
+      if (sel !== 0) ubah.push({ b: b, fisik: kini + sel, sel: sel });
     });
     var ref = 'OPN-' + CC.tglStr().replace(/-/g, '') + '-' + CC.waktuStr().slice(11).replace(':', '');
     ubah.forEach(function (u) {
@@ -313,7 +319,7 @@ CC.daftar('stok.opname', {
       var stokBaru = CC.angka(pr.stok) + u.sel; pr.stok = stokBaru;
       CC.env.db.update('Batch', u.b.id, { sisa: u.fisik });
       CC.env.db.update('Produk', pr.id, { stok: stokBaru, diubah: CC.waktuStr() });
-      CC.logStok_(ctx, { produk_id: pr.id, batch_id: u.b.id, jenis: 'opname', qty: u.sel, saldo: stokBaru, referensi: ref, catatan: 'Sistem ' + CC.angka(u.b.sisa) + ' → fisik ' + u.fisik + (p.catatan ? ' · ' + CC.teks(p.catatan, 120) : '') });
+      CC.logStok_(ctx, { produk_id: pr.id, batch_id: u.b.id, jenis: 'opname', qty: u.sel, saldo: stokBaru, referensi: ref, catatan: 'Sistem ' + (u.fisik - u.sel) + ' → fisik ' + u.fisik + (p.catatan ? ' · ' + CC.teks(p.catatan, 120) : '') + CC.ketLuring_(p) });
       nilai += u.sel * CC.angka(pr.hpp);
     });
     var row = { id: ref, tanggal: CC.waktuStr(), pelaku: ctx.user.nama, item_dihitung: item.length, item_selisih: ubah.length, nilai_selisih: Math.round(nilai), catatan: CC.teks(p.catatan, 200) };
@@ -362,7 +368,7 @@ CC.daftar('mutasi.data', {
   }
 });
 CC.daftar('stok.mutasi', {
-  roles: ['owner', 'kasir'], tulis: true,
+  roles: ['owner', 'kasir'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, ref = /^MUT-[\w-]{6,40}$/.test(String(p.ref || '')) ? String(p.ref) : '';
     if (ref && db.all('Mutasi_Stok').some(function (r) { return r.ref === ref; })) return { ref: ref, ganda: true };    // idempoten: kirim ulang aman
@@ -443,6 +449,7 @@ CC.daftar('stok.lapor', {
     var row = { id: 'lap-' + CC.env.uuid().slice(0, 8), waktu: CC.teks(p.waktu, 16) || CC.waktuStr(), produk_id: pr.id, produk_nama: pr.nama, pelapor_id: ctx.user.id, pelapor: ctx.user.nama,
       jenis: p.jenis, catatan: CC.teks(p.catatan, 300), status: 'baru', ditangani_oleh: '', ditangani_pada: '', client_id: cid };
     CC.env.db.insert('Laporan_Stok', [row]);
+    if (CC.push_) CC.push_(ctx, { jenis: 'laporan', kunci: row.id, judul: 'Laporan stok: ' + pr.nama, isi: (CC.JENIS_LAPOR[p.jenis] || p.jenis) + ' · dari ' + ctx.user.nama + (row.catatan ? ' · ' + row.catatan : ''), url: '#/inventori', izin: ['stok'] });
     return { id: row.id, ganda: false };
   }
 });
@@ -454,10 +461,12 @@ CC.daftar('stok.laporList', {
   }
 });
 CC.daftar('stok.laporSelesai', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var r = CC.env.db.get('Laporan_Stok', p.id); if (!r) throw CC.galat('NOT_FOUND', 'Laporan tidak ditemukan.');
+    var sudah = r.status === 'selesai';
     CC.env.db.update('Laporan_Stok', p.id, { status: 'selesai', ditangani_oleh: ctx.user.nama, ditangani_pada: CC.waktuStr() });
+    if (CC.push_ && !sudah) CC.push_(ctx, { jenis: 'laporan', kunci: r.id + '-ok', judul: 'Laporan Anda sudah ditangani', isi: r.produk_nama + ' · oleh ' + ctx.user.nama, url: '#/cekstok', ke: [r.pelapor_id] });
     return { id: p.id };
   }
 });

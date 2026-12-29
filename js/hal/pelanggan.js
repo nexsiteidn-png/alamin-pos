@@ -7,12 +7,13 @@
 (function () {
   function st() { return HST.pelanggan = HST.pelanggan || { q: '', kat: '', urut: 'terakhir', nonaktif: false }; }
   function owner() { return Sesi.me && Sesi.me.peran === 'owner'; }
+  function piutangOk() { return Sesi.bisa('piutang'); }                       // v1.7.0: Owner atau kasir berizin piutang
   function online() { if (navigator.onLine === false) { Toast.galat('Butuh koneksi internet.'); return false; } return true; }
   function inisial(n) { var k = String(n || '?').replace(/^(apt|dr|drg|ny|tn|bpk|ibu)\.?\s+/i, '').trim().split(/\s+/); return ((k[0] || '?')[0] + (k[1] ? k[1][0] : '')).toUpperCase(); }
   function waLink(hp) { var d = String(hp || '').replace(/\D/g, ''); if (!d) return ''; if (d.indexOf('0') === 0) d = '62' + d.slice(1); return 'https://wa.me/' + d; }
 
   function navTab(aktif, nPiutang) {
-    if (!owner()) return '';
+    if (!piutangOk()) return '';
     return '<nav class="tab-bar">' + [['', 'Daftar pelanggan', 'users'], ['piutang', 'Piutang', 'hand-coins']].map(function (t) {
       return '<a href="#/pelanggan' + (t[0] ? '/' + t[0] : '') + '" class="' + (t[0] === aktif ? 'aktif' : '') + '">' + ik(t[2], 's') + '<span>' + t[1] + '</span>' + (t[0] === 'piutang' && nPiutang ? '<span class="lencana statis">' + nPiutang + '</span>' : '') + '</a>';
     }).join('') + '</nav>';
@@ -22,9 +23,10 @@
   Router.daftar('pelanggan', {
     judul: 'Pelanggan',
     muat: function (q) { return [['pelanggan.list', {}]]; },
+    muatLuring: function () { return Sesi.bisa('piutang') ? [['piutang.list', { status: 'terbuka', pelanggan_id: '' }]] : []; },
     render: function (ctx) {
       var s = st(), own = owner();
-      if (own && ctx.sub === 'piutang') return tabPiutang(ctx);
+      if (piutangOk() && ctx.sub === 'piutang') return tabPiutang(ctx);
       if (navigator.onLine === false && !Data.punya('pelanggan.list', {})) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Daftar pelanggan butuh koneksi internet</h3></div>'; return; }
       return Q('pelanggan.list', {}).then(function (d) {
         if (ctx.basi()) return;
@@ -36,10 +38,10 @@
           '<div class="grid g-4 g-kpi" style="margin-bottom:var(--gap)">' +
           '<div class="kartu kpi sorot"><div class="kpi-kepala"><span>Pelanggan aktif</span><span class="kpi-ikon">' + ik('users', 's') + '</span></div><div class="kpi-nilai">' + Fmt.angka(k.n) + '</div><div class="kpi-banding"><span>Terdaftar</span></div></div>' +
           '<div class="kartu kpi"><div class="kpi-kepala"><span>Belanja 30 hari terakhir</span><span class="kpi-ikon">' + ik('calendar', 's') + '</span></div><div class="kpi-nilai">' + Fmt.angka(k.baru) + '</div><div class="kpi-banding"><span>Pelanggan kembali</span></div></div>' +
-          (own && d.piutang ? '<a class="kartu kpi" href="#/pelanggan/piutang"><div class="kpi-kepala"><span>Piutang belum dibayar</span><span class="kpi-ikon" style="background:var(--waspada-l);color:var(--waspada)">' + ik('hand-coins', 's') + '</span></div><div class="kpi-nilai" style="font-size:1.35rem">' + Fmt.rp(d.piutang.total) + '</div><div class="kpi-banding"><span>' + Fmt.angka(d.piutang.n) + ' struk' + (d.piutang.lewat.n ? ' · <b style="color:var(--bahaya)">' + d.piutang.lewat.n + ' lewat jatuh tempo</b>' : '') + '</span></div></a>' : '') +
-          (own && d.piutang ? '' : '<div class="kartu kpi"><div class="kpi-kepala"><span>Member</span><span class="kpi-ikon">' + ik('badge-check', 's') + '</span></div><div class="kpi-nilai">' + Fmt.angka(k.member) + '</div><div class="kpi-banding"><span>Dapat harga member</span></div></div>') +
+          (piutangOk() && d.piutang ? '<a class="kartu kpi" href="#/pelanggan/piutang"><div class="kpi-kepala"><span>Piutang belum dibayar</span><span class="kpi-ikon" style="background:var(--waspada-l);color:var(--waspada)">' + ik('hand-coins', 's') + '</span></div><div class="kpi-nilai" style="font-size:1.35rem">' + Fmt.rp(d.piutang.total) + '</div><div class="kpi-banding"><span>' + Fmt.angka(d.piutang.n) + ' struk' + (d.piutang.lewat.n ? ' · <b style="color:var(--bahaya)">' + d.piutang.lewat.n + ' lewat jatuh tempo</b>' : '') + '</span></div></a>' : '') +
+          (piutangOk() && d.piutang ? '' : '<div class="kartu kpi"><div class="kpi-kepala"><span>Member</span><span class="kpi-ikon">' + ik('badge-check', 's') + '</span></div><div class="kpi-nilai">' + Fmt.angka(k.member) + '</div><div class="kpi-banding"><span>Dapat harga member</span></div></div>') +
           '<div class="kartu kpi"><div class="kpi-kepala"><span>Total belanja tercatat</span><span class="kpi-ikon">' + ik('wallet', 's') + '</span></div><div class="kpi-nilai" style="font-size:1.35rem">' + Fmt.rp(k.belanja) + '</div><div class="kpi-banding"><span>Dari transaksi bernama</span></div></div></div>' +
-          '<div class="kartu"' + (own ? ' style="padding-top:6px"' : '') + '>' + navTab('', d.piutang && d.piutang.lewat.n + d.piutang.dekat.n) + '<div class="alat-baris"><div class="input-ikon" style="flex:1;min-width:200px">' + ik('search', 's') + '<input class="input" id="plCari" placeholder="Cari nama, nomor HP, atau catatan…" value="' + esc(s.q) + '"></div>' +
+          '<div class="kartu"' + (piutangOk() ? ' style="padding-top:6px"' : '') + '>' + navTab('', d.piutang && d.piutang.lewat.n + d.piutang.dekat.n) + '<div class="alat-baris"><div class="input-ikon" style="flex:1;min-width:200px">' + ik('search', 's') + '<input class="input" id="plCari" placeholder="Cari nama, nomor HP, atau catatan…" value="' + esc(s.q) + '"></div>' +
           '<select class="input" id="plUrut" style="width:auto"><option value="terakhir">Kunjungan terbaru</option><option value="belanja">Belanja terbanyak</option><option value="nama">Nama A–Z</option></select>' +
           (own ? '<label class="kecil" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="plNon"' + (s.nonaktif ? ' checked' : '') + '>Tampilkan nonaktif</label>' : '') + '</div>' +
           '<div class="chip-baris" id="plKat">' + [''].concat(d.kategori).map(function (x) { return '<button class="chip-pilih' + (s.kat === x ? ' aktif' : '') + '" data-kat="' + esc(x) + '">' + (x || 'Semua') + '</button>'; }).join('') + '</div><div id="plTabel"></div></div>';
@@ -119,8 +121,9 @@
       kaki: (p && own ? '<button class="btn hantu bahaya-teks" id="plHapus" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="plOk">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         lp.querySelector('#plOk').onclick = function () {
-          if (!online()) return; var btn = this, fm = lp.querySelector('#fPl'), v = Form.nilai(fm); if (p) v.id = p.id; Form.sibuk(btn, true);
-          T('pelanggan.simpan', v, { sesudah: [['pelanggan.list', {}]] }).then(function (r) { m.tutup(); Toast.sukses('Pelanggan tersimpan.'); if (!own && r && r.pelanggan && v.kategori && r.pelanggan.kategori !== v.kategori) Toast.info('Kategori tetap ' + r.pelanggan.kategori + ': golongan harga hanya bisa diubah Owner.'); Router.muatUlang(); })
+          if (p && !online()) return; var btn = this, fm = lp.querySelector('#fPl'), v = Form.nilai(fm); if (p) v.id = p.id; Form.sibuk(btn, true);
+          if (!v.nama.trim()) { Form.sibuk(btn, false); Form.galat(fm, { nama: 'Nama wajib diisi.' }); return; }
+          (p ? T('pelanggan.simpan', v, { sesudah: [['pelanggan.list', {}]] }) : Antrean.kirim('pelanggan.simpan', v, { sesudah: [['pelanggan.list', {}]], label: 'Pelanggan ' + v.nama }).then(function (x) { if (x.antre) { m.tutup(); Toast.sukses('Pelanggan disimpan di perangkat. Terkirim otomatis saat online.'); return null; } return x.data; })).then(function (r) { if (!r) return; m.tutup(); Toast.sukses('Pelanggan tersimpan.'); if (!own && r && r.pelanggan && v.kategori && r.pelanggan.kategori !== v.kategori) Toast.info('Kategori tetap ' + r.pelanggan.kategori + ': golongan harga hanya bisa diubah Owner.'); Router.muatUlang(); })
             .catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
         };
         var h = lp.querySelector('#plHapus'); if (h) h.onclick = function () {
@@ -150,7 +153,7 @@
       if (ctx.basi()) return;
       var r = d.ringkas, namaP = pid ? ((d.perPelanggan.filter(function (x) { return x.id === pid; })[0] || {}).nama || (d.piutang[0] || {}).pelanggan || '') : '';
       ctx.el.innerHTML = '<div class="kepala-hal"><div><h1>Piutang Pelanggan</h1><p>Penjualan bon (dicatat Owner di Kasir) beserta jatuh temponya. Pembayaran tunai masuk Buku Kas, transfer/QRIS masuk rekening bank.</p></div>' +
-        '<div class="aksi"><a class="btn" href="#/kas">' + ik('wallet', 's') + 'Kas & Bank</a></div></div>' +
+        (owner() ? '<div class="aksi"><a class="btn" href="#/kas">' + ik('wallet', 's') + 'Kas & Bank</a></div>' : '') + '</div>' +
         '<div class="grid g-4 g-kpi" style="margin-bottom:var(--gap)">' +
         '<div class="kartu kpi sorot"><div class="kpi-kepala"><span>Total belum dibayar</span><span class="kpi-ikon">' + ik('hand-coins', 's') + '</span></div><div class="kpi-nilai" style="font-size:1.35rem">' + Fmt.rp(r.total) + '</div><div class="kpi-banding"><span>' + Fmt.angka(r.n) + ' struk terbuka</span></div></div>' +
         '<div class="kartu kpi"><div class="kpi-kepala"><span>Lewat jatuh tempo</span><span class="kpi-ikon" style="background:var(--bahaya-l);color:var(--bahaya)">' + ik('circle-alert', 's') + '</span></div><div class="kpi-nilai" style="font-size:1.35rem;color:var(--bahaya)">' + Fmt.rp(r.lewat.nilai) + '</div><div class="kpi-banding"><span>' + r.lewat.n + ' struk</span></div></div>' +
@@ -230,9 +233,9 @@
           '<div class="rw-total" style="margin-top:12px"><div><span>Total</span><b>' + Fmt.rp(x.total) + '</b></div>' + (x.retur ? '<div><span>Dipotong retur</span><b>−' + Fmt.rp(x.retur) + '</b></div>' : '') + '<div><span>Sudah dibayar</span><b>−' + Fmt.rp(x.dibayar) + '</b></div><div class="rt-besar"><span>Sisa</span><b>' + Fmt.rp(x.sisa) + '</b></div></div>' +
           '<h4 style="margin:14px 0 6px">Barang</h4><div class="mini">' + x.barang.map(function (b) { return esc(b[0]) + ' · ' + Fmt.angka(b[1]) + ' ' + esc(b[2]) + ' · <b>' + Fmt.rp(b[3]) + '</b>'; }).join('<br>') + '</div>' +
           '<h4 style="margin:14px 0 6px">Pembayaran</h4>' + (x.bayar.length ? '<div class="daftar">' + x.bayar.map(function (b) {
-            return '<div class="daftar-i"><div class="tengah"><b class="kecil">' + Fmt.rp(b.nominal) + ' · ' + esc((CC.METODE_PELUNASAN || {})[b.metode] || b.metode) + '</b><small>' + esc(Fmt.tgl(b.tanggal)) + ' · ' + esc(b.pencatat) + (b.catatan ? ' · ' + esc(b.catatan) : '') + '</small></div><button class="btn kecil ikon hantu" data-hapusb="' + esc(b.id) + '" title="Hapus pembayaran (salah catat)">' + ik('trash-2', 's') + '</button></div>';
+            return '<div class="daftar-i"><div class="tengah"><b class="kecil">' + Fmt.rp(b.nominal) + ' · ' + esc((CC.METODE_PELUNASAN || {})[b.metode] || b.metode) + '</b><small>' + esc(Fmt.tgl(b.tanggal)) + ' · ' + esc(b.pencatat) + (b.catatan ? ' · ' + esc(b.catatan) : '') + '</small></div>' + (owner() ? '<button class="btn kecil ikon hantu" data-hapusb="' + esc(b.id) + '" title="Hapus pembayaran (salah catat)">' + ik('trash-2', 's') + '</button>' : '') + '</div>';
           }).join('') + '</div>' : '<p class="mini redup">Belum ada pembayaran.</p>') +
-          (batal ? '' : '<details class="pl-baru" style="margin-top:14px"><summary class="btn kecil">' + ik('calendar-clock', 's') + 'Ubah jatuh tempo / catatan</summary><form id="fJt" style="margin-top:10px"><div class="baris-2"><div class="medan"><label>Jatuh tempo</label><input class="input" name="jatuh_tempo" type="date" min="' + esc(x.tanggal) + '" value="' + esc(x.jatuh_tempo) + '"></div>' +
+          (batal || !owner() ? '' : '<details class="pl-baru" style="margin-top:14px"><summary class="btn kecil">' + ik('calendar-clock', 's') + 'Ubah jatuh tempo / catatan</summary><form id="fJt" style="margin-top:10px"><div class="baris-2"><div class="medan"><label>Jatuh tempo</label><input class="input" name="jatuh_tempo" type="date" min="' + esc(x.tanggal) + '" value="' + esc(x.jatuh_tempo) + '"></div>' +
             '<div class="medan"><label>Catatan</label><input class="input" name="catatan" maxlength="200" value="' + esc(x.catatan) + '"></div></div><button class="btn kecil" type="submit">' + ik('check', 's') + 'Simpan</button></form></details>'),
         kaki: (wa ? '<a class="btn" href="' + esc(wa) + '" target="_blank" rel="noopener">' + ik('message-circle', 's') + '<span class="sembunyi-hp">WhatsApp</span></a>' : '') + '<a class="btn" href="#/riwayat?id=' + encodeURIComponent(x.trx_id) + '">' + ik('receipt', 's') + '<span class="sembunyi-hp">Struk</span></a>' +
           '<button class="btn" data-tutup>Tutup</button>' + (x.sisa > 0 && !batal ? '<button class="btn utama" id="dpBayar">' + ik('banknote', 's') + 'Catat bayar</button>' : ''),

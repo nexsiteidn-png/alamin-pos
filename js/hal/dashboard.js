@@ -22,7 +22,8 @@
   function st() { if (!HST.dashboard) { var r = rentangPreset('bulan'); HST.dashboard = { preset: 'bulan', dari: r[0], sampai: r[1] }; } return HST.dashboard; }
   function labelRentang(s) {
     var p = PRESET.filter(function (x) { return x[0] === s.preset; })[0];
-    var teks = s.dari === s.sampai ? Fmt.tgl(s.dari) : Fmt.tgl(s.dari) + ' – ' + Fmt.tgl(s.sampai);
+    var d = s.dari, z = s.sampai, teks = d === z ? Fmt.tgl(d) : d.slice(0, 7) === z.slice(0, 7) ? (+d.slice(8)) + ' – ' + Fmt.tgl(z) :         // ringkas agar muat di HP: "1 – 25 Des 2026"
+      d.slice(0, 4) === z.slice(0, 4) ? labelHari(d) + ' – ' + Fmt.tgl(z) : Fmt.tgl(d) + ' – ' + Fmt.tgl(z);
     return (p ? p[1] + ' · ' : '') + teks;
   }
   function geser(arah) {
@@ -46,12 +47,53 @@
   function payloadDash(s) { var p = { dari: s.dari, sampai: s.sampai }; if (s.skala) p.skala = s.skala; return p; }
   function hariRentang(s) { return Math.round((new Date(s.sampai) - new Date(s.dari)) / 864e5) + 1; }
 
+  /* v1.7.0: hutang PBF & piutang jadi satu baris info — satu tagihan dalam satu waktu, bergulir perlahan.
+   * Server lama (belum mengirim d.tagihan) → pakai daftar hutang yang ada. */
+  function daftarTagihan(d) {
+    if (d.tagihan) return d.tagihan;
+    return ((d.hutang && d.hutang.daftar) || []).map(function (f) { return { jenis: 'hutang', id: f.id, nama: f.supplier, no: f.no, hari: f.hari, sisa: f.sisa }; });
+  }
+  var InfoTagihan = {
+    JEDA: 5500,
+    slide: function (t) {
+      var lewat = t.hari < 0, hari = lewat ? 'Lewat ' + Math.abs(t.hari) + ' hari' : t.hari === 0 ? 'Jatuh tempo hari ini' : t.hari + ' hari lagi', hutang = t.jenis === 'hutang';
+      return '<span class="it-ikon ' + (lewat || t.hari === 0 ? 'bahaya' : 'waspada') + '">' + ik(hutang ? 'wallet' : 'hand-coins') + '</span><span class="it-teks"><span class="it-atas"><b>' + esc(t.nama) + '</b><b class="it-nilai">' + Fmt.rp(t.sisa) + '</b></span>' +
+        '<span class="it-bawah"><i class="it-hari ' + (lewat || t.hari === 0 ? 'bahaya' : 'waspada') + '">' + hari + '</i><span>' + (hutang ? 'Hutang PBF' : 'Piutang') + ' · ' + esc(t.no) + '</span></span></span>';
+    },
+    ke: function (t) { return t.jenis === 'hutang' ? '#/supplier' : '#/pelanggan/piutang'; },
+    html: function (L) {
+      if (!L.length) return '';
+      InfoTagihan.L = L; var i = (HST.itIdx || 0) % L.length;
+      return '<a class="kartu info-tagihan" href="' + InfoTagihan.ke(L[i]) + '" aria-label="' + L.length + ' tagihan perlu perhatian"><span class="it-jendela"><span class="it-slide">' + InfoTagihan.slide(L[i]) + '</span></span>' +
+        (L.length > 1 ? '<span class="it-hitung" aria-hidden="true"><b>' + (i + 1) + '</b>/' + L.length + '</span>' : '') + ik('chevron-right', 's') + '</a>';
+    },
+    jalankan: function (w) {
+      var L = InfoTagihan.L; if (!w || L.length < 2) return;                          // satu tagihan: diam, tanpa animasi
+      var tahan = false, jendela = $('.it-jendela', w);
+      w.addEventListener('pointerenter', function () { tahan = true; }); w.addEventListener('pointerleave', function () { tahan = false; });
+      w.addEventListener('focus', function () { tahan = true; }); w.addEventListener('blur', function () { tahan = false; });
+      (function detak() {
+        setTimeout(function () {
+          if (!w.isConnected) return;                                                  // halaman sudah ditutup: berhenti
+          if (!tahan && !document.hidden) {
+            var i = HST.itIdx = ((HST.itIdx || 0) + 1) % L.length, lama = jendela.lastElementChild, baru = el('<span class="it-slide masuk">' + InfoTagihan.slide(L[i]) + '</span>');
+            jendela.appendChild(baru); void baru.offsetWidth; lama.classList.add('keluar'); baru.classList.remove('masuk');
+            w.setAttribute('href', InfoTagihan.ke(L[i])); $('.it-hitung b', w).textContent = i + 1;
+            setTimeout(function () { while (jendela.children.length > 1) jendela.firstElementChild.remove(); }, 1000);
+          }
+          detak();
+        }, InfoTagihan.JEDA);
+      })();
+    }
+  };
+
   Router.daftar('dashboard', {
     judul: 'Dashboard', kerangka: 'dashboard',
     muat: function () { return [['dash.data', payloadDash(st())]]; },
     render: function (ctx) {
       var s = st();
-      return Q('dash.data', payloadDash(s)).then(function (d) {
+      // Hari/rentang baru yang belum tersimpan: tampilkan dulu data terakhir dari awal periode & skala yang sama, lalu diganti begitu server menjawab
+      return Q('dash.data', payloadDash(s), { mirip: function (a, b) { return (a.skala || '') === (b.skala || '') && a.dari === b.dari && !a._fresh; } }).then(function (d) {
         if (ctx.basi()) return;
         var R = d.ringkas, me = Sesi.me, b = Tema.b, periode = d.rentang.hari === 1 ? 'kemarin' : 'periode lalu';
         var vs = function (x, kebalik) { return naikTurun(x.persen, kebalik) + '<span>vs ' + periode + '</span>'; };
@@ -64,15 +106,10 @@
           '<button data-aksi="maju" aria-label="Periode berikutnya"' + (s.sampai >= Fmt.hariIni() ? ' disabled style="opacity:.35"' : '') + '>' + ik('chevron-right', 's') + '</button></div>' +
           '<button class="btn kecil hantu" data-aksi="segarkan" title="Ambil data terbaru">' + ik('refresh-cw', 's') + '<span class="sembunyi-hp">Segarkan</span></button>' +
           '<a class="btn kecil" href="#/laporan/penjualan?dari=' + s.dari + '&sampai=' + s.sampai + '" title="Laporan lengkap, unduh Excel / PDF">' + ik('file-text', 's') + '<span class="sembunyi-hp">Laporan</span></a></div>' +
-          '<span class="redup mini">Diperbarui ' + esc(d.diperbarui.slice(11)) + ' WIB</span></div>' +
+          '<span class="redup mini">Diperbarui ' + (d.diperbarui.slice(0, 10) !== Fmt.hariIni() ? esc(Fmt.tgl(d.diperbarui)) + ' ' : '') + '<span data-diperbarui>' + esc(d.diperbarui.slice(11)) + '</span> WIB</span></div>' +
           '<div class="dash"><div class="grid" style="gap:var(--gap)">' +
           '<div class="banner"><img class="logo-app" src="' + esc(b.logo) + '" alt=""><div><h2>' + esc(b.namaApp) + '</h2><p>' + sapa + ', ' + esc(me.nama.split(',')[0]) + '. Pantau penjualan, stok obat, dan aktivitas kasir di sini.</p></div></div>' +
-          (d.hutang && (d.hutang.lewat.n || d.hutang.dekat.n) ? '<a class="kartu peringatan-hutang" href="#/supplier"><span class="ph-ikon">' + ik('wallet') + '</span><div class="tengah"><b>' +
-            (d.hutang.lewat.n ? d.hutang.lewat.n + ' faktur PBF lewat jatuh tempo (' + Fmt.rp(d.hutang.lewat.nilai) + ')' : '') + (d.hutang.lewat.n && d.hutang.dekat.n ? ' · ' : '') + (d.hutang.dekat.n ? d.hutang.dekat.n + ' jatuh tempo ≤ 7 hari (' + Fmt.rp(d.hutang.dekat.nilai) + ')' : '') + '</b>' +
-            '<small>' + d.hutang.daftar.slice(0, 3).map(function (f) { return esc(f.supplier) + ' · ' + esc(f.no) + ' · ' + (f.hari < 0 ? 'lewat ' + Math.abs(f.hari) + ' hari' : f.hari === 0 ? 'hari ini' : f.hari + ' hari lagi'); }).join(' — ') + '</small></div><span class="btn kecil">Lihat hutang' + ik('chevron-right', 's') + '</span></a>' : '') +
-          (d.piutang && (d.piutang.lewat.n || d.piutang.dekat.n) ? '<a class="kartu peringatan-hutang piutang" href="#/pelanggan/piutang"><span class="ph-ikon">' + ik('hand-coins') + '</span><div class="tengah"><b>' +
-            (d.piutang.lewat.n ? d.piutang.lewat.n + ' piutang pelanggan lewat jatuh tempo (' + Fmt.rp(d.piutang.lewat.nilai) + ')' : '') + (d.piutang.lewat.n && d.piutang.dekat.n ? ' · ' : '') + (d.piutang.dekat.n ? d.piutang.dekat.n + ' jatuh tempo ≤ 7 hari (' + Fmt.rp(d.piutang.dekat.nilai) + ')' : '') + '</b>' +
-            '<small>Total piutang belum dibayar ' + Fmt.rp(d.piutang.total) + ' dari ' + d.piutang.n + ' struk</small></div><span class="btn kecil">Lihat piutang' + ik('chevron-right', 's') + '</span></a>' : '') +
+          InfoTagihan.html(daftarTagihan(d)) +
           '<div><h3 style="margin-bottom:12px">Ringkasan Penjualan</h3><div class="grid g-3 g-kpi">' +
           kartuKpi('kotor', 'Penjualan Kotor', Fmt.rp(R.kotor.nilai), vs(R.kotor), true) +
           kartuKpi('bersih', 'Penjualan Bersih', Fmt.rp(R.bersih.nilai), vs(R.bersih)) +
@@ -91,12 +128,12 @@
           '<div class="grid g-2">' +
           '<div class="kartu"><div class="kartu-kepala"><div><h3>Produk Terlaris</h3><div class="sub">Berdasarkan omzet · ' + esc(Fmt.tgl(d.bulanProduk.slice(0, 7)) + (d.bulanProduk.length > 7 ? ' – ' + Fmt.tgl(d.bulanProduk.slice(-7)) : '')) + '</div></div></div>' +
           (d.terlaris.some(function (p) { return p.omzet > 0; }) ? '<div class="daftar">' + d.terlaris.map(function (p, i) {
-            return '<div class="daftar-i"><span class="redup tebal" style="width:16px">' + (i + 1) + '</span><img class="foto-produk" src="' + esc(p.foto) + '" alt="" loading="lazy"><div class="tengah"><b>' + esc(p.nama) + '</b><small>' + Fmt.angka(p.qty) + ' ' + esc(p.satuan) + ' terjual · ' + esc(p.kategori) + '</small></div><b class="rp">' + Fmt.rp(p.omzet) + '</b></div>';
+            return '<div class="daftar-i"><span class="redup tebal" style="width:16px">' + (i + 1) + '</span><img class="foto-produk" src="' + esc(fotoProduk(p.foto)) + '" alt="" loading="lazy"><div class="tengah"><b>' + esc(p.nama) + '</b><small>' + Fmt.angka(p.qty) + ' ' + esc(p.satuan) + ' terjual · ' + esc(p.kategori) + '</small></div><b class="rp">' + Fmt.rp(p.omzet) + '</b></div>';
           }).join('') + '</div>' : '<div class="kosong">' + ik('package') + 'Belum ada penjualan pada periode ini.</div>') + '</div>' +
           '<div class="grid" style="gap:var(--gap)">' +
           '<div class="kartu"><div class="kartu-kepala"><div><h3>' + ik('package', 's') + ' Stok Menipis</h3></div><span class="chip ' + (d.jumlahMenipis ? 'waspada' : 'sukses') + '">' + d.jumlahMenipis + ' item</span></div>' +
           (d.menipis.length ? '<div class="daftar">' + d.menipis.slice(0, 4).map(function (p) {
-            return '<div class="daftar-i"><img class="foto-produk" src="' + esc(p.foto) + '" alt="" loading="lazy" style="width:36px;height:36px"><div class="tengah"><b>' + esc(p.nama) + '</b><small>Minimal ' + Fmt.angka(p.min) + ' ' + esc(p.satuan) + '</small></div>' +
+            return '<div class="daftar-i"><img class="foto-produk" src="' + esc(fotoProduk(p.foto)) + '" alt="" loading="lazy" style="width:36px;height:36px"><div class="tengah"><b>' + esc(p.nama) + '</b><small>Minimal ' + Fmt.angka(p.min) + ' ' + esc(p.satuan) + '</small></div>' +
               '<span class="chip ' + (p.stok <= 0 ? 'bahaya' : 'waspada') + '">' + ik(p.stok <= 0 ? 'circle-alert' : 'triangle-alert', 's') + (p.stok <= 0 ? 'Habis' : 'Sisa ' + Fmt.angka(p.stok)) + '</span></div>';
           }).join('') + '</div>' : '<div class="kosong kecil">' + ik('circle-check') + 'Semua stok di atas batas minimum.</div>') + '</div>' +
           '<div class="kartu"><div class="kartu-kepala"><div><h3>' + ik('hourglass', 's') + ' Hampir Kedaluwarsa</h3><div class="sub">Sisa stok dengan ED ≤ 90 hari (FEFO)</div></div><span class="chip ' + (d.jumlahHampirED ? 'bahaya' : 'sukses') + '">' + d.jumlahHampirED + ' batch</span></div>' +
@@ -120,7 +157,7 @@
             return '<div class="daftar-i" style="flex-wrap:wrap;gap:6px 12px"><div class="tengah"><b>' + esc(k.label) + '</b></div><b class="rp kecil">' + Fmt.rp(k.omzet) + '</b><div class="bar" style="flex-basis:100%"><i style="width:' + (k.omzet / maks * 100).toFixed(1) + '%"></i></div></div>';
           }).join(''); })() + '</div></div>' +
           '<div class="kartu"><div class="kartu-kepala"><div><h3>Produk Paling Sedikit Terjual</h3><div class="sub">Pertimbangkan promo atau kurangi pembelian</div></div><span class="chip waspada">Slow moving</span></div><div class="daftar">' +
-          d.kurangLaku.map(function (p) { return '<div class="daftar-i"><img class="foto-produk" src="' + esc(p.foto) + '" alt="" loading="lazy" style="width:36px;height:36px"><div class="tengah"><b>' + esc(p.nama) + '</b><small>' + esc(p.kategori) + '</small></div><span class="redup kecil angka">' + Fmt.angka(p.qty) + ' ' + esc(p.satuan) + '</span></div>'; }).join('') +
+          d.kurangLaku.map(function (p) { return '<div class="daftar-i"><img class="foto-produk" src="' + esc(fotoProduk(p.foto)) + '" alt="" loading="lazy" style="width:36px;height:36px"><div class="tengah"><b>' + esc(p.nama) + '</b><small>' + esc(p.kategori) + '</small></div><span class="redup kecil angka">' + Fmt.angka(p.qty) + ' ' + esc(p.satuan) + '</span></div>'; }).join('') +
           '</div></div></div>' +
           '</div>' +
           '<aside class="grid" style="gap:var(--gap);position:sticky;top:calc(var(--tinggi-atas) + 20px)">' +
@@ -144,6 +181,7 @@
           Tarik.aktif.addEventListener('click', function (ev) { var b = ev.target.closest('[data-p]'); if (!b) return; var r = rentangPreset(b.dataset.p); HST.dashboard = { preset: b.dataset.p, dari: r[0], sampai: r[1], skala: s.skala }; Router.muatUlang(); });
         });
         ctx.nanti(function () {
+          InfoTagihan.jalankan($('.info-tagihan', ctx.el));
           var lb = d.seri.map(function (x) { return x.k; }), sk = d.skalaSeri, hari = sk === 'hari', perK = {};
           d.seri.forEach(function (x) { perK[x.k] = x; });
           var fx = function (k) { return hari ? labelHari(k) : sk === 'minggu' ? labelHari((perK[k] || {}).label || k) : sk === 'tahun' ? String(k) : Fmt.tgl(k); };

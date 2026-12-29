@@ -9,7 +9,7 @@
 var App = {
   promptPasang: null,
   LOGIKA: ['js/logika/inti.js', 'js/logika/skema.js', 'js/logika/rekap.js', 'js/logika/pengaturan.js', 'js/logika/pengguna.js',
-    'js/logika/dashboard.js', 'js/logika/monitoring.js', 'js/logika/barang.js', 'js/logika/hitung.js', 'js/logika/kasir.js', 'js/logika/transaksi.js', 'js/logika/pembelian.js', 'js/logika/operasional.js', 'js/logika/fotofaktur.js', 'js/logika/laporan.js', 'js/logika/suratpesanan.js', 'js/logika/notifikasi.js', 'js/logika/keuangan.js', 'js/logika/demo-data.js', 'js/demo/adapter.js'],
+    'js/logika/dashboard.js', 'js/logika/monitoring.js', 'js/logika/barang.js', 'js/logika/hitung.js', 'js/logika/kasir.js', 'js/logika/transaksi.js', 'js/logika/pembelian.js', 'js/logika/operasional.js', 'js/logika/fotofaktur.js', 'js/logika/laporan.js', 'js/logika/suratpesanan.js', 'js/logika/notifikasi.js', 'js/logika/push.js', 'js/logika/keuangan.js', 'js/logika/demo-data.js', 'js/demo/adapter.js'],
   mulai: function () {
     Tema.terapkan(Tema.muatLokal());
     App.daftarSW();
@@ -22,7 +22,16 @@ var App = {
       if (Sesi.muat()) {
         var lama = Sesi.bootTersimpan();
         if (lama) {
-          Sesi.terapkanBoot(lama); Shell.pasang(lama); Data.pulihkanSesi(); Router.tampilkan(); Splash.tutup();
+          var buka = function (b0) {
+            Sesi.terapkanBoot(b0); Shell.pasang(b0);
+            return Promise.race([Data.pulihkanSesi(), jeda(350)]).then(function () { Router.tampilkan(); Splash.tutup(); });      // data terakhir di perangkat langsung tampil
+          };
+          if (Sesi.habis && navigator.onLine !== false) {                     // sesi lewat 12 jam: tanya server dulu; server tak terjangkau → lanjut memakai data di perangkat
+            Promise.race([API.panggil('auth.boot', {}, { diam: true, ulang: false, batasMs: 7000 }), jeda(7000).then(function () { throw new ApiError('JARINGAN', ''); })])
+              .then(function (b) { return buka(b).then(App.idle); }, function (er) { if (er.code === 'AUTH_REQUIRED') { Sesi.berakhir(er.message); return; } return buka(lama).then(App.idle); }).catch(App.galatMulai);
+            return;
+          }
+          buka(lama);
           API.panggil('auth.boot', {}, { diam: true }).then(function (b) {
             if (hashData(b) !== hashData(lama)) { Sesi.terapkanBoot(b); Shell.gambarMenu(); }
           }).catch(function (er) { if (er.code === 'AUTH_REQUIRED') Sesi.berakhir(er.message); });
@@ -39,12 +48,16 @@ var App = {
   idle: function () {
     API.hangatkan('app');
     Katalog.mulai(); Antrean.mulai();
-    // prefetch 3–5 menu teratas milik peran saat perangkat sedang luang
-    var menu = (Sesi.boot.menu || []).filter(function (m) { return m.siap; }).slice(0, 5);
+    Push.mulai();
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }          // minta peramban tidak menghapus data offline
+    // v1.7.0: siapkan SEMUA menu milik akun ini selagi perangkat luang — skripnya, lalu datanya sedikit demi sedikit.
+    // Hasilnya: membuka menu mana pun langsung tampil, dan tetap bisa dibuka saat offline.
+    var uid = Sesi.uid, menu = (Sesi.boot.menu || []).filter(function (m) { return m.siap && m.id !== 'pengaturan' && m.id !== 'profil'; });
     var kerja = function () {
-      menu.forEach(function (m) { Router.siapkan(m.id).then(function (d) { if (d && d.muat) Data.prefetch(d.muat({})); }).catch(function () { }); });
+      menu.reduce(function (p, m) { return p.then(function (L) { return Router.siapkan(m.id).then(function (d) { return L.concat(d && d.muat ? d.muat({}) : [], d && d.muatLuring ? d.muatLuring() : []); }, function () { return L; }); }); }, Promise.resolve([]))
+        .then(function (L) { if (Sesi.uid === uid) return Data.prefetch(Sesi.me.peran === 'owner' ? L.concat([['pengaturan.get', {}]]) : L); }).then(function () { return Router.siapkan('pengaturan'); }).catch(function () { });
     };
-    if (window.requestIdleCallback) requestIdleCallback(kerja, { timeout: 3000 }); else setTimeout(kerja, 1500);
+    setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(kerja, { timeout: 3000 }); else kerja(); }, 1200);
   },
   keLogin: function () {
     Shell.terpasang = false; Router.kini = null; HST = {};
@@ -80,10 +93,13 @@ var App = {
       navigator.serviceWorker.register('./sw.js').then(function (reg) {
         reg.addEventListener('updatefound', function () {
           var w = reg.installing; if (!w) return;
-          w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) Toast.tampil('Versi baru tersedia. Muat ulang halaman untuk memperbarui.', 'info', 8000); });
+          w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) App.versiBaru(); });
         });
       }).catch(function () { });
     });
+  },
+  versiBaru: function () {      // kasir tidak pernah dimuat ulang paksa; pengguna memilih waktunya
+    Toast.tampil('Versi baru siap. Keranjang & data yang belum terkirim tetap aman.', 'info', 15000, { label: 'Muat ulang', fn: function () { location.reload(); } });
   },
   bisaPasang: function () { return !!App.promptPasang || App.iOS(); },
   iOS: function () { return /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone; },

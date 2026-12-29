@@ -197,6 +197,8 @@ CC.daftar('sp.ajukan', {
     if (!CC.apotekerPJ_()) throw CC.galat('VALIDATION', 'Tentukan apoteker penanggung jawab dulu di Pengaturan › Surat Pesanan.');
     CC.barisSP_(r.jenis, CC.json(r.baris, []));
     db.update('Surat_Pesanan', r.id, { status: 'menunggu', diajukan: CC.waktuStr() });
+    var pjP = CC.apotekerPJ_(), supP = db.get('Supplier', r.supplier_id);
+    if (CC.push_) CC.push_(ctx, { jenis: 'laporan', kunci: 'sp-' + r.id, judul: 'Surat Pesanan menunggu persetujuan', isi: ((CC.SP_JENIS[r.jenis] || {}).label || 'SP') + (supP ? ' ke ' + supP.nama : '') + ' · diajukan ' + ctx.user.nama, url: '#/supplier/sp', ke: pjP ? [pjP.id] : null });
     CC.audit(ctx, 'sp.ajukan', (CC.SP_JENIS[r.jenis] || {}).label + ' ' + r.id);
     return { id: r.id };
   }

@@ -68,9 +68,9 @@ var Struk = (function () {
     opsi = opsi || {}; var L = [];
     kepalaToko(set, L);
     L.push({ k: 'garis' });
-    if (opsi.tagihan) L.push({ k: 'kotak', t: 'TAGIHAN - BELUM DIBAYAR' });
+    if (opsi.tagihan) L.push({ k: 'kotak', t: 'BILL - BELUM DIBAYAR' });
     if (t.salinan) L.push({ k: 'teks', t: '** SALINAN STRUK **', a: 'c', b: true });
-    L.push({ k: 'lr', l: opsi.tagihan ? 'Tagihan' : 'No. Struk', r: t.no || '-' });
+    L.push({ k: 'lr', l: opsi.tagihan ? 'Bill' : 'No. Struk', r: t.no || '-' });
     L.push({ k: 'lr', l: 'Tanggal', r: Fmt.tglJam(t.waktu) });
     L.push({ k: 'lr', l: 'Kasir', r: t.kasir || '-' });
     if (t.pelanggan) L.push({ k: 'lr', l: 'Pelanggan', r: t.pelanggan });

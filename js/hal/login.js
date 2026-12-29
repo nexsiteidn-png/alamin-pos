@@ -14,7 +14,7 @@ var Login = {
     if (Login.tab !== 'owner' && Login.tab !== 'kasir') Login.tab = 'kasir';
     Gerak.ganti(function () {
       document.body.innerHTML =
-        '<div class="progres" id="progres"></div><div class="masuk">' +
+        '<div class="masuk">' +
         '<div class="masuk-latar" id="latarMasuk" aria-hidden="true"></div><div class="masuk-redup" aria-hidden="true"></div>' +
         '<main class="masuk-kartu">' +
         '<header class="masuk-kepala"><div class="masuk-logo"><img class="logo-app" src="' + esc(b.logo) + '" alt="Logo ' + esc(b.namaApp) + '"></div>' +

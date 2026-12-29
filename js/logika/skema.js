@@ -6,13 +6,14 @@
  * Naikkan SKEMA_VERSI setiap ada perubahan, lalu jalankan migrasiSkema() di editor.
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
-CC.SKEMA_VERSI = 7;   // v7 (Tahap 7): harga jenjang & golongan, lokasi Gudang/Etalase + Mutasi_Stok, Piutang, Bayar_Piutang, Buku_Kas · v6 (Tahap 6): Surat_Pesanan + kolom antrean notifikasi · v2 (Tahap 2): Opname & Laporan_Stok · v3 (Tahap 3): Kas_Shift, Tagihan, kolom kasir · v4 (Tahap 4): Bayar_Faktur, void & retur · v5 (1.3.1): foto faktur + Alias_Produk
+CC.SKEMA_VERSI = 8;   // v8 (1.7.0): izin per pengguna, Push_Langganan, Sinkron_Masuk · v7 (Tahap 7): harga jenjang & golongan, lokasi Gudang/Etalase + Mutasi_Stok, Piutang, Bayar_Piutang, Buku_Kas · v6 (Tahap 6): Surat_Pesanan + kolom antrean notifikasi · v2 (Tahap 2): Opname & Laporan_Stok · v3 (Tahap 3): Kas_Shift, Tagihan, kolom kasir · v4 (Tahap 4): Bayar_Faktur, void & retur · v5 (1.3.1): foto faktur + Alias_Produk
 
 // teks: kolom yang diformat teks '@' agar nol di depan (HP, kode, barcode) tidak hilang.
 // besar: tab yang terus bertambah (tidak dimuat utuh ke cache; hanya ditambah di ujung).
 CC.SKEMA = {
   Pengaturan: { kolom: ['id', 'nilai', 'keterangan'], teks: ['id', 'nilai'] },
-  Pengguna: { kolom: ['id', 'email', 'username', 'nama', 'peran', 'foto_url', 'aktif', 'login_terakhir', 'dibuat'], teks: ['username'] },
+  Pengguna: { kolom: ['id', 'email', 'username', 'nama', 'peran', 'foto_url', 'aktif', 'login_terakhir', 'dibuat',
+    'izin'], teks: ['username', 'izin'] },                                               // v8: akses tambahan kasir, dipisah koma
   Kategori: { kolom: ['id', 'nama', 'inisial', 'warna', 'urutan', 'aktif'] },
   Produk: {
     kolom: ['id', 'kode', 'barcode', 'nama', 'zat_aktif', 'kategori_id', 'golongan', 'satuan_dasar', 'hpp', 'harga_jual',
@@ -96,7 +97,12 @@ CC.SKEMA = {
     teks: ['no_struk', 'tanggal', 'jatuh_tempo'] },
   Bayar_Piutang: { kolom: ['id', 'piutang_id', 'pelanggan_id', 'tanggal', 'nominal', 'metode', 'catatan', 'pencatat', 'dibuat'], teks: ['tanggal'] },
   // Buku kas: entri manual Owner + entri otomatis yang tidak punya tabel sumber (uang kembali di luar laci). Sumber lain dihitung saat dibaca.
-  Buku_Kas: { kolom: ['id', 'tanggal', 'akun', 'jenis', 'kategori', 'nominal', 'keterangan', 'ref', 'sumber', 'pencatat', 'dibuat', 'pasangan'], teks: ['tanggal', 'ref'] }
+  Buku_Kas: { kolom: ['id', 'tanggal', 'akun', 'jenis', 'kategori', 'nominal', 'keterangan', 'ref', 'sumber', 'pencatat', 'dibuat', 'pasangan'], teks: ['tanggal', 'ref'] },
+  // ---- v8 (1.7.0) ----
+  // Perangkat yang mengizinkan push notification (alamat push + kunci enkripsi publik perangkat). mati = jenis yang dimatikan di perangkat itu.
+  Push_Langganan: { kolom: ['id', 'pengguna_id', 'endpoint', 'p256dh', 'auth', 'perangkat', 'mati', 'dibuat', 'terakhir', 'gagal'], teks: ['p256dh', 'auth'] },
+  // Tanda terima kiriman offline: client_id yang sudah diproses tidak dijalankan dua kali
+  Sinkron_Masuk: { kolom: ['id', 'aksi', 'waktu', 'pelaku', 'hasil'] }
 };
 CC.TAB = Object.keys(CC.SKEMA);
 
@@ -156,7 +162,10 @@ CC.PENGATURAN_BAWAAN = {
   kas_mulai: ['', 'Tanggal mulai buku kas (YYYY-MM-DD). Kosong = buku kas belum disiapkan'],
   kas_saldo_awal: ['0', 'Saldo awal Kas (tunai apotek, di luar laci) pada tanggal mulai'],
   bank_saldo_awal: ['0', 'Saldo awal rekening bank pada tanggal mulai'],
-  bank_nama: ['Rekening bank', 'Nama rekening bank di buku kas (mis. BCA a.n. Apotek)']
+  bank_nama: ['Rekening bank', 'Nama rekening bank di buku kas (mis. BCA a.n. Apotek)'],
+  // ---- 1.7.0: push notification ----
+  push_aktif: ['ya', 'Kirim push notification ke perangkat yang mengizinkan (ya/tidak)'],
+  push_batas_trx: ['500000', 'Transaksi mulai nominal ini dikabarkan ke Owner lewat push (0 = tidak)']
 };
 // Kunci yang boleh dikirim ke peramban sebelum/ sesudah login (allowlist SETTING_PUBLIK)
 CC.SETTING_PUBLIK = ['nama_app', 'sub_nama', 'warna', 'mode_tema', 'ukuran_teks', 'kepadatan', 'logo_data', 'logo_url',

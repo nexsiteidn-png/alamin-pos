@@ -55,19 +55,23 @@ function naikTurun(p, kebalik) {
   return '<span class="naik ' + (datar ? 'datar' : baik ? '' : 'turun') + '">' + ik(datar ? 'minus' : naik ? 'trending-up' : 'trending-down', 's') + Fmt.persen(p) + '</span>';
 }
 
-/* ---------- Toast ---------- */
+/* ---------- Pemberitahuan mengambang di tengah layar (v1.7.0) ----------
+ * Kartu kecil di tengah; area di sekitarnya tetap bisa disentuh. Hilang sendiri, atau begitu layar disentuh lagi. */
 var Toast = {
-  wadah: null,
-  tampil: function (pesan, jenis, ms) {
+  wadah: null, MAKS: 2,
+  tampil: function (pesan, jenis, ms, aksi) {
     if (!this.wadah || !this.wadah.isConnected) { this.wadah = el('<div class="toast-wadah" role="status" aria-live="polite"></div>'); document.body.appendChild(this.wadah); }
-    this.wadah.classList.toggle('di-app', !!document.getElementById('app'));
-    var ikon = { sukses: 'circle-check', bahaya: 'circle-alert', info: 'info' }[jenis || 'info'];
-    var t = el('<div class="toast ' + (jenis || '') + '">' + ik(ikon) + '<div>' + esc(pesan) + '</div><button class="tutup" aria-label="Tutup">' + ik('x', 's') + '</button></div>');
+    while (this.wadah.children.length >= this.MAKS) this.wadah.firstElementChild.remove();
+    jenis = jenis || 'info';
+    var t = el('<div class="toast ' + jenis + '"><span class="toast-ikon">' + ik({ sukses: 'circle-check', bahaya: 'circle-alert', info: 'info' }[jenis]) + '</span><div class="toast-isi">' + esc(pesan) + '</div>' +
+      (aksi ? '<button class="btn utama kecil" data-toast-aksi>' + esc(aksi.label) + '</button>' : '') + '</div>'), selesai = false;
     this.wadah.appendChild(t);
-    requestAnimationFrame(function () { t.classList.add('buka'); });
-    var tutup = function () { t.classList.remove('buka'); setTimeout(function () { t.remove(); }, 220); };
-    t.querySelector('.tutup').onclick = tutup;
-    setTimeout(tutup, ms || (jenis === 'bahaya' ? 6000 : 3500));
+    requestAnimationFrame(function () { requestAnimationFrame(function () { t.classList.add('buka'); }); });
+    var luar = function (e) { if (!t.contains(e.target)) tutup(); };
+    var tutup = function () { if (selesai) return; selesai = true; document.removeEventListener('pointerdown', luar, true); t.classList.remove('buka'); setTimeout(function () { t.remove(); }, 240); };
+    t.onclick = function (e) { if (aksi && e.target.closest('[data-toast-aksi]')) aksi.fn(); tutup(); };
+    if (!aksi) setTimeout(function () { if (!selesai) document.addEventListener('pointerdown', luar, true); }, 700);
+    setTimeout(tutup, ms || (jenis === 'bahaya' ? 5000 : jenis === 'sukses' ? 2200 : 3200));
   },
   sukses: function (p) { this.tampil(p, 'sukses'); }, galat: function (p) { this.tampil(p, 'bahaya'); }, info: function (p) { this.tampil(p, 'info'); }
 };
@@ -76,8 +80,8 @@ var Toast = {
 var Modal = {
   tumpuk: [],
   buka: function (o) {
-    // o: { judul, isi (html), kaki (html), lebar, laci, kelas, saatBuka(el), saatTutup() }
-    var lapis = el('<div class="lapis' + (o.laci ? ' laci' : '') + '" role="dialog" aria-modal="true"><div class="modal' + (o.lebar ? ' lebar' : '') + (o.kelas ? ' ' + o.kelas : '') + '">' +
+    // o: { judul, isi (html), kaki (html), lebar, laci, tengah (popup di tengah, juga di HP), kelas, saatBuka(el), saatTutup() }
+    var lapis = el('<div class="lapis' + (o.laci ? ' laci' : '') + (o.tengah ? ' tengah' : '') + '" role="dialog" aria-modal="true"><div class="modal' + (o.lebar ? ' lebar' : '') + (o.kelas ? ' ' + o.kelas : '') + '">' +
       '<div class="modal-kepala"><h3>' + esc(o.judul || '') + '</h3><button class="tombol-ikon" data-tutup aria-label="Tutup">' + ik('x') + '</button></div>' +
       '<div class="modal-isi">' + (o.isi || '') + '</div>' + (o.kaki ? '<div class="modal-kaki">' + o.kaki + '</div>' : '') + '</div></div>');
     document.body.appendChild(lapis);
@@ -214,11 +218,9 @@ var Skrip = {
   }
 };
 
-/* ---------- Gerak halus (v1.5.1): perpindahan halaman & layar ---------- */
+/* ---------- Gerak halus (v1.7.0: hanya opacity/transform singkat, dikerjakan GPU) ---------- */
 var Gerak = {
   kurang: function () { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); },
-  /* View Transitions API (Chrome/Edge/Safari 18+) untuk silang-pudar isi halaman; selain itu animasi CSS biasa */
-  vt: function () { return !!document.startViewTransition && !Gerak.kurang() && !document.hidden && !Splash.ada(); },
   /* Ganti seluruh layar (login ↔ aplikasi) secara SINKRON, lalu layar baru muncul memudar */
   ganti: function (fn) {
     fn();
@@ -230,16 +232,6 @@ var Gerak = {
   muncul: function (el) {
     if (!el || Gerak.kurang()) return;
     el.classList.remove('isi-muncul'); void el.offsetWidth; el.classList.add('isi-muncul');
-  },
-  /* Tukar isi halaman: silang-pudar bila didukung; fn dipanggil tepat sekali */
-  tukar: function (fn, pakai) {
-    if (!pakai || !Gerak.vt()) { fn(); return false; }
-    var jalan = false, sekali = function () { if (!jalan) { jalan = true; fn(); } };
-    try {
-      var t = document.startViewTransition(sekali), diam = function () { };
-      t.ready.catch(diam); t.finished.catch(diam); if (t.updateCallbackDone) t.updateCallbackDone.catch(diam);   // "skipped" saat pindah cepat bukan galat
-      return true;
-    } catch (e) { sekali(); return false; }
   }
 };
 
@@ -258,5 +250,7 @@ var Splash = {
     }, sisa);
   }
 };
-/* Transisi yang dilewati karena pengguna pindah halaman cepat bukan galat */
-window.addEventListener('unhandledrejection', function (e) { var r = e.reason; if (r && r.name === 'AbortError' && /transition/i.test(r.message || '')) e.preventDefault(); });
+
+/* Foto produk contoh (v1.7.0): data contoh yang sudah terpasang menunjuk gambar kartun lama (img/produk/pNNN.svg) →
+ * ditampilkan sebagai foto realistis dengan nama yang sama. Foto yang diunggah pengguna (Drive/data URL) tidak disentuh. */
+function fotoProduk(u) { return String(u || '').replace(/^(\.\/)?img\/produk\/(p\d{3})\.svg$/, 'img/produk/$2.webp'); }
