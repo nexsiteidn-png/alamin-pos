@@ -79,13 +79,13 @@ var Push = {
     pasang: 'Di iPhone/iPad, pasang dulu aplikasinya: Safari › Bagikan › Tambahkan ke Layar Utama. Lalu buka dari ikon itu dan aktifkan di sini.',
     blokir: 'Izin notifikasi diblokir di peramban. Ketuk ikon gembok di kolom alamat › Izin › Notifikasi › Izinkan, lalu muat ulang.',
     mati: 'Belum aktif di perangkat ini.', aktif: 'Aktif di perangkat ini. Kabar tetap masuk walau aplikasi ditutup.' },
+  siapkan: function () { var uid = Sesi.uid; if (API.demo()) return Promise.resolve(); return Push.panggil('push.info').then(function (d) { Push._info = { uid: uid, d: d }; return d; }); },
   kartu: function (w) {
     var st = Push.status(), owner = Sesi.me.peran === 'owner', kepala = '<div class="kartu-kepala"><div><h3>' + ik('bell-ring', 's') + ' Notifikasi di HP & laptop</h3><div class="sub">Muncul di panel notifikasi perangkat, seperti aplikasi lain.</div></div>' +
       (st === 'aktif' ? '<span class="chip sukses"><span class="titik"></span>Aktif</span>' : '') + '</div>';
     if (st === 'demo') { w.innerHTML = kepala + '<p class="panduan kecil">' + ik('info', 's') + ' ' + Push.KET.demo + '</p>'; return; }
-    w.innerHTML = kepala + '<div class="kerangka" style="height:88px"></div>';
-    Push.panggil('push.info').then(function (d) {
-      if (!w.isConnected) return;
+    var lama = Push._info && Push._info.uid === Sesi.uid ? Push._info.d : null;                 // v1.8.0: isi terakhir tampil dulu, lalu dicocokkan dengan server
+    var gambar = function (d) {
       var c = Push.catatan() || {}, mati = c.mati || [], id = c.ep && d.perangkat.length ? 1 : 0; st = Push.status();
       w.innerHTML = kepala + (d.aktif ? '' : '<div class="peringatan waspada" style="margin-bottom:12px">' + ik('triangle-alert', 's') + '<div><b>Pengiriman sedang dimatikan Owner</b></div></div>') +
         '<p class="kecil redup" style="margin-bottom:12px">' + Push.KET[st] + '</p>' +
@@ -113,7 +113,9 @@ var Push = {
         Push.kirimLangganan(Push.sub, mati).then(function () { Toast.sukses('Pilihan tersimpan.'); }, function (er) { t.checked = !t.checked; Toast.galat(er.message); });
       };
       var f = $('#fPush', w); if (f) f.onsubmit = function (e) { e.preventDefault(); var b = f.querySelector('[type=submit]'); Form.sibuk(b, true); Push.panggil('push.setel', { aktif: f.aktif.checked, batas: f.batas.value }).then(function () { Form.sibuk(b, false); Toast.sukses('Tersimpan.'); ulang(); }, function (er) { Form.sibuk(b, false); Toast.galat(er.message); }); };
-    }).catch(function (er) { if (w.isConnected) w.innerHTML = kepala + '<p class="kecil redup">' + esc(er.code === 'JARINGAN' ? 'Butuh koneksi internet untuk mengatur notifikasi.' : er.message) + '</p>'; });
+    };
+    if (lama) gambar(lama); else w.innerHTML = kepala + '<div class="kerangka" style="height:88px"></div>';
+    Push.siapkan().then(function (d) { if (w.isConnected && JSON.stringify(d) !== JSON.stringify(lama)) gambar(d); }).catch(function (er) { if (w.isConnected && !lama) w.innerHTML = kepala + '<p class="kecil redup">' + esc(er.code === 'JARINGAN' ? 'Butuh koneksi internet untuk mengatur notifikasi.' : er.message) + '</p>'; });
   }
 };
 /* Pesan dari service worker: notifikasi ditekan → buka halamannya; kabar masuk saat aplikasi terlihat → popup di tengah + lencana terbaru */

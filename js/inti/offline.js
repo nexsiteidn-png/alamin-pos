@@ -100,6 +100,7 @@ var Katalog = {
   dariLogin: function (hasil) { this._uid = Sesi.uid; this.terima(['katalog.master', 'katalog.stok'], hasil); },
   terimaSesudah: function (res) { this.terima(['katalog.master', 'katalog.stok'], res && res.sesudah); },
   bangun: function () {
+    this.urutan = (this.urutan || 0) + 1;                    // penanda isi katalog berubah (dipakai Router untuk halaman tersimpan)
     var self = this; this.P = {}; this.K = {}; this.B = {}; this.idxCari = [];
     if (!this.m || !this.s) { this.siap = false; return; }
     this.m.kategori.forEach(function (k) { self.K[k.id] = k; });
@@ -279,7 +280,8 @@ Antrean.SELESAI['shift.tutup'] = function (d, it) { if (window.Kasir) Kasir.sete
 (function () {
   var aktif = Date.now();
   ['pointerdown', 'keydown'].forEach(function (e) { document.addEventListener(e, function () { aktif = Date.now(); }, { passive: true }); });
-  function jalan() { if (!Sesi.boot || document.hidden) return; Antrean.proses(); Katalog.sinkron(); }
+  var cekK = 0;
+  function jalan() { if (!Sesi.boot || document.hidden) return; Antrean.proses(); if (Sinyal.hidup && Date.now() - cekK < 300000) return; cekK = Date.now(); Katalog.sinkron(); }      // v1.8.0: selama sinyal hidup, stok datang sendiri; katalog cukup dicocokkan tiap 5 menit
   window.addEventListener('online', function () { setTimeout(jalan, 800); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) jalan(); });
   (function detak() { setTimeout(function () { jalan(); detak(); }, Date.now() - aktif > 120000 ? 180000 : 60000); })();

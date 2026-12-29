@@ -1,8 +1,7 @@
 /* =====================================================================
  * ALAMIN POS — Logika Login, Sesi & Pengguna (BERSAMA)
  * Login (v1.5.3): username + PIN 6 digit untuk SEMUA peran · Google (opsional, semua peran) · Akses darurat (Owner)
- * Tab layar masuk dikirim sebagai `tab` ('owner' = ADMIN, 'kasir' = KASIR); server menolak akun yang
- * masuk lewat tab yang bukan perannya (Admin wajib tab ADMIN, Kasir wajib tab KASIR).
+ * v1.8.0: satu layar masuk untuk semua peran. Hak akses ditentukan server dari akun, bukan dari pilihan di layar masuk.
  * PIN & sandi darurat disimpan sebagai HASH di Script Properties (gas-rahasia R4),
  * tidak pernah di Google Sheets.
  * ===================================================================== */
@@ -23,12 +22,6 @@ CC.cariPengguna = function (fn) {
   for (var i = 0; i < rows.length; i++) if (fn(rows[i])) return rows[i];
   return null;
 };
-CC.TAB_LOGIN = { owner: 'ADMIN', kasir: 'KASIR' };
-/** Tab salah → galat jelas. Dipanggil SETELAH identitas terbukti (PIN benar / Google sah), jadi tidak membocorkan peran ke penebak. */
-CC.cekTabLogin_ = function (u, tab) {
-  if (!tab || !CC.TAB_LOGIN[tab] || u.peran === tab) return;
-  throw CC.galat('TAB_SALAH', u.peran === 'owner' ? 'Akun Admin masuk lewat tab ADMIN, bukan KASIR.' : 'Akun ini akun Kasir. Masuk lewat tab KASIR.', { tab: u.peran });
-};
 CC.sesiUntuk_ = function (u, cara) {
   CC.env.db.update('Pengguna', u.id, { login_terakhir: CC.waktuStr() });
   CC.audit({ user: { nama: u.nama } }, 'auth.masuk', 'Masuk lewat ' + cara);
@@ -47,7 +40,6 @@ CC.daftar('auth.google', {
     var u = CC.cariPengguna(function (r) { return CC.normEmail(r.email) === email; });
     if (!u) throw CC.galat('NOT_REGISTERED', 'Email ' + email + ' belum terdaftar. Minta Owner menambahkannya di Pengaturan › Pengguna.');
     if (!CC.bool(u.aktif)) throw CC.galat('NONAKTIF', 'Akun ini sedang dinonaktifkan. Hubungi Owner apotek.');
-    CC.cekTabLogin_(u, p.tab);
     if (!u.foto_url && g.foto) CC.env.db.update('Pengguna', u.id, { foto_url: g.foto });
     return CC.sesiUntuk_(u, 'Google');
   }
@@ -69,7 +61,6 @@ CC.daftar('auth.pin', {
       throw CC.galat('AUTH', 'Username atau PIN salah.' + (sisa > 0 ? ' Sisa ' + sisa + ' kali percobaan.' : ''));
     }
     CC.env.percobaan.reset(kunci);
-    CC.cekTabLogin_(u, p.tab);
     return CC.sesiUntuk_(u, 'PIN');
   }
 });
@@ -90,6 +81,32 @@ CC.daftar('auth.darurat', {
     return { token: CC.buatToken(u), me: { id: 'darurat', nama: 'Akses Darurat', peran: 'owner', peranLabel: 'Owner (darurat)', foto: '', inisial: 'AD', darurat: true } };
   }
 });
+
+/* ---------- Sinyal perubahan antar akun (v1.8.0) ----------
+ * Perangkat mengirim versi data terakhir yang ia tahu, lalu server MENAHAN jawaban sampai ada yang berubah
+ * (maks. 25 detik). Jadi tidak ada tanya-berulang: jawaban datang begitu akun lain menyimpan sesuatu.
+ * Yang diperiksa selama menahan hanya satu kunci cache; Google Sheets tidak disentuh.
+ * Hasil: { v, t: {tab: versi}, ubah: [tab yang berubah], stok: potongan stok yang berubah | penuh: true } */
+CC.daftar('sinyal.tunggu', {
+  roles: ['owner', 'kasir'],
+  fn: function (ctx, p) {
+    if (!CC.env.sinyal) return { v: '', t: {}, ubah: [], mati: true };
+    var r = CC.env.sinyal.tunggu(CC.teks(p.v, 20), Math.min(25, Math.max(0, CC.angka(p.tahan)))), lama = p.t || {};
+    var ubah = p.v ? Object.keys(r.t).filter(function (k) { return r.t[k] !== lama[k]; }) : [], o = { v: r.v, t: r.t, ubah: ubah };
+    if (ubah.indexOf('Produk') > -1 || ubah.indexOf('Batch') > -1) {
+      if (r.pids && r.pids.length <= 150) o.stok = CC.potonganStok_(CC.peranKatalog_(ctx.user), r.pids); else o.penuh = true;
+    }
+    return o;
+  }
+});
+/* Potongan stok beberapa produk (bentuk yang sama dengan balasan penjualan) → ditambal ke katalog perangkat tanpa unduh ulang */
+CC.potonganStok_ = function (peran, pids) {
+  var ks = CC.katalogStok_(peran), ada = {}, o = { produk: {}, batch: [], pids: [], lokasi: {}, versi: CC.env.hash(JSON.stringify(ks)) };
+  pids.forEach(function (id) { if (ks.stok[id] === undefined) return; ada[id] = 1; o.pids.push(id); o.produk[id] = ks.stok[id]; });
+  o.batch = ks.batch.filter(function (b) { return ada[b[1]]; });
+  o.batch.forEach(function (b) { if (ks.lokasi[b[0]]) o.lokasi[b[0]] = 'g'; });
+  return o;
+};
 
 /* ---------- Boot: satu panggilan untuk seluruh kerangka (turbo2 §4.3) ---------- */
 CC.daftar('auth.boot', {
@@ -115,7 +132,7 @@ CC.daftar('auth.boot', {
     try { badge.perluPindah = CC.perluPindah_ ? CC.perluPindah_().length : 0; } catch (e) { badge.perluPindah = 0; }      // v7: Gudang → Etalase (owner & kasir)
     return {
       me: me, menu: CC.menuUntuk(u.peran, u.izin), izinTersedia: u.peran === 'owner' ? CC.IZIN.map(function (z) { return { id: z.id, judul: z.judul, ket: z.ket, ikon: z.ikon, modal: !!z.modal }; }) : undefined, branding: CC.branding(s), toko: CC.setelanPublik(s),
-      badge: badge, server: { versi: CC.VERSI, tahap: CC.TAHAP, mode: CC.env.mode, skema: CC.SKEMA_VERSI, rilis: CC.RILIS }
+      badge: badge, server: { versi: CC.VERSI, tahap: CC.TAHAP, mode: CC.env.mode, skema: CC.SKEMA_VERSI, rilis: CC.RILIS, sinyal: !!CC.env.sinyal, bayarKetat: true }
     };
   }
 });

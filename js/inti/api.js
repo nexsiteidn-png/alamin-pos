@@ -9,7 +9,9 @@ var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
 aksiBaca('auth.config auth.boot dash.data pengaturan.get pengguna.list integrasi.get monitor.data monitor.ping ai.info ai.model faktur.foto faktur.baca laporan.data cadangan.info arsip.periksa sp.list sp.opsi sp.detail sp.verifikasi notif.info notif.pratinjau');
 aksiBaca('mutasi.data piutang.list piutang.detail kas.data niaga.setelan');      // Tahap 7
-aksiBaca('push.info');
+aksiBaca('push.info sinyal.tunggu');
+// v1.8.0: dulu daftar ini belum lengkap, sehingga pengecekan katalog tiap menit dianggap penyimpanan dan semua data di perangkat ditandai usang
+aksiBaca('katalog.versi katalog.master katalog.stok opname.riwayat stok.kartu stok.laporList kasir.data shift.ringkasan tagihan.list penyesuaian.list pelanggan.list pelanggan.detail pengeluaran.list supplier.list faktur.list faktur.detail retur.list riwayat.list riwayat.detail');
 
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
@@ -36,9 +38,9 @@ var API = {
     if (!o.diam) Muat.mulai();
     return this._kirim(req, o, 0).then(function (res) {
       if (!o.diam) Muat.selesai();
-      Kinerja.catatPanggilan(action, performance.now() - t0, res.ms, res.cached);
+      if (!o.sinyal) Kinerja.catatPanggilan(action, performance.now() - t0, res.ms, res.cached);
       if (res.tokenBaru) { self.token = res.tokenBaru; Sesi.simpanToken(res.tokenBaru); }
-      if (res.ms != null) self.lastMs = res.ms;
+      if (res.ms != null && !o.sinyal) self.lastMs = res.ms;
       if (res.v) self.versiServer = res.v;
       if (!res.ok) {
         var er = res.error || {};
@@ -56,7 +58,7 @@ var API = {
   _kirim: function (req, o, coba) {
     var self = this;
     if (this.demo()) return (window.App && App.siapDemo ? App.siapDemo : Promise.resolve()).then(function () { return DemoServer.post(req); });   // v1.5.2: layar masuk tampil sebelum logika demo selesai dimuat
-    var ctrl = window.AbortController ? new AbortController() : null;
+    var ctrl = o.ctrl || (window.AbortController ? new AbortController() : null);
     var batas = setTimeout(function () { if (ctrl) ctrl.abort(); }, o.batasMs || 45000);
     var bolehUlang = (BACA[req.action] || o.baca || req.action === 'batch') && o.ulang !== false;   // ulang:false → aksi mahal (AI) tidak diulang otomatis
     return fetch(CFG.GAS_API_URL, {
@@ -71,6 +73,7 @@ var API = {
       }, function (err) {
         clearTimeout(batas);
         if (bolehUlang && coba < 2 && navigator.onLine !== false) return jeda(600 * (coba + 1)).then(function () { return self._kirim(req, o, coba + 1); });
+        if (o.sinyal) throw new ApiError(ctrl && ctrl.signal.aborted ? 'BATAL' : 'JARINGAN', '');    // sinyal lepas/terputus: tidak menandai server mati, disambung lagi sendiri
         self.putus = true; Status.server(false);
         throw new ApiError('JARINGAN', err && err.name === 'AbortError' ? 'Server tidak merespons (batas waktu). Coba lagi.' :
           navigator.onLine === false ? 'Perangkat sedang offline.' : 'Tidak dapat terhubung ke server.');
@@ -102,7 +105,7 @@ var Data = {
     o = o || {}; var self = this, k = this.kunci(a, p), e = this.c[k], kini = Date.now(), t = performance.now(), segar = o.ttl == null ? this.SEGAR : o.ttl;
     this.dipakai[k] = 1;
     if (e && !o.paksa) {
-      var bersih = !e.tulis && !e.basi, umur = kini - e.t;
+      var bersih = !e.tulis && !e.basi, umur = kini - e.t; if (Sinyal.hidup && Sinyal.TAB[a] && o.ttl == null) segar = 600000;      // v1.8.0: sinyal hidup → tetap baru sampai ada kabar berubah
       if (bersih && umur <= segar) return Promise.resolve(e.d);
       if (this.luring()) return Promise.resolve(e.d);
       var pindah = t < this.halSampai && !(e.tulis && t < this.wajibSampai);
@@ -117,13 +120,20 @@ var Data = {
     var c = this.c, best = null; Object.keys(c).forEach(function (k) { if (k.indexOf(a + '|') !== 0 || !cocok(JSON.parse(k.slice(a.length + 1)), p)) return; if (!best || c[k].t > best.t) best = c[k]; });
     return best && best.d;
   },
+  /* v1.8.0: data terbaru yang dibawa sinyal; halaman digambar ulang hanya bila isinya memang berubah */
+  isi: function (k, d) {
+    var lama = this.c[k], h = hashData(d); this.c[k] = { d: d, t: Date.now(), h: h }; this.kotor[k] = 1; this.simpanSesi();
+    if (lama && lama.h === h) return false;
+    if (this.dipakai[k]) this.gambar(k, d); return true;
+  },
+  gambar: function (k, d) { if (k.indexOf('kasir.data|') === 0 && window.Kasir && Kasir.aktif()) Kasir.dariLuar(d); else Router.segarkanDiam(); },        // layar kasir hanya memperbarui angkanya: keranjang & pencarian tidak terganggu
   // Segarkan tanpa menunggu; halaman digambar ulang hanya bila isinya berubah & sedang dipakai
   latar: function (a, p, k, paksaGambar) {
     var self = this, lama = this.c[k]; if (this.luring()) return;
     this._latar++; Status.segarkan(this._latar);
     this._jaringan(a, p, k, true).then(function (d) {
       var e = self.c[k]; if (!self.dipakai[k] || !e) return;
-      if (paksaGambar || (lama && lama.h !== e.h)) Router.segarkanDiam();
+      if (paksaGambar || (lama && lama.h !== e.h)) self.gambar(k, e.d);
       else if (d && d.diperbarui) $$('[data-diperbarui]').forEach(function (x) { x.textContent = String(d.diperbarui).slice(11); });
     }).catch(function () { }).then(function () { self._latar--; Status.segarkan(self._latar); });
   },
@@ -232,6 +242,7 @@ var Sesi = {
   bootTersimpan: function () { try { return JSON.parse(localStorage.getItem('boot_' + this.uid) || 'null'); } catch (e) { return null; } },
   hapus: function () {
     var uid = this.uid;
+    if (window.Sinyal) Sinyal.lupa(); if (window.Router) Router.lupakan();
     API.token = ''; this.me = null; this.boot = null;
     try { localStorage.removeItem(this.K_TOKEN); localStorage.removeItem(this.K_ME); localStorage.removeItem('boot_' + uid); sessionStorage.removeItem('swr_' + uid); } catch (e) { }
     Data.hapusSemua();
@@ -249,16 +260,17 @@ var Sesi = {
   /* Masuk: 1 panggilan (login + boot + data halaman awal) — turbo2 §4.3 */
   masuk: function (aksi, payload) {
     Data.hapusSemua();
-    // Tab ADMIN (PIN/Google/darurat): sekalian ambil data dashboard → login sampai dashboard tampil = 1 panggilan
-    // Tab KASIR (PIN/Google): sekalian ambil katalog obat → login sampai Cek Stok/Kasir berisi obat = 1 panggilan
-    var kasir = payload && payload.tab ? payload.tab === 'kasir' : aksi === 'auth.pin';
-    var h = Fmt.hariIni(), awal = kasir ? (window.Katalog ? Katalog.SESUDAH : []).concat([['kasir.data', {}]]) : [['dash.data', { dari: h.slice(0, 8) + '01', sampai: h }]];
+    // v1.8.0: layar masuk tidak tahu peran akun. Peran terakhir username ini di perangkat dipakai HANYA untuk menebak data apa yang diambil duluan;
+    // tebakan salah atau belum ada → keduanya diminta, dan server menolak yang bukan haknya.
+    var un = payload && payload.username ? String(payload.username).trim().toLowerCase() : '', tebak = ''; try { tebak = (JSON.parse(localStorage.getItem('alamin_kira') || '{}'))[un || aksi] || ''; } catch (e) { }
+    var h = Fmt.hariIni(), awalK = Katalog.SESUDAH.concat([['kasir.data', {}]]), awalO = [['dash.data', { dari: h.slice(0, 8) + '01', sampai: h }]], awal = tebak === 'owner' || aksi === 'auth.darurat' ? awalO : tebak === 'kasir' ? awalK : awalO.concat(awalK);
     return T(aksi, payload, { lengkap: true, sesudah: [['auth.boot', {}]].concat(awal) }).then(function (res) {
       Sesi.simpan(res.data.token, res.data.me);
+      try { var kira = JSON.parse(localStorage.getItem('alamin_kira') || '{}'); kira[un || aksi] = res.data.me.peran; localStorage.setItem('alamin_kira', JSON.stringify(kira)); } catch (e) { }
       var boot = res.sesudah && res.sesudah[0];
       if (boot && boot.ok) {
         Sesi.terapkanBoot(boot.data);
-        if (kasir && window.Katalog) Katalog.dariLogin(res.sesudah.slice(1, 3));
+        var iM = awal.indexOf(Katalog.SESUDAH[0]); if (iM > -1) Katalog.dariLogin(res.sesudah.slice(iM + 1, iM + 3));
         return boot.data;
       }
       return API.panggil('auth.boot', {}).then(function (b) { Sesi.terapkanBoot(b); return b; });

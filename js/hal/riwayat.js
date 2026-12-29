@@ -41,6 +41,8 @@
           '<div id="rwTabel"></div></div>';
         $('#rwKasir', ctx.el).value = s.kasir; $('#rwMetode', ctx.el).value = s.metode;
         gambarTabel(ctx, d);
+        var kunciR = JSON.stringify(payload()), adaR = Rw.ada && Rw.ada.k === kunciR ? Rw.ada.id : null, idR = {}; d.baris.forEach(function (b) { idR[b[0]] = 1; });        // v1.8.0: transaksi yang baru masuk (mis. dari akun lain) disorot sebentar
+        if (adaR) $$('[data-trx]', ctx.el).forEach(function (x) { if (!adaR[x.dataset.trx]) x.classList.add('trx-baru'); }); Rw.ada = { k: kunciR, id: idR };
         var c = $('#rwCari', ctx.el);
         c.addEventListener('input', debounce(function () { s.q = c.value; gambarTabel(ctx, d); }, 80));
         c.addEventListener('keydown', function (e) { if (e.key === 'Enter' && /^INV-/i.test(c.value.trim())) { e.preventDefault(); Rw.buka(null, c.value.trim()); } });
@@ -117,7 +119,7 @@
         '<div class="tabel-wadah"><table class="tabel tabel-rinci"><thead><tr><th>Barang</th><th class="num">Jumlah</th><th class="num">Harga</th><th class="num">Subtotal</th>' + (own ? '<th class="num">HPP</th>' : '') + '</tr></thead><tbody>' +
         d.baris.map(function (b) {
           return '<tr><td><b class="kecil">' + esc(b.nama) + '</b>' + (b.batch.length ? '<div class="mini redup">' + b.batch.map(function (x) { return esc(x[0]) + (x[1] ? ' · ED ' + Fmt.tgl(x[1]) : ''); }).join(' / ') + '</div>' : '') +
-            (b.aturan ? '<div class="mini">' + ik('pill', 's') + ' ' + esc(b.aturan) + '</div>' : '') + (b.retur ? '<div class="mini" style="color:var(--info)">' + ik('rotate-ccw', 's') + ' Diretur ' + Fmt.angka(b.retur) + ' ' + esc(b.satuan) + '</div>' : '') + '</td>' +
+            (b.aturan ? '<div class="mini">' + ik('pill', 's') + ' ' + esc(b.aturan) + '</div>' : '') + (b.catatan ? '<div class="mini redup">' + esc(b.catatan) + '</div>' : '') + (b.retur ? '<div class="mini" style="color:var(--info)">' + ik('rotate-ccw', 's') + ' Diretur ' + Fmt.angka(b.retur) + ' ' + esc(b.satuan) + '</div>' : '') + '</td>' +
             '<td class="num kecil">' + Fmt.angka(b.qty) + ' ' + esc(b.satuan) + '</td><td class="num kecil">' + Fmt.rp(b.harga) + (b.diskon ? '<div class="mini" style="color:var(--sukses)">−' + Fmt.rp(b.diskon) + '</div>' : '') + '</td>' +
             '<td class="num kecil"><b>' + Fmt.rp(b.subtotal - b.diskon) + '</b></td>' + (own ? '<td class="num mini redup">' + Fmt.rp(b.hpp) + '</td>' : '') + '</tr>';
         }).join('') + '</tbody></table></div>' +

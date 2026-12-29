@@ -40,7 +40,8 @@ CC.penyesuaian_ = function (semua) {
 CC.setelanBayar_ = function (s) {
   var met = String(s.bayar_metode || 'tunai').split(',').filter(function (m) { return CC.METODE[m]; });
   return { metode: met.length ? met : ['tunai'], rekening: s.bayar_rekening || '', qris: s.bayar_qris || '',
-    pembulatan: CC.angka(s.pembulatan), arah: s.pembulatan_arah || 'bawah', kasKasir: CC.bool(s.kas_kasir) };
+    pembulatan: CC.angka(s.pembulatan), arah: s.pembulatan_arah || 'bawah', kasKasir: CC.bool(s.kas_kasir),
+    hargaMaks: Math.min(100, Math.max(0, CC.angka(s.harga_ubah_maks))) };
 };
 CC.setelanStruk_ = function (s) {
   return { kertas: String(s.struk_kertas) === '80' ? 80 : 58, logo: CC.bool(s.struk_logo), logoData: s.struk_logo_data || s.logo_data || '',
@@ -252,9 +253,10 @@ CC.daftar('penjualan.simpan', {
       else if (!asli || !asli.aktif || (split ? asli.jenis !== o.jenis || (o.jenis === 'persen' && !CC.samaPenyesuaian_(asli, o)) : !CC.samaPenyesuaian_(asli, o))) tanda('diskon_beda');
       return o;
     };
+    var bebasHarga = CC.punyaIzin_(ctx.user, 'diskon'), maksHarga = CC.setelanBayar_(CC.setelan()).hargaMaks, HK = [];
     // 1) baris: harga & satuan dibandingkan dengan master
     var siap = baris.map(function (b) {
-      var pr = b.pid ? db.get('Produk', b.pid) : null, qty = Math.max(1, Math.round(CC.angka(b.qty))), isi = 1, satuan = CC.teks(b.satuan, 20) || 'pcs', harga = Math.round(CC.angka(b.harga));
+      var pr = b.pid ? db.get('Produk', b.pid) : null, qty = Math.max(1, Math.round(CC.angka(b.qty))), isi = 1, satuan = CC.teks(b.satuan, 20) || 'pcs', harga = Math.round(CC.angka(b.harga)), sub = '', hk = b.hk && typeof b.hk === 'object' ? b.hk : null;
       if (b.pid && !pr) tanda('produk_hilang');
       if (!pr) tanda('item_manual');
       if (pr) {
@@ -266,13 +268,28 @@ CC.daftar('penjualan.simpan', {
           CC.jenjangValid(sat.jenjang, CC.angka(sat.harga_jual)).forEach(function (j) { boleh.push(j[1]); });
           boleh.push(CC.hargaJual(sat.harga_jual, [], sat.harga_gol, 1, katPel, persenGol).harga, Math.round(CC.angka(sat.harga_jual)));
         }
-        if (boleh.indexOf(harga) < 0) tanda('harga_beda');
+        if (hk) {         // v1.8.0: harga khusus HANYA di bill ini. Harga produk di tab Produk/Satuan tidak pernah ditulis dari sini.
+          if (CC.adaNilai_(hk.sub)) { sub = Math.max(0, Math.round(CC.angka(hk.sub))); harga = Math.round(sub / qty); }
+          var jadi = CC.adaNilai_(hk.sub) ? sub : qty * harga, normal = qty * hj.harga;
+          if (!bebasHarga && !boleh.some(function (hb) { return CC.hargaKhususSah(jadi, qty * hb, maksHarga); })) { if (p.ketat) throw CC.galat('HARGA_KHUSUS', 'Harga ' + pr.nama + ' melebihi batas yang diizinkan Owner (' + maksHarga + '%).'); tanda('harga_khusus'); }
+          if (jadi !== normal) HK.push([pr.nama, satuan, qty, normal, jadi]);
+        } else if (boleh.indexOf(harga) < 0) tanda('harga_beda');
         if (!CC.bool(pr.aktif)) tanda('produk_nonaktif');
       }
       if (harga < 0) { harga = 0; tanda('harga_beda'); }
-      return { b: b, pr: pr, qty: qty, isi: isi, satuan: satuan, harga: harga, diskon: cekDiskon(b.diskon), perlu: pr ? CC.perluResep(pr.wajib_resep, pr.golongan) : false,
+      return { b: b, pr: pr, qty: qty, isi: isi, satuan: satuan, harga: harga, sub: sub, normal: hk && pr ? hj.harga : 0, diskon: cekDiskon(b.diskon), perlu: pr ? CC.perluResep(pr.wajib_resep, pr.golongan) : false,
         khusus: pr ? CC.golKhusus(pr.golongan) : false, aturan: CC.teks(b.aturan, 160) };
     });
+    // 1b) v1.8.0: dua akun memproses barang/bill yang sama. Pemeriksaan ini di dalam kunci tulis, jadi hanya satu yang bisa lolos.
+    //     Kasir yang sedang online (ketat) ditolak sebelum struk jadi; kiriman offline tetap dicatat karena barang sudah keluar, lalu ditandai.
+    var tgLama = p.tagihan_id ? db.get('Tagihan', p.tagihan_id) : null;
+    if (tgLama && tgLama.status === 'dibayar') { if (p.ketat) throw CC.galat('BILL_LUNAS', 'Bill "' + tgLama.nama + '" sudah dibayar di perangkat lain. Penjualan ini tidak dicatat.'); tanda('bill_ganda'); }
+    if (p.ketat) {
+      var butuh = {}, lewati = {}, kurang = []; (p.izin_minus || []).forEach(function (id) { lewati[id] = 1; });
+      siap.forEach(function (x) { if (x.pr && !lewati[x.pr.id]) butuh[x.pr.id] = (butuh[x.pr.id] || 0) + x.qty * x.isi; });
+      Object.keys(butuh).forEach(function (id) { var a = CC.alokasiLokasi(BP[id] || [], butuh[id], hari); if (a.kurang) { var q = db.get('Produk', id); kurang.push({ pid: id, nama: q.nama, sisa: butuh[id] - a.kurang, butuh: butuh[id], dasar: q.satuan_dasar }); } });
+      if (kurang.length) throw CC.galat('STOK_KURANG', kurang.map(function (k) { return k.nama + ' tinggal ' + k.sisa + ' ' + k.dasar; }).join(', ') + '.', { item: kurang });
+    }
     // 2) penyesuaian transaksi (salinan dari perangkat), dibandingkan dengan pengaturan aktif
     var akt = CC.penyesuaian_(false), Pj = CC.peta(akt.pajak), By = CC.peta(akt.biaya);
     var pajak = (p.pajak || []).slice(0, 10).map(function (x) { var o = { id: x.id, nama: CC.teks(x.nama, 60), jenis: x.jenis === 'persen' ? 'persen' : 'nominal', nilai: CC.angka(x.nilai) }; if (!CC.samaPenyesuaian_(Pj[x.id], o)) tanda('penyesuaian_beda'); return o; });
@@ -285,7 +302,7 @@ CC.daftar('penjualan.simpan', {
     });
     var s = CC.setelan(), sb = CC.setelanBayar_(s);
     if (CC.angka(p.pembulatan) !== sb.pembulatan || (sb.pembulatan && p.pembulatanArah !== sb.arah)) tanda('penyesuaian_beda');
-    var h = CC.hitungKeranjang({ baris: siap.map(function (x) { return { qty: x.qty, harga: x.harga, diskon: x.diskon }; }), diskon: cekDiskon(p.diskon),
+    var h = CC.hitungKeranjang({ baris: siap.map(function (x) { return { qty: x.qty, harga: x.harga, sub: x.sub, diskon: x.diskon }; }), diskon: cekDiskon(p.diskon),
       pajak: pajak, biaya: biaya, pembulatan: CC.angka(p.pembulatan), pembulatanArah: p.pembulatanArah });
     if (p.total_klien !== undefined && Math.round(CC.angka(p.total_klien)) !== h.total) tanda('total_beda');
     // 3) pembayaran
@@ -327,7 +344,7 @@ CC.daftar('penjualan.simpan', {
       }
       hpp = Math.round(hpp); hppTotal += hpp;
       det.push({ id: trxId + '-' + (i + 1), transaksi_id: trxId, no_struk: noStruk, waktu: waktu, produk_id: x.pr ? x.pr.id : '', nama: x.pr ? x.pr.nama : (CC.teks(x.b.nama, 80) || 'Item manual'),
-        satuan: x.satuan, isi: x.isi, qty: x.qty, harga: x.harga, diskon: hb.dsk, subtotal: hb.sub, hpp: hpp, batch_alokasi: alokTeks, catatan: CC.teks(x.b.catatan, 120),
+        satuan: x.satuan, isi: x.isi, qty: x.qty, harga: x.harga, diskon: hb.dsk, subtotal: hb.sub, hpp: hpp, batch_alokasi: alokTeks, catatan: CC.teks(x.b.catatan, 120) + (x.normal && hb.sub !== x.normal * x.qty ? (x.b.catatan ? ' · ' : '') + 'Harga bill (normal ' + CC.rpTeks_(x.normal) + ')' : ''),
         golongan: x.pr ? x.pr.golongan : '', aturan_pakai: x.aturan });
     });
     // 7) pelanggan (pilih yang ada, atau tambah cepat dari kasir)
@@ -347,7 +364,7 @@ CC.daftar('penjualan.simpan', {
       total: h.total, bayar: bayar, kembali: Math.max(0, bayar - h.total), hpp_total: hppTotal, item: h.item, status: 'lunas', shift_id: sh ? sh.id : '',
       catatan: CC.teks(p.catatan, 200), client_id: cid, perangkat: CC.teks(p.perangkat, 30), outlet: 'PUSAT', sinkron_pada: CC.waktuStr(), alasan_void: '', void_oleh: '', void_waktu: '', diperiksa: '',
       rincian: JSON.stringify({ dt: h.diskonTrx ? [cekDiskon(p.diskon).nama, h.diskonTrx] : null, di: h.diskonItem, pj: h.pajak.map(function (x) { return [x.nama, x.n]; }),
-        by: h.biaya.map(function (x) { return [x.nama, x.n]; }), bl: h.bulat }),
+        by: h.biaya.map(function (x) { return [x.nama, x.n]; }), bl: h.bulat, hk: HK.length ? HK : undefined }),
       tandai: tandai.join(','), split_dari: CC.teks(p.split_dari, 60), tagihan_id: CC.teks(p.tagihan_id, 60), ref_bayar: CC.teks(p.ref_bayar, 60) };
     db.append('Transaksi', [trx]);
     db.append('Detail_Transaksi', det);
@@ -397,7 +414,7 @@ CC.daftar('penjualan.simpan', {
 
 /* ---------- Owner: pengaturan pembayaran, struk, diskon/pajak/biaya ---------- */
 CC.KUNCI_KASIR = ['bayar_metode', 'bayar_rekening', 'bayar_qris', 'pembulatan', 'pembulatan_arah', 'kas_kasir', 'struk_kertas', 'struk_logo', 'struk_logo_data',
-  'struk_header', 'struk_footer', 'struk_tampil_sia', 'struk_qr', 'struk_qr_label', 'retur_hari_kasir'];
+  'struk_header', 'struk_footer', 'struk_tampil_sia', 'struk_qr', 'struk_qr_label', 'retur_hari_kasir', 'harga_ubah_maks'];
 CC.daftar('kasir.setelan.simpan', {
   roles: ['owner'], tulis: true,
   fn: function (ctx, p) {
@@ -411,6 +428,7 @@ CC.daftar('kasir.setelan.simpan', {
     if (ubah.pembulatan_arah !== undefined && ['bawah', 'terdekat', 'atas'].indexOf(ubah.pembulatan_arah) < 0) f.pembulatan_arah = 'Pilih arah pembulatan.';
     if (ubah.struk_kertas !== undefined && ['58', '80'].indexOf(ubah.struk_kertas) < 0) f.struk_kertas = 'Pilih 58 atau 80 mm.';
     if (ubah.retur_hari_kasir !== undefined && !/^(0|1|3|7|14|30)$/.test(ubah.retur_hari_kasir)) f.retur_hari_kasir = 'Pilih batas hari retur.';
+    if (ubah.harga_ubah_maks !== undefined && !/^(0|5|10|20|30|50|100)$/.test(ubah.harga_ubah_maks)) f.harga_ubah_maks = 'Pilih batas perubahan harga.';
     ['bayar_qris', 'struk_logo_data', 'struk_qr'].forEach(function (k) {
       if (ubah[k] && (!/^data:image\/(png|jpeg|webp);base64,/.test(ubah[k]) || ubah[k].length > 45000)) f[k] = 'Gambar harus PNG/JPG dan berukuran kecil (otomatis dikompres).';
     });

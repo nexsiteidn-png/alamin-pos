@@ -10,6 +10,22 @@ var Halaman = {};
 var HST = {};   // state filter/tab per halaman (dibersihkan saat ganti pengguna)
 var Router = {
   seq: 0, kini: null,
+  /* v1.8.0: halaman yang sudah digambar disimpan utuh dan dipasang kembali tanpa menggambar ulang, selama data, stok, tanggal,
+   * filter, dan hak aksesnya masih sama. Halaman berisi formulir tidak disimpan (isian lama tidak boleh muncul lagi). */
+  SIMPAN: { dashboard: 1, kasir: 1, laporan: 1, riwayat: 1, library: 1, inventori: 1, pelanggan: 1, supplier: 1, pengeluaran: 1, kas: 1 }, JANGAN: { opname: 1, mutasi: 1, kartu: 1, retur: 1 },
+  lemari: {}, lupakan: function () { Router.lemari = {}; },
+  tanda: function (id) { try { return JSON.stringify([Sesi.uid, Fmt.hariIni(), window.Katalog ? Katalog.urutan : 0, HST[id] || 0, (Sesi.me && Sesi.me.izin) || 0, navigator.onLine === false]); } catch (e) { return Math.random(); } },
+  titip: function () {                                                 // dipanggil sebelum pindah: simpan halaman yang sedang tampil
+    var k = Router.kini; if (!k || !k.jadi || !Router.SIMPAN[k.r.id] || Router.JANGAN[k.r.sub] || !k.ctx.el.isConnected || k.r.q.id || k.isian) return;
+    var pakai = {}; Object.keys(Data.dipakai).forEach(function (x) { pakai[x] = Data.c[x] ? Data.c[x].h : null; });
+    Router.lemari[k.kunci] = { kini: k, pakai: pakai, tanda: Router.tanda(k.r.id), t: Date.now() };
+    var L = Object.keys(Router.lemari); if (L.length > 14) delete Router.lemari[L.sort(function (a, b) { return Router.lemari[a].t - Router.lemari[b].t; })[0]];
+  },
+  ambilTitipan: function (kunci, id) {
+    var x = Router.lemari[kunci]; if (!x) return null; delete Router.lemari[kunci];
+    if (x.tanda !== Router.tanda(id)) return null;
+    return Object.keys(x.pakai).every(function (k) { return Data.c[k] && x.pakai[k] === Data.c[k].h && !(Data.c[k].tulis && !Data.luring()); }) ? x : null;
+  },
   SKRIP: { dashboard: ['js/hal/grafik.js', 'js/hal/dashboard.js'], pengaturan: ['js/hal/pengaturan.js'], profil: ['js/hal/pengaturan.js'],
     library: ['js/hal/barang.js', 'js/hal/library.js'], kasir: ['js/logika/hitung.js', 'js/hal/barang.js', 'js/hal/struk.js', 'js/hal/kasir.js'], inventori: ['js/hal/barang.js', 'js/hal/retur.js', 'js/hal/mutasi.js', 'js/hal/inventori.js'], cekstok: ['js/hal/barang.js', 'js/hal/mutasi.js', 'js/hal/cekstok.js'],
     riwayat: ['js/logika/hitung.js', 'js/hal/struk.js', 'js/hal/retur.js', 'js/hal/riwayat.js'], supplier: ['js/hal/barang.js', 'js/hal/retur.js', 'js/hal/suratpesanan.js', 'js/hal/supplier.js'],
@@ -36,11 +52,22 @@ var Router = {
     if (!r.id) { location.replace('#/' + Router.awal()); return; }
     var m = Router.menuIzin(r.id);
     if (!m) { if (r.id !== 'login') Toast.info('Menu itu tidak tersedia untuk akun Anda.'); location.replace('#/' + Router.awal()); return; }
-    var seq = ++Router.seq, t0 = performance.now(), isi = $('#isi');
+    var seq = ++Router.seq, t0 = performance.now(), isi = $('#isi'), kunci = location.hash;
+    if (!o.diam && Router.kini && Router.kini.kunci !== kunci) Router.titip();
     if (Router.kini && Router.kini.r.id === r.id && !o.diam) o.tetapGulir = o.tanpaGerak = true;   // pindah tab/filter di halaman yang sama: posisi gulir tetap
     Shell.aktifkan(r.id, m.judul);
     if (!o.diam) { Tarik.tutup(); Data.dipakai = {}; }              // v1.7.0: hanya data milik halaman yang terbuka yang boleh memicu gambar ulang
-    var dariCache = true, skeleton = null;
+    var dariCache = true, skeleton = null, lama = o.diam ? null : Router.ambilTitipan(kunci, r.id);
+    if (lama) {
+      var k = Router.kini = lama.kini; k.ctx.seq = seq; Data.mulaiHalaman(); Data.dipakai = {}; Object.keys(lama.pakai).forEach(function (x) { Data.dipakai[x] = 1; });
+      k.ctx.el.style.animation = 'none'; k.ctx.el.classList.remove('memuat-tab', 'memuat-ulang');
+      isi.replaceChildren(k.ctx.el); isi.setAttribute('data-hal', r.id); window.scrollTo(0, 0);
+      if (k.def.kembali) try { k.def.kembali(k.ctx); } catch (e) { console.error(e); }
+      Kinerja.catatNav(r.id + (r.sub ? '/' + r.sub : ''), performance.now() - t0, true);
+      Object.keys(lama.pakai).forEach(function (x) { var i = x.indexOf('|'), a = x.slice(0, i), p = JSON.parse(x.slice(i + 1)); if (Data.perlu(a, p, Sinyal.hidup && Sinyal.TAB[a] ? 600000 : Data.SEGAR)) Data.latar(a, p, x); });
+      return;
+    }
+    if (!o.diam && o.tanpaGerak) skeleton = setTimeout(function () { var w = $('#isi .isi-hal'); if (seq === Router.seq && w) w.classList.add('memuat-tab'); }, 90);      // tab/filter yang datanya belum ada: beri tanda, jangan diam saja
     if (!o.diam && !o.tanpaGerak) skeleton = setTimeout(function () { if (seq === Router.seq) { dariCache = false; isi.innerHTML = Router.kerangka((Halaman[r.id] || {}).kerangka); } }, 90);
     Router.siapkan(r.id).then(function (def) {
       if (seq !== Router.seq) return;
@@ -48,12 +75,12 @@ var Router = {
       var nanti = [], dengar = [];
       var ctx = {
         id: r.id, sub: r.sub, q: r.q, el: wadah, menu: m, seq: seq,
-        basi: function () { return seq !== Router.seq; },
+        basi: function () { return ctx.seq !== Router.seq; },
         nanti: function (fn) { nanti.push(fn); },
         on: function (ev, sel, fn) { dengar.push([ev, sel, fn]); },
         aksi: function (nama, fn) { dengar.push(['click', '[data-aksi="' + nama + '"]', fn]); }
       };
-      Router.kini = { r: r, def: def, ctx: ctx };
+      var kini = Router.kini = { r: r, def: def, ctx: ctx, kunci: kunci, jadi: false };
       Data.mulaiHalaman(o.tunggu);
       return Promise.resolve(def.render(ctx)).then(function () {
         clearTimeout(skeleton);
@@ -63,7 +90,7 @@ var Router = {
         if (!gerak) wadah.style.animation = 'none';                // v1.7.0: hanya pudar-masuk singkat (compositor); tidak lagi memotret seluruh layar
         (function () {
           if (seq !== Router.seq) return;
-          isi.replaceChildren(wadah); isi.setAttribute('data-hal', r.id);
+          isi.replaceChildren(wadah); isi.setAttribute('data-hal', r.id); kini.jadi = true;
           if (o.diam || o.tetapGulir) window.scrollTo(0, gulir); else window.scrollTo(0, 0);
           nanti.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
           if (!o.diam) Kinerja.catatNav(r.id + (r.sub ? '/' + r.sub : ''), performance.now() - t0, dariCache);
@@ -78,7 +105,8 @@ var Router = {
     });
   },
   segarkanDiam: debounce(function () {
-    if (!Router.kini || Modal.tumpuk.length) return;
+    if (!Router.kini) return; if (Modal.tumpuk.length) { Router.tertunda = true; return; }
+    if (Router.kini.isian) return;                                 // formulir di halaman ini sudah diisi sebagian: jangan digambar ulang
     var a = document.activeElement, isi = $('#isi');
     if (a && isi && isi.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { a.addEventListener('blur', function () { Router.segarkanDiam(); }, { once: true }); return; }   // sedang mengetik: jangan diganggu
     Router.tampilkan({ diam: true });
@@ -97,6 +125,14 @@ document.addEventListener('click', function (e) {
   if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
   e.preventDefault();
   var h = a.getAttribute('href'); if (location.hash !== h) location.hash = h;
+});
+document.addEventListener('input', function (e) { var k = Router.kini; if (k && e.isTrusted && k.ctx.el.contains(e.target) && e.target.closest('form')) k.isian = true; });
+window.addEventListener('resize', debounce(function () { Router.lupakan(); }, 200));             // ukuran layar berubah: grafik digambar ulang
+/* v1.8.0: menu utama bereaksi saat DITEKAN, tidak menunggu jari/tombol mouse dilepas (hemat ±60–120 ms). Klik sesudahnya tidak berefek karena alamatnya sudah sama. */
+document.addEventListener('pointerdown', function (e) {
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || !Sesi.boot) return;
+  var a = e.target.closest && e.target.closest(e.pointerType === 'mouse' ? '.sisi a[data-menu], .bawah a[data-menu]' : '.bawah a[data-menu]'); if (!a) return;
+  var h = a.getAttribute('href'); if (location.hash !== h && !Modal.tumpuk.length) location.hash = h;
 });
 
 /* Prefetch niat: kursor masuk / jari menyentuh / fokus pada tautan menu → muat skrip & data lebih dulu */

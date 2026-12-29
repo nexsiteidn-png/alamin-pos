@@ -15,18 +15,19 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="AL AMIN POS">
   <link rel="preload" href="./fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./css/app.css?v=1.7.0">
-  <script>window.APP_VERSI = '1.7.0';</script>
-  <script defer src="./js/config.js?v=1.7.0"></script>
-  <script defer src="./js/inti/ikon.js?v=1.7.0"></script>
-  <script defer src="./js/inti/util.js?v=1.7.0"></script>
-  <script defer src="./js/inti/tema.js?v=1.7.0"></script>
-  <script defer src="./js/inti/api.js?v=1.7.0"></script>
-  <script defer src="./js/inti/router.js?v=1.7.0"></script>
-  <script defer src="./js/inti/shell.js?v=1.7.0"></script>
-  <script defer src="./js/inti/offline.js?v=1.7.0"></script>
-  <script defer src="./js/inti/push.js?v=1.7.0"></script>
-  <script defer src="./js/inti/app.js?v=1.7.0"></script>
+  <link rel="stylesheet" href="./css/app.css?v=1.8.0">
+  <script>window.APP_VERSI = '1.8.0';</script>
+  <script defer src="./js/config.js?v=1.8.0"></script>
+  <script defer src="./js/inti/ikon.js?v=1.8.0"></script>
+  <script defer src="./js/inti/util.js?v=1.8.0"></script>
+  <script defer src="./js/inti/tema.js?v=1.8.0"></script>
+  <script defer src="./js/inti/api.js?v=1.8.0"></script>
+  <script defer src="./js/inti/router.js?v=1.8.0"></script>
+  <script defer src="./js/inti/shell.js?v=1.8.0"></script>
+  <script defer src="./js/inti/offline.js?v=1.8.0"></script>
+  <script defer src="./js/inti/sinyal.js?v=1.8.0"></script>
+  <script defer src="./js/inti/push.js?v=1.8.0"></script>
+  <script defer src="./js/inti/app.js?v=1.8.0"></script>
 </head>
 <body>
   <div id="splash" class="splash" role="status" aria-label="Memuat aplikasi">
@@ -56,7 +57,7 @@
       try {   // v1.6.1: belum masuk → unduh foto latar layar masuk selagi splash tampil, agar layar masuk langsung utuh
         if (!localStorage.getItem('alamin_token')) {
           var lebar = window.matchMedia('(min-width: 768px) and (min-aspect-ratio: 4/5)').matches, bb = b || {};
-          window.__latar = new Image(); window.__latar.src = (lebar ? bb.latarLebar : bb.latarTegak) || (lebar ? './img/latar-apotek-lebar.webp' : './img/latar-apotek-tegak.webp');
+          window.__latar = new Image(); window.__latar.src = (lebar ? bb.latarLebar : bb.latarTegak) || (lebar ? './img/latar-masuk-lebar.webp' : './img/latar-masuk-tegak.webp');
         }
       } catch (e) { }
       document.documentElement.appendChild(s);

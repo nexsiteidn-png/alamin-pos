@@ -14,7 +14,7 @@ var Tema = {
   },
   muatLokal: function () { try { return JSON.parse(localStorage.getItem('alamin_brand') || 'null'); } catch (e) { return null; } },
   modePerangkat: function () { try { return localStorage.getItem('alamin_mode') || ''; } catch (e) { return ''; } },
-  terapkan: function (b, simpan) {
+  terapkan: function (b, simpan) { if (window.Router) Router.lupakan();
     b = Object.assign({}, Tema.BAWAAN, b || {}); Tema.b = b;
     var r = document.documentElement, pl = Tema.palet(b.warna);
     r.style.setProperty('--p', pl.p); r.style.setProperty('--p-tua', pl.tua); r.style.setProperty('--p-teks', pl.teksDiAtas);

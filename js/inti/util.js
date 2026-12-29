@@ -91,6 +91,7 @@ var Modal = {
       lapis.classList.remove('buka'); Modal.tumpuk = Modal.tumpuk.filter(function (x) { return x !== api; });
       setTimeout(function () { lapis.remove(); }, 230);
       if (o.saatTutup) o.saatTutup();
+      if (!Modal.tumpuk.length && window.Router && Router.tertunda) { Router.tertunda = false; Router.segarkanDiam(); }      // data berubah selama jendela terbuka
       if (fokusLama && fokusLama.focus) try { fokusLama.focus(); } catch (e) { }
     };
     var api = { el: lapis, tutup: tutup };

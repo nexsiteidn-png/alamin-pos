@@ -48,30 +48,33 @@ var App = {
   idle: function () {
     API.hangatkan('app');
     Katalog.mulai(); Antrean.mulai();
-    Push.mulai();
+    Push.mulai(); Sinyal.mulai();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }          // minta peramban tidak menghapus data offline
     // v1.7.0: siapkan SEMUA menu milik akun ini selagi perangkat luang — skripnya, lalu datanya sedikit demi sedikit.
     // Hasilnya: membuka menu mana pun langsung tampil, dan tetap bisa dibuka saat offline.
     var uid = Sesi.uid, menu = (Sesi.boot.menu || []).filter(function (m) { return m.siap && m.id !== 'pengaturan' && m.id !== 'profil'; });
     var kerja = function () {
       menu.reduce(function (p, m) { return p.then(function (L) { return Router.siapkan(m.id).then(function (d) { return L.concat(d && d.muat ? d.muat({}) : [], d && d.muatLuring ? d.muatLuring() : []); }, function () { return L; }); }); }, Promise.resolve([]))
-        .then(function (L) { if (Sesi.uid === uid) return Data.prefetch(Sesi.me.peran === 'owner' ? L.concat([['pengaturan.get', {}]]) : L); }).then(function () { return Router.siapkan('pengaturan'); }).catch(function () { });
+        .then(function (L) { if (Sesi.uid === uid) return Data.prefetch(Sesi.me.peran === 'owner' ? L.concat([['pengaturan.get', {}], ['pengguna.list', {}], ['penyesuaian.list', {}], ['niaga.setelan', {}], ['cadangan.info', {}], ['notif.info', {}]]) : L); }).then(function () { return Router.siapkan('pengaturan'); }).then(function () { if (Sesi.uid === uid) return Push.siapkan(); }).catch(function () { });
     };
     setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(kerja, { timeout: 3000 }); else kerja(); }, 1200);
   },
   keLogin: function () {
-    Shell.terpasang = false; Router.kini = null; HST = {};
+    Sinyal.henti(); Router.lupakan(); Shell.terpasang = false; Router.kini = null; HST = {};
     if (location.hash && location.hash !== '#/login') { try { sessionStorage.setItem('alamin_tujuan', location.hash); } catch (e) { } }
     history.replaceState(null, '', location.pathname + location.search);
     App.layarTunggu();
     Skrip.muat('js/hal/login.js').then(function () { Login.tampil(); }).catch(App.galatMulai);
   },
   setelahMasuk: function (boot) {
+    Router.lupakan();
+    if (window.Sapaan && !document.hidden) Sapaan.tampil(boot.me, function () { App.buka(boot); }); else App.buka(boot);
+  },
+  buka: function (boot) {
     Shell.pasang(boot);
     var tujuan = ''; try { tujuan = sessionStorage.getItem('alamin_tujuan') || ''; sessionStorage.removeItem('alamin_tujuan'); } catch (e) { }
     var id = tujuan.replace(/^#\/?/, '').split(/[\/?]/)[0];
     Router.ke(id && Router.menuIzin(id) ? tujuan : '#/' + Router.awal());
-    Toast.sukses('Selamat datang, ' + boot.me.nama.split(',')[0] + '.');
     App.idle();
   },
   layarTunggu: function () {

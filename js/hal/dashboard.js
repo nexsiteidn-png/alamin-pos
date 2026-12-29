@@ -69,12 +69,13 @@
     },
     jalankan: function (w) {
       var L = InfoTagihan.L; if (!w || L.length < 2) return;                          // satu tagihan: diam, tanpa animasi
-      var tahan = false, jendela = $('.it-jendela', w);
+      var tahan = false, jendela = $('.it-jendela', w), giliran = (w._giliran || 0) + 1;
       w.addEventListener('pointerenter', function () { tahan = true; }); w.addEventListener('pointerleave', function () { tahan = false; });
       w.addEventListener('focus', function () { tahan = true; }); w.addEventListener('blur', function () { tahan = false; });
       (function detak() {
+        w._giliran = giliran;
         setTimeout(function () {
-          if (!w.isConnected) return;                                                  // halaman sudah ditutup: berhenti
+          if (!w.isConnected || w._giliran !== giliran) return;                                                  // halaman sudah ditutup: berhenti
           if (!tahan && !document.hidden) {
             var i = HST.itIdx = ((HST.itIdx || 0) + 1) % L.length, lama = jendela.lastElementChild, baru = el('<span class="it-slide masuk">' + InfoTagihan.slide(L[i]) + '</span>');
             jendela.appendChild(baru); void baru.offsetWidth; lama.classList.add('keluar'); baru.classList.remove('masuk');
@@ -90,6 +91,7 @@
   Router.daftar('dashboard', {
     judul: 'Dashboard', kerangka: 'dashboard',
     muat: function () { return [['dash.data', payloadDash(st())]]; },
+    kembali: function (ctx) { InfoTagihan.jalankan($('.info-tagihan', ctx.el)); },
     render: function (ctx) {
       var s = st();
       // Hari/rentang baru yang belum tersimpan: tampilkan dulu data terakhir dari awal periode & skala yang sama, lalu diganti begitu server menjawab

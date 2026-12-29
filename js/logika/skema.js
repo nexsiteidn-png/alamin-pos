@@ -165,6 +165,7 @@ CC.PENGATURAN_BAWAAN = {
   bank_nama: ['Rekening bank', 'Nama rekening bank di buku kas (mis. BCA a.n. Apotek)'],
   // ---- 1.7.0: push notification ----
   push_aktif: ['ya', 'Kirim push notification ke perangkat yang mengizinkan (ya/tidak)'],
+  harga_ubah_maks: ['10', 'Batas kasir mengubah harga item di bill, persen dari harga normal (0 = tidak boleh). Owner tidak dibatasi'],
   push_batas_trx: ['500000', 'Transaksi mulai nominal ini dikabarkan ke Owner lewat push (0 = tidak)']
 };
 // Kunci yang boleh dikirim ke peramban sebelum/ sesudah login (allowlist SETTING_PUBLIK)

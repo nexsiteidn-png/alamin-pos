@@ -83,7 +83,7 @@
   }
   BAGIAN.tampilan = function (ctx, w) {
     var asli = Object.assign({}, Tema.b), d = Object.assign({}, asli), logoBaru = null, logoKecil = null;
-    var LATAR0 = { lebar: 'img/latar-apotek-lebar.webp', tegak: 'img/latar-apotek-tegak.webp' }, latarBaru = {}, latarKecil = {}, latarBawaan = {};   // v1.5.1
+    var LATAR0 = { lebar: 'img/latar-masuk-lebar.webp', tegak: 'img/latar-masuk-tegak.webp' }, latarBaru = {}, latarKecil = {}, latarBawaan = {};   // v1.5.1
     var latarKini = function (j) { return latarBawaan[j] ? LATAR0[j] : latarBaru[j] || (j === 'lebar' ? d.latarLebar : d.latarTegak) || LATAR0[j]; };
     w.innerHTML = kepala('Tampilan, Logo & Nama Aplikasi', 'Ubah identitas aplikasi. Perubahan berlaku untuk semua pengguna setelah disimpan.') +
       '<div class="grid" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start" id="gridTampil">' +
@@ -144,7 +144,7 @@
         '<div><span class="pt-tombol" style="color:' + tk + '">Bayar Rp 182.400</span></div></div></div>';
       $('#ptHp', w).setAttribute('style', vars);
       $('#ptHp', w).innerHTML = '<div class="layar pt-masuk" style="background-image:linear-gradient(rgba(10,10,10,.4),rgba(10,10,10,.4)),url(&quot;' + esc(latarKini('tegak')) + '&quot;)"><div class="pt-kaca"><img src="' + esc(logo) + '" alt=""><b>' + nama + '</b>' +
-        '<span class="pt-pil">Akses Kasir (POS)</span><i class="pt-kolom"></i><i class="pt-kolom"></i><span class="pt-tombol" style="color:' + tk + '">Buka Layar Kasir</span></div></div>';
+        '<span class="pt-pil">Selamat Datang</span><i class="pt-kolom"></i><i class="pt-kolom"></i><span class="pt-tombol" style="color:' + tk + '">Masuk ke Aplikasi</span></div></div>';
       $$('[data-prev]', w).forEach(function (el) { el.style.backgroundImage = 'url("' + latarKini(el.dataset.prev) + '")'; });
       $$('[data-bawaan]', w).forEach(function (b) { var j = b.dataset.bawaan; b.disabled = latarKini(j) === LATAR0[j]; });
       $('#isiManifest', w).textContent = JSON.stringify({ name: f.nama_app.value || 'ALAMIN POS', short_name: (f.nama_app.value || 'ALAMIN POS').slice(0, 12), start_url: './', scope: './', display: 'standalone', background_color: d.warna, theme_color: d.warna,
@@ -216,8 +216,8 @@
     return Q('pengguna.list', {}).then(function (list) {
       if (ctx.basi()) return;
       var me = Sesi.me || {}, saya = list.filter(function (u) { return u.id === me.id; })[0];
-      w.innerHTML = kepala('Pengguna & Hak Akses', 'Semua pengguna masuk dengan username + PIN 6 digit: Owner/Apoteker di tab ADMIN, kasir di tab KASIR. Email Google opsional sebagai cara masuk tambahan.', '<button class="btn utama" data-aksi="tambah">' + ik('user-plus', 's') + 'Tambah pengguna</button>') +
-        (saya && (!saya.username || !saya.punyaPin) ? '<div class="peringatan waspada" style="margin-bottom:var(--gap)">' + ik('triangle-alert', 's') + '<div><b>Username/PIN Anda belum lengkap</b><small>Lengkapi agar bisa masuk lewat tab ADMIN tanpa Google: ' +
+      w.innerHTML = kepala('Pengguna & Hak Akses', 'Semua pengguna masuk dari layar yang sama dengan username + PIN 6 digit. Menu dan hak akses mengikuti peran di daftar ini. Email Google opsional sebagai cara masuk tambahan.', '<button class="btn utama" data-aksi="tambah">' + ik('user-plus', 's') + 'Tambah pengguna</button>') +
+        (saya && (!saya.username || !saya.punyaPin) ? '<div class="peringatan waspada" style="margin-bottom:var(--gap)">' + ik('triangle-alert', 's') + '<div><b>Username/PIN Anda belum lengkap</b><small>Lengkapi agar bisa masuk tanpa Google: ' +
           (saya.username ? '' : 'tombol Ubah (pensil) untuk mengisi username, lalu ') + 'tombol Atur PIN (kunci) di baris nama Anda.</small></div></div>' : '') +
         '<div class="kartu" style="padding-bottom:6px"><div class="tabel-wadah" style="margin-bottom:0"><table class="tabel"><thead><tr><th>Pengguna</th><th>Peran</th><th>Cara masuk</th><th>Status</th><th></th></tr></thead><tbody>' +
         list.map(function (u) {
@@ -282,7 +282,7 @@
   function formPin(u) {
     Modal.buka({
       judul: 'Atur PIN · ' + u.nama,
-      isi: '<form id="fPin"><p class="redup kecil" style="margin-bottom:14px">PIN dipakai bersama username <b>' + esc(u.username) + '</b> untuk masuk lewat tab <b>' + (u.peran === 'owner' ? 'ADMIN' : 'KASIR') + '</b>. PIN disimpan sebagai hash di Script Properties, tidak bisa dilihat siapa pun termasuk Owner.' +
+      isi: '<form id="fPin"><p class="redup kecil" style="margin-bottom:14px">PIN dipakai bersama username <b>' + esc(u.username) + '</b> untuk masuk. PIN disimpan sebagai hash di Script Properties, tidak bisa dilihat siapa pun termasuk Owner.' +
         (u.peran === 'owner' ? ' PIN ini berbeda dengan PIN persetujuan Surat Pesanan.' : '') + '</p>' +
         medan('pin', 'PIN baru (6 angka)', '', { tipe: 'password', extra: ' inputmode="numeric" maxlength="6" autocomplete="new-password"' }) +
         '<button type="button" class="btn kecil" id="pinAcak">' + ik('refresh-cw', 's') + 'Buat PIN acak</button><div id="pinTampil" class="angka-besar" style="margin-top:10px"></div></form>',
@@ -295,7 +295,7 @@
         };
         lp.querySelector('#btnPinSimpan').onclick = function () {
           var sendiri = Sesi.me && Sesi.me.id === u.id;
-          simpanForm(f, this, 'pengguna.pin', { id: u.id, pin: f.pin.value }, [['pengguna.list', {}]], sendiri ? 'PIN Anda tersimpan. Pakai saat masuk berikutnya di tab ADMIN.' : 'PIN tersimpan. Sampaikan PIN langsung ke ' + u.nama.split(' ')[0] + '.').then(function () { m.tutup(); Router.muatUlang(); }).catch(function () { });
+          simpanForm(f, this, 'pengguna.pin', { id: u.id, pin: f.pin.value }, [['pengguna.list', {}]], sendiri ? 'PIN Anda tersimpan. Pakai saat masuk berikutnya.' : 'PIN tersimpan. Sampaikan PIN langsung ke ' + u.nama.split(' ')[0] + '.').then(function () { m.tutup(); Router.muatUlang(); }).catch(function () { });
         };
       }
     });
@@ -721,7 +721,7 @@
     return Promise.all([Q('pengaturan.get', {}), Q('penyesuaian.list', {})]).then(function (r) {
       if (ctx.basi()) return;
       var s = r[0], py = r[1], v = { qris: s.bayar_qris || '' }, met = String(s.bayar_metode || '').split(',');
-      w.innerHTML = kepala('Pembayaran, Diskon, Pajak & Biaya', 'Berlaku untuk semua kasir. Perubahan sampai ke perangkat kasir dalam ±1 menit (atau saat kasir membuka ulang layar).') +
+      w.innerHTML = kepala('Pembayaran, Diskon, Pajak & Biaya', 'Berlaku untuk semua kasir. Perubahan sampai ke perangkat kasir yang sedang online dalam beberapa detik.') +
         '<form class="kartu" id="fBayar"><div class="kartu-kepala"><div><h3>' + ik('credit-card', 's') + ' Metode pembayaran</h3><div class="sub">Yang dimatikan tidak tampil di layar kasir</div></div></div>' +
         [['tunai', 'banknote', 'Tunai', 'Dengan kalkulator kembalian'], ['qris', 'qr-code', 'QRIS', 'Tampilkan gambar QRIS statis ke pelanggan'], ['transfer', 'landmark', 'Transfer bank', 'Tampilkan info rekening'], ['kartu', 'credit-card', 'Kartu debit/kredit', 'Lewat mesin EDC']].map(function (m) {
           return '<div class="baris-atur"><div><b>' + ik(m[1], 's') + ' ' + m[2] + '</b><small>' + m[3] + '</small></div><label class="saklar"><input type="checkbox" data-met="' + m[0] + '"' + (met.indexOf(m[0]) > -1 ? ' checked' : '') + '><span></span></label></div>';
@@ -732,6 +732,7 @@
         '<div class="baris-2">' + medan('pembulatan', 'Pembulatan total', String(s.pembulatan || '0'), { pilihan: [['0', 'Tanpa pembulatan'], ['100', 'Kelipatan Rp 100'], ['200', 'Kelipatan Rp 200'], ['500', 'Kelipatan Rp 500'], ['1000', 'Kelipatan Rp 1.000']] }) +
         medan('pembulatan_arah', 'Arah pembulatan', s.pembulatan_arah || 'bawah', { pilihan: [['bawah', 'Ke bawah (menguntungkan pelanggan)'], ['terdekat', 'Ke terdekat'], ['atas', 'Ke atas']] }) + '</div>' +
         saklar('kas_kasir', 'Kasir boleh mencatat kas masuk/keluar laci', 'Mis. beli kantong plastik dari laci. Tercatat di ringkasan shift & Pengeluaran.', /^(ya|true|1)$/i.test(String(s.kas_kasir))) +
+        medan('harga_ubah_maks', 'Kasir boleh mengubah harga item di bill (pembulatan/kembalian) paling banyak', String(s.harga_ubah_maks == null || s.harga_ubah_maks === '' ? '10' : s.harga_ubah_maks), { pilihan: [['0', 'Tidak boleh'], ['5', '± 5% dari harga normal'], ['10', '± 10% dari harga normal'], ['20', '± 20%'], ['30', '± 30%'], ['50', '± 50%'], ['100', 'Bebas']], bantu: 'Hanya mengubah harga di bill itu, bukan harga produk. Owner dan kasir berizin diskon tidak dibatasi.' }) +
         medan('retur_hari_kasir', 'Kasir boleh memproses retur penjualan untuk struk maksimal', String(s.retur_hari_kasir == null || s.retur_hari_kasir === '' ? '7' : s.retur_hari_kasir), { pilihan: [['0', 'Hanya struk hari ini'], ['1', '1 hari'], ['3', '3 hari'], ['7', '7 hari'], ['14', '14 hari'], ['30', '30 hari']] }) +
         '<p class="mini redup" style="margin:-4px 0 8px">Owner selalu bisa meretur & membatalkan transaksi kapan saja. Kasir hanya bisa membatalkan (void) transaksi di shift yang masih buka.</p>' +
         '<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="btn utama" type="submit">' + ik('save', 's') + 'Simpan pembayaran</button></div></form>' +
@@ -744,7 +745,7 @@
       f.addEventListener('submit', function (e) {
         e.preventDefault(); var x = Form.nilai(f);
         simpanForm(f, f.querySelector('[type=submit]'), 'kasir.setelan.simpan', { data: { bayar_metode: $$('[data-met]', f).filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.met; }).join(','),
-          bayar_qris: v.qris, bayar_rekening: x.bayar_rekening, pembulatan: x.pembulatan, pembulatan_arah: x.pembulatan_arah, kas_kasir: f.kas_kasir.checked ? 'ya' : 'tidak', retur_hari_kasir: x.retur_hari_kasir } }, null, 'Pengaturan pembayaran tersimpan.').catch(function () { });
+          bayar_qris: v.qris, bayar_rekening: x.bayar_rekening, pembulatan: x.pembulatan, pembulatan_arah: x.pembulatan_arah, kas_kasir: f.kas_kasir.checked ? 'ya' : 'tidak', retur_hari_kasir: x.retur_hari_kasir, harga_ubah_maks: x.harga_ubah_maks } }, null, 'Pengaturan pembayaran tersimpan.').catch(function () { });
       });
       var gambarDaftar = function (j) {
         var el = $('#py-' + j, w), L = py[j] || [];

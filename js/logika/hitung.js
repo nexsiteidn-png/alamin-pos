@@ -20,7 +20,7 @@ CC.GOL_KHUSUS = ['Psikotropika', 'Narkotika', 'Prekursor', 'OOT'];
 /* Arti tanda yang diberikan server pada transaksi (Tahap 3) — tampil di Riwayat (Tahap 4) */
 CC.TANDA_LABEL = { stok_minus: 'Stok sistem kurang saat dijual', harga_beda: 'Harga berbeda dari master', resep_kurang: 'Data resep belum lengkap', diskon_beda: 'Diskon tidak sesuai daftar Owner',
   diskon_manual_kasir: 'Diskon manual oleh kasir', penyesuaian_beda: 'Pajak/biaya/pembulatan berbeda dari pengaturan', item_manual: 'Ada item manual (Custom)', satuan_beda: 'Satuan tidak dikenal',
-  produk_hilang: 'Produk sudah dihapus', produk_nonaktif: 'Produk nonaktif', total_beda: 'Total di perangkat ≠ hitungan server', metode_beda: 'Metode bayar tidak dikenal',
+  harga_khusus: 'Harga di bill diubah melebihi batas kasir', bill_ganda: 'Bill yang sama sudah dibayar di perangkat lain', produk_hilang: 'Produk sudah dihapus', produk_nonaktif: 'Produk nonaktif', total_beda: 'Total di perangkat ≠ hitungan server', metode_beda: 'Metode bayar tidak dikenal',
   metode_nonaktif: 'Metode bayar sedang nonaktif', bayar_kurang: 'Uang diterima kurang dari total', shift_lain: 'Masuk ke shift lain', tanpa_shift: 'Tanpa shift terbuka',
   setelah_tutup_shift: 'Masuk setelah shift ditutup', waktu_server: 'Jam perangkat tidak wajar (dipakai jam server)',
   ambil_gudang: 'Stok etalase kurang, diambil dari Gudang', piutang_kasir: 'Piutang dicatat bukan oleh Owner' };
@@ -44,8 +44,12 @@ CC.nilaiPenyesuaian = function (d, dasar) {
   return Math.round(d && d.jenis === 'persen' ? dasar * v / 100 : v);
 };
 
+CC.adaNilai_ = function (v) { return v !== undefined && v !== null && v !== ''; };
+/* v1.8.0: batas perubahan harga di bill untuk kasir tanpa izin diskon. maks = persen dari harga normal (0 = tidak boleh). */
+CC.hargaKhususSah = function (sub, normal, maks) { var b = Math.max(0, CC._n(maks)); return b > 0 && normal > 0 && sub >= Math.floor(normal * (100 - b) / 100) && sub <= Math.ceil(normal * (100 + b) / 100); };
+
 /* ---------- Keranjang → rincian angka ----------
- * k = { baris:[{qty, harga, diskon:{jenis,nilai}|null}], diskon:{jenis,nilai,min_belanja}|null,
+ * k = { baris:[{qty, harga, sub? (subtotal khusus), diskon:{jenis,nilai}|null}], diskon:{jenis,nilai,min_belanja}|null,
  *       pajak:[{id,nama,jenis,nilai}], biaya:[{id,nama,jenis,nilai,nominal?}], pembulatan:0|100|500|1000, pembulatanArah:'bawah'|'terdekat'|'atas' }
  * Urutan: subtotal → diskon item → diskon transaksi → DPP → pajak & biaya (dari DPP) → pembulatan. */
 CC.hitungKeranjang = function (k) {
@@ -53,7 +57,7 @@ CC.hitungKeranjang = function (k) {
   var r = { baris: [], subtotal: 0, diskonItem: 0, diskonTrx: 0, diskon: 0, dpp: 0, pajak: [], pajakTotal: 0, biaya: [], biayaTotal: 0,
     sebelumBulat: 0, bulat: 0, total: 0, item: 0, diskonTidakBerlaku: false };
   (k.baris || []).forEach(function (b) {
-    var qty = CC._n(b.qty), harga = Math.round(CC._n(b.harga)), sub = Math.round(qty * harga), dsk = 0;
+    var qty = CC._n(b.qty), harga = Math.round(CC._n(b.harga)), sub = CC.adaNilai_(b.sub) ? Math.max(0, Math.round(CC._n(b.sub))) : Math.round(qty * harga), dsk = 0;      // v1.8.0: b.sub = subtotal khusus di bill ini
     if (b.diskon && sub > 0) dsk = Math.min(sub, Math.max(0, CC.nilaiPenyesuaian(b.diskon, sub)));
     r.baris.push({ sub: sub, dsk: dsk, net: sub - dsk });
     r.subtotal += sub; r.diskonItem += dsk; r.item += qty;

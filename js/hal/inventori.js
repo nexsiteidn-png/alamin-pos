@@ -15,7 +15,7 @@
   Router.daftar('inventori', {
     judul: 'Inventori', pakaiKatalog: true,
     muat: function () { return [['stok.laporList', {}]]; },
-    muatLuring: function () { return [['mutasi.data', {}], ['opname.riwayat', {}]]; },
+    muatLuring: function () { return [['mutasi.data', {}], ['opname.riwayat', {}]].concat(Sesi.bisa('pembelian') ? [['retur.list', { dari: Fmt.tambahHari(Fmt.hariIni(), -29), sampai: Fmt.hariIni(), jenis: 'semua' }]] : []); },
     render: function (ctx) {
       var bStok = Sesi.bisa('stok'), bBeli = Sesi.bisa('pembelian'), bProduk = Sesi.bisa('produk'), TAB1 = TAB.filter(function (t) { return t[0] !== 'retur' || bBeli; });       // v1.7.0: tombol & tab mengikuti hak akses
       var s = st(), tab = TAB1.some(function (t) { return t[0] === ctx.sub; }) ? ctx.sub : '';

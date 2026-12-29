@@ -9,8 +9,8 @@
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
-CC.VERSI = '1.7.0';
-CC.RILIS = '2026 V.0.2';
+CC.VERSI = '1.8.0';
+CC.RILIS = '2026 V.0.3';
 CC.TAHAP = 7;
 CC.OFFSET_MENIT = 420; // WIB (UTC+7). Bisa diubah lewat pengaturan zona_offset.
 

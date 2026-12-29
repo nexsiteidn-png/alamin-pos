@@ -103,6 +103,7 @@
   Router.daftar('laporan', {
     judul: 'Laporan', kerangka: 'dashboard',
     muat: function (q) { var r = Router.parse(); return [['laporan.data', payload(jenisDari(r.sub), q || {})]]; },
+    muatLuring: function () { return ['produk', 'transaksi', 'labarugi', 'stok', 'kedaluwarsa'].map(function (j) { return ['laporan.data', payload(j, {})]; }); },
     render: function (ctx) {
       var r = Router.parse(), jenis = jenisDari(r.sub), q = r.q, s = st();
       if (q.dari && q.sampai && (q.dari !== s.dari || q.sampai !== s.sampai)) {      // rentang dari alamat (tautan dashboard, tombol ‹ ›, tanggal pilihan)
