@@ -94,7 +94,7 @@ var Shell = {
   },
   INDEKS: [
     ['Toko & Identitas Apotek', 'pengaturan/toko', 'store'], ['Tampilan, Logo & Nama Aplikasi', 'pengaturan/tampilan', 'palette'], ['Pengguna & Hak Akses', 'pengaturan/pengguna', 'users'],
-    ['Notifikasi HP, WhatsApp & Email', 'pengaturan/notifikasi', 'bell-ring'], ['Integrasi Login Google & WhatsApp', 'pengaturan/integrasi', 'key-round'], ['Monitoring Sistem', 'pengaturan/monitoring', 'gauge'], ['Data & Cadangan · Hapus Data Demo', 'pengaturan/data', 'database'],
+    ['Notifikasi HP, WhatsApp & Email', 'pengaturan/notifikasi', 'bell-ring'], ['Integrasi Login Google & WhatsApp', 'pengaturan/integrasi', 'key-round'], ['Monitoring Sistem', 'pengaturan/monitoring', 'gauge'], ['Data & Cadangan · Hapus Data Demo', 'pengaturan/data', 'database'], ['Kosongkan Data · Mulai dari Nol', 'pengaturan/data', 'trash-2'], ['Impor Data dari Excel', 'pengaturan/impor', 'upload'],
     ['Profil Saya · Foto', 'pengaturan/profil', 'user']
   ],
   cari: function (input) {
@@ -171,7 +171,7 @@ var Shell = {
       isi: '<div class="daftar">' +
         [['/', 'Fokus ke kolom cari'], ['Esc', 'Tutup jendela / menu'], ['Alt + 1…9', 'Pindah ke menu ke-1 sampai ke-9'], ['Ketik / scan', 'Di layar kasir, langsung masuk ke kolom cari']]
           .map(function (x) { return '<div class="daftar-i"><code class="kode" style="min-width:86px;text-align:center">' + x[0] + '</code><span class="tengah">' + x[1] + '</span></div>'; }).join('') +
-        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.5</b></div>'
+        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.6</b></div>'
     });
   },
   keluar: function () {

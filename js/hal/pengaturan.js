@@ -7,7 +7,7 @@
     ['AKUN', [['profil', 'user', 'Profil Saya']]],
     ['APOTEK', [['toko', 'store', 'Toko & Identitas'], ['tampilan', 'palette', 'Tampilan & Logo'], ['pengguna', 'users', 'Pengguna & Akses'], ['sp', 'file-signature', 'Surat Pesanan']]],
     ['PENJUALAN', [['struk', 'printer', 'Struk & Printer'], ['pembayaran', 'credit-card', 'Pembayaran, Diskon & Pajak'], ['niaga', 'hand-coins', 'Harga Golongan & Piutang']]],
-    ['SISTEM', [['integrasi', 'key-round', 'Integrasi'], ['notifikasi', 'bell-ring', 'Notifikasi'], ['monitoring', 'gauge', 'Monitoring Sistem'], ['data', 'database', 'Data & Cadangan']]]
+    ['SISTEM', [['integrasi', 'key-round', 'Integrasi'], ['notifikasi', 'bell-ring', 'Notifikasi'], ['monitoring', 'gauge', 'Monitoring Sistem'], ['data', 'database', 'Data & Cadangan'], ['impor', 'upload', 'Impor dari Excel']]]
   ];
   var JUDUL = {}; MENU.forEach(function (g) { g[1].forEach(function (m) { JUDUL[m[0]] = m[2]; }); });
   var lebar = function () { return window.matchMedia('(min-width: 1024px)').matches; };
@@ -462,7 +462,14 @@
         '<div class="kartu" style="margin-top:var(--gap);border-color:var(--bahaya-l)"><div class="kartu-kepala"><div><h3 style="color:var(--bahaya)">' + ik('triangle-alert', 's') + ' Hapus data demo</h3><div class="sub">Lakukan sekali sebelum apotek mulai memakai aplikasi sungguhan.</div></div></div>' +
         '<p class="kecil">Menghapus semua data contoh (berawalan <code>d-</code>): produk, batch, transaksi 75 hari, pelanggan, supplier, faktur, pengeluaran, shift, dan akun kasir demo beserta PIN-nya. ' +
         'Pengaturan toko, tampilan, akun Anda, dan log audit <b>tidak</b> terhapus. Tindakan ini tidak bisa dibatalkan.</p>' +
-        '<div style="margin-top:14px"><button class="btn bahaya" data-aksi="hapusDemo">' + ik('trash-2', 's') + 'Hapus data demo…</button></div></div>';
+        '<div style="margin-top:14px"><button class="btn bahaya" data-aksi="hapusDemo">' + ik('trash-2', 's') + 'Hapus data demo…</button></div></div>' +
+        '<div class="kartu" id="kartuKosong" style="margin-top:var(--gap);border-color:var(--bahaya-l)"><div class="kartu-kepala"><div><h3 style="color:var(--bahaya)">' + ik('triangle-alert', 's') + ' Kosongkan data (mulai dari nol)</h3><div class="sub">Untuk membersihkan hasil coba-coba sebelum apotek mulai berjualan.</div></div></div>' +
+        '<p class="kecil">Berbeda dengan Hapus data demo, ini menghapus <b>semua isi</b>, termasuk yang Anda input sendiri. Pilih yang mau dikosongkan:</p>' +
+        '<label class="im-saklar"><span><b>Transaksi dan keuangan</b><small>Penjualan, resep, shift, piutang, pengeluaran, faktur PBF, surat pesanan, kas & bank, opname, kartu stok. Angka dashboard kembali 0, dan saldo awal kas diisi ulang.</small></span><span class="saklar"><input type="checkbox" checked disabled><span></span></span></label>' +
+        '<label class="im-saklar"><span><b>Obat dan stok</b><small>Semua produk, harga, satuan, batch, stok, dan kategori.</small></span><span class="saklar"><input type="checkbox" id="ksObat"><span></span></span></label>' +
+        '<label class="im-saklar"><span><b>Pelanggan dan supplier</b><small>Semua data pelanggan dan PBF.</small></span><span class="saklar"><input type="checkbox" id="ksKontak"><span></span></span></label>' +
+        '<p class="kecil redup">Akun, PIN, pengaturan toko, tampilan, diskon, pajak, dan log audit tetap ada. Database dicadangkan otomatis lebih dulu.</p>' +
+        '<div style="margin-top:14px"><button class="btn bahaya" data-aksi="kosongkan">' + ik('trash-2', 's') + 'Kosongkan…</button></div></div>';
       ctx.aksi('cadangkan', function (e, t) {
         Form.sibuk(t, true, 'Menyalin database…');
         T('cadangan.buat', {}, { sesudah: [['cadangan.info', {}]] }).then(function (r) {
@@ -496,6 +503,26 @@
       });
       ctx.aksi('cache', function (e, t) { Form.sibuk(t, true, 'Menyegarkan…'); T('monitor.segarkan', {}).then(function () { Form.sibuk(t, false); Data.hapusSemua(); Toast.sukses('Cache server dibersihkan.'); }).catch(function (er) { Form.sibuk(t, false); Toast.galat(er.message); }); });
       ctx.aksi('resetDemo', function () { Modal.konfirmasi({ judul: 'Kembalikan data demo?', pesan: 'Perubahan uji coba di perangkat ini akan hilang dan Anda perlu masuk lagi.', ya: 'Kembalikan' }).then(function (ya) { if (ya) { Sesi.hapus(); DemoServer.reset(); } }); });
+      ctx.aksi('kosongkan', function (e, t) {
+        var obat = $('#ksObat', w).checked, kontak = $('#ksKontak', w).checked;
+        if (navigator.onLine === false) { Toast.galat('Perlu internet untuk mengosongkan data.'); return; }
+        Form.sibuk(t, true, 'Menghitung…');
+        Promise.resolve().then(function () {
+          var sisa = Antrean.daftar.length; if (sisa > 0) throw new Error('Masih ada ' + sisa + ' data yang belum terkirim di perangkat ini. Tunggu sampai Tersinkron.');
+          return API.panggil('data.isi', {}, { diam: true });
+        }).then(function (d) {
+          Form.sibuk(t, false);
+          var A = [[d.transaksi, 'transaksi'], [d.shift, 'shift'], [d.faktur, 'faktur PBF'], [d.pengeluaran, 'pengeluaran'], [d.kas, 'catatan kas'], [d.piutang, 'piutang']].concat(obat ? [[d.obat, 'obat'], [d.batch, 'batch']] : [], kontak ? [[d.pelanggan, 'pelanggan'], [d.supplier, 'supplier']] : []).filter(function (x) { return x[0]; }).map(function (x) { return Fmt.angka(x[0]) + ' ' + x[1]; });
+          return Modal.konfirmasi({ judul: 'Kosongkan data?', pesan: (A.length ? 'Yang akan dihapus: ' + A.join(', ') + '.' : 'Tidak ada transaksi. Kartu stok akan dimulai dari awal.') + (d.shiftBuka ? ' Ada ' + d.shiftBuka + ' shift yang masih terbuka dan ikut terhapus.' : '') + (obat ? '' : ' Stok obat tetap seperti sekarang.'), ketik: 'KOSONGKAN', ya: 'Kosongkan', bahaya: true });
+        }).then(function (teks) {
+          if (!teks) return;
+          Form.sibuk(t, true, 'Mencadangkan…');
+          return API.panggil('cadangan.buat', {}, { batasMs: 180000 }).then(function () {
+            t.lastChild.textContent = 'Mengosongkan…';
+            return T('data.kosongkan', { konfirmasi: teks, obat: obat, kontak: kontak }, { sesudah: [['auth.boot', {}]], lengkap: true, batasMs: 180000 });
+          }).then(function (res) { segarkanBoot(res); Data.hapusSemua(); return Katalog.sinkron(true); }).then(function () { Form.sibuk(t, false); Toast.sukses('Data sudah dikosongkan.'); Router.muatUlang(); });
+        }).catch(function (er) { Form.sibuk(t, false); Toast.galat(/Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui. Ikuti Panduan Pembaruan bagian server dulu.' : er.message); });
+      });
       ctx.aksi('hapusDemo', function () {
         Modal.konfirmasi({ judul: 'Hapus semua data demo?', pesan: 'Semua data contoh akan dihapus permanen dari database.', ketik: 'HAPUS DATA DEMO', ya: 'Hapus permanen', bahaya: true }).then(function (teks) {
           if (!teks) return;
@@ -507,6 +534,11 @@
     });
   };
 
+
+  /* ---------- Impor dari Excel (v1.11.0) — skripnya diunduh saat dibuka ---------- */
+  BAGIAN.impor = function (ctx, w) {
+    return Promise.all(['js/logika/impor.js', 'js/hal/baca-excel.js', 'js/hal/ekspor.js', 'js/hal/impor.js'].map(function (s) { return Skrip.muat(s); })).then(function () { if (!ctx.basi()) Impor.render(ctx, w); });
+  };
 
   /* ---------- Notifikasi WA & email (Tahap 6) ---------- */
   BAGIAN.notifikasi = function (ctx, w) {

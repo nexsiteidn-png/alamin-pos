@@ -15,7 +15,7 @@
       var hitung = {}; semua.forEach(function (p) { if (p.aktif) hitung[p.kat] = (hitung[p.kat] || 0) + 1; });
       ctx.el.innerHTML =
         '<div class="kepala-hal"><div><h1>Library Produk</h1><p>' + Fmt.angka(semua.filter(function (p) { return p.aktif; }).length) + ' produk aktif di ' + kat.filter(function (k) { return k.aktif; }).length + ' kategori. Pencarian berjalan dari data di perangkat, jadi tetap cepat walau offline.</p></div>' +
-        '<div class="aksi"><button class="btn" data-aksi="kategori">' + ik('layers', 's') + 'Kategori</button><button class="btn utama" data-aksi="tambah">' + ik('plus', 's') + 'Tambah produk</button></div></div>' +
+        '<div class="aksi">' + (Sesi.me && Sesi.me.peran === 'owner' ? '<a class="btn" href="#/pengaturan/impor">' + ik('upload', 's') + 'Impor Excel</a>' : '') + '<button class="btn" data-aksi="kategori">' + ik('layers', 's') + 'Kategori</button><button class="btn utama" data-aksi="tambah">' + ik('plus', 's') + 'Tambah produk</button></div></div>' +
         '<div class="ubin-baris" role="tablist">' +
         '<button class="ubin' + (!s.kat ? ' aktif' : '') + '" data-kat=""><span class="ubin-kat" style="background:var(--sisi)">AI</span><span><b>Semua item</b><small>' + Fmt.angka(semua.filter(function (p) { return p.aktif; }).length) + '</small></span></button>' +
         kat.filter(function (k) { return k.aktif; }).map(function (k) {

@@ -9,7 +9,7 @@
 var App = {
   promptPasang: null,
   LOGIKA: ['js/logika/inti.js', 'js/logika/skema.js', 'js/logika/rekap.js', 'js/logika/pengaturan.js', 'js/logika/pengguna.js',
-    'js/logika/dashboard.js', 'js/logika/monitoring.js', 'js/logika/barang.js', 'js/logika/hitung.js', 'js/logika/kasir.js', 'js/logika/transaksi.js', 'js/logika/pembelian.js', 'js/logika/operasional.js', 'js/logika/fotofaktur.js', 'js/logika/laporan.js', 'js/logika/suratpesanan.js', 'js/logika/notifikasi.js', 'js/logika/push.js', 'js/logika/keuangan.js', 'js/logika/demo-data.js', 'js/demo/adapter.js'],
+    'js/logika/dashboard.js', 'js/logika/monitoring.js', 'js/logika/barang.js', 'js/logika/hitung.js', 'js/logika/kasir.js', 'js/logika/transaksi.js', 'js/logika/pembelian.js', 'js/logika/operasional.js', 'js/logika/fotofaktur.js', 'js/logika/laporan.js', 'js/logika/suratpesanan.js', 'js/logika/notifikasi.js', 'js/logika/push.js', 'js/logika/keuangan.js', 'js/logika/impor.js', 'js/logika/demo-data.js', 'js/demo/adapter.js'],
   mulai: function () {
     Tema.terapkan(Tema.muatLokal());
     App.daftarSW();
