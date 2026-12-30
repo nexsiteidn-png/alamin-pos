@@ -9,7 +9,7 @@ var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
 aksiBaca('data.isi impor.siap auth.config auth.boot dash.data pengaturan.get pengguna.list integrasi.get monitor.data monitor.ping ai.info ai.model faktur.foto faktur.baca laporan.data cadangan.info arsip.periksa sp.list sp.opsi sp.detail sp.verifikasi notif.info notif.pratinjau');
 aksiBaca('mutasi.data piutang.list piutang.detail kas.data niaga.setelan');      // Tahap 7
-aksiBaca('push.info sinyal.tunggu');
+aksiBaca('push.info sinyal.tunggu katalog.ubahan');
 // v1.8.0: dulu daftar ini belum lengkap, sehingga pengecekan katalog tiap menit dianggap penyimpanan dan semua data di perangkat ditandai usang
 aksiBaca('katalog.versi katalog.master katalog.stok opname.riwayat stok.kartu stok.laporList kasir.data shift.ringkasan tagihan.list penyesuaian.list pelanggan.list pelanggan.detail pengeluaran.list supplier.list faktur.list faktur.detail retur.list riwayat.list riwayat.detail');
 

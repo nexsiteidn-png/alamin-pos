@@ -18,7 +18,7 @@ CC.SKEMA = {
   Produk: {
     kolom: ['id', 'kode', 'barcode', 'nama', 'zat_aktif', 'kategori_id', 'golongan', 'satuan_dasar', 'hpp', 'harga_jual',
       'stok', 'rak', 'stok_min', 'foto_url', 'favorit', 'wajib_resep', 'aktif', 'dibuat', 'diubah',
-      'pbf_id'],                                                                        // v11: sumber PBF (supplier terakhir tempat membeli)
+      'pbf_id'],                                                                        // v11: sumber PBF (supplier terakhir)
     teks: ['kode', 'barcode', 'rak']
   },
   Satuan_Konversi: { kolom: ['id', 'produk_id', 'satuan', 'isi', 'harga_jual', 'barcode', 'urutan',
@@ -109,6 +109,8 @@ CC.TAB = Object.keys(CC.SKEMA);
 
 /* Nilai bawaan pengaturan (Kelas C, boleh di Sheets). Rahasia TIDAK di sini. */
 CC.PENGATURAN_BAWAAN = {
+  rak_daftar: ['[]', 'Daftar nomor rak buatan sendiri (diatur dari aplikasi)'],
+  ikon_kategori: ['{}', 'Gambar kategori yang diunggah (diatur dari aplikasi)'],
   nama_app: ['AL AMIN POS', 'Nama aplikasi di menu, login, dan judul tab'],
   sub_nama: ['Apotek Al Amin', 'Teks kecil di bawah nama aplikasi'],
   warna: ['#F97316', 'Warna utama tampilan (HEX)'],

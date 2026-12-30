@@ -37,7 +37,7 @@ var Sinyal = {
   dengar: function () {
     if (Sinyal.saluran || !window.BroadcastChannel) return;
     var uid = Sesi.uid; Sinyal.saluran = new BroadcastChannel('alamin-sinyal');
-    Sinyal.saluran.onmessage = function (e) { var d = e.data || {}; if (d.uid !== uid || Sesi.uid !== uid || !Sesi.boot) return; Sinyal.v = d.v; Sinyal.t = d.t; Sinyal.hidup = true; Sinyal.terapkan(d.ubah, d.stok, d.penuh, {}); };
+    Sinyal.saluran.onmessage = function (e) { var d = e.data || {}; if (d.uid !== uid || Sesi.uid !== uid || !Sesi.boot) return; Sinyal.v = d.v; Sinyal.t = d.t; Sinyal.hidup = true; Sinyal.terapkan(d.ubah, d.stok, d.penuh, {}, d.kat); };
   },
   /* Yang ingin langsung dibawa pulang bila berubah: data halaman ini + riwayat hari ini + data kasir */
   minta: function () {
@@ -50,12 +50,12 @@ var Sinyal = {
   putar: function (id) {
     if (id !== Sinyal._putar || !Sinyal.bisa()) { if (id === Sinyal._putar) Sinyal.henti(); return Promise.resolve(); }
     var pertama = !Sinyal.v, L = pertama ? null : Sinyal.minta(), uid = Sesi.uid; Sinyal._ctrl = window.AbortController ? new AbortController() : null;
-    return API.panggil('sinyal.tunggu', { v: Sinyal.v, t: Sinyal.t, tahan: pertama ? 0 : 25 }, { diam: true, baca: true, ulang: false, lengkap: true, batasMs: 45000, ctrl: Sinyal._ctrl, sinyal: true, sesudah: L }).then(function (res) {
+    return API.panggil('sinyal.tunggu', { v: Sinyal.v, t: Sinyal.t, tahan: pertama ? 0 : 25, kat: 1 }, { diam: true, baca: true, ulang: false, lengkap: true, batasMs: 45000, ctrl: Sinyal._ctrl, sinyal: true, sesudah: L }).then(function (res) {
       if (id !== Sinyal._putar || uid !== Sesi.uid) return;
       var d = res.data; if (d.mati) { Sinyal.henti(); return; }
       var H = {}; (res.sesudah || []).forEach(function (r, i) { if (r && r.ok) H[Data.kunci(L[i][0], L[i][1])] = r.data; });
       Sinyal._gagal = 0; Sinyal.v = d.v; Sinyal.t = d.t; Sinyal.hidup = true;
-      if (pertama) Katalog.sinkron(true); else if (d.ubah.length) { Sinyal.terapkan(d.ubah, d.stok, d.penuh, H); if (Sinyal.saluran) Sinyal.saluran.postMessage({ uid: uid, v: d.v, t: d.t, ubah: d.ubah, stok: d.stok, penuh: d.penuh }); }
+      if (pertama) Katalog.sinkron(true); else if (d.ubah.length) { Sinyal.terapkan(d.ubah, d.stok, d.penuh, H, d.kat); if (Sinyal.saluran) Sinyal.saluran.postMessage({ uid: uid, v: d.v, t: d.t, ubah: d.ubah, stok: d.stok, penuh: d.penuh, kat: d.kat }); }
       return Sinyal.putar(id);
     }, function (er) {
       if (id !== Sinyal._putar) return;
@@ -64,16 +64,16 @@ var Sinyal = {
       return jeda(Math.min(60000, 2000 * Math.pow(2, Sinyal._gagal++))).then(function () { return Sinyal.putar(id); });          // gangguan: mundur bertahap, tidak membanjiri server
     });
   },
-  terapkan: function (ubah, stok, penuh, H) {
+  terapkan: function (ubah, stok, penuh, H, kat) {
     ubah = ubah || []; if (!ubah.length) return;
     Object.keys(H).forEach(function (k) { Data.isi(k, H[k]); });
     Object.keys(Data.c).forEach(function (k) {
       var i = k.indexOf('|'), a = k.slice(0, i); if (H[k] !== undefined || !Sinyal.kena(a, ubah)) return;
       Data.c[k].basi = true; if (Data.dipakai[k]) Data.latar(a, JSON.parse(k.slice(i + 1)), k);
     });
-    if (stok) Katalog.tambal(stok);
+    if (kat) Katalog.ubahan(kat); else if (stok) Katalog.tambal(stok);
     var ada = function (t) { return ubah.indexOf(t) > -1; };
-    if (penuh || ada('Kategori') || ada('Satuan_Konversi') || ada('Pengaturan') || (ada('Produk') && !ada('Batch'))) Katalog.sinkron(true);
+    if (!kat && (penuh || ada('Kategori') || ada('Satuan_Konversi') || ada('Pengaturan') || (ada('Produk') && !ada('Batch')))) Katalog.sinkron(true);
     if (ada('Pengguna') || ada('Pengaturan') || ada('Laporan_Stok') || ada('Surat_Pesanan')) Shell.segarkanLencana(); else if (ada('Produk') || ada('Faktur') || ada('Piutang')) Sinyal.lencanaNanti();
   },
   lencanaNanti: (function () { var t0 = 0, j; return function () { clearTimeout(j); j = setTimeout(function () { t0 = Date.now(); Shell.segarkanLencana(); }, Math.max(4000, 60000 - (Date.now() - t0))); }; })()

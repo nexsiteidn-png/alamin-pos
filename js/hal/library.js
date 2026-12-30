@@ -5,7 +5,7 @@
  * ===================================================================== */
 (function () {
   var PER = 60;
-  function st() { return HST.library = HST.library || { kat: '', q: '', tampil: 'grid', status: 'aktif', fav: false, n: PER }; }
+  function st() { return HST.library = HST.library || { kat: '', q: '', tampil: 'grid', status: 'aktif', fav: false, n: PER, pilih: null }; }
   Router.daftar('library', {
     judul: 'Library', pakaiKatalog: true,
     render: function (ctx) {
@@ -16,34 +16,69 @@
       var hitung = {}; semua.forEach(function (p) { if (p.aktif) hitung[p.kat] = (hitung[p.kat] || 0) + 1; });
       ctx.el.innerHTML =
         '<div class="kepala-hal"><div><h1>Library Produk</h1><p>' + Fmt.angka(semua.filter(function (p) { return p.aktif; }).length) + ' produk aktif di ' + kat.filter(function (k) { return k.aktif; }).length + ' kategori. Pencarian berjalan dari data di perangkat, jadi tetap cepat walau offline.</p></div>' +
-        '<div class="aksi">' + (Sesi.me && Sesi.me.peran === 'owner' ? '<a class="btn" href="#/pengaturan/impor">' + ik('upload', 's') + 'Impor Excel</a>' : '') + '<button class="btn" data-aksi="kategori">' + ik('layers', 's') + 'Kategori</button><button class="btn utama" data-aksi="tambah">' + ik('plus', 's') + 'Tambah produk</button></div></div>' +
+        '<div class="aksi">' + (Sesi.me && Sesi.me.peran === 'owner' ? '<a class="btn" href="#/pengaturan/impor">' + ik('upload', 's') + 'Impor Excel</a>' : '') + '<button class="btn' + (s.pilih ? ' garis-p' : '') + '" data-aksi="pilih">' + ik('clipboard-list', 's') + (s.pilih ? 'Selesai memilih' : 'Pilih banyak') + '</button><button class="btn" data-aksi="rak">' + ik('map-pin', 's') + 'Nomor rak</button><button class="btn" data-aksi="kategori">' + ik('layers', 's') + 'Kategori</button><button class="btn utama" data-aksi="tambah">' + ik('plus', 's') + 'Tambah produk</button></div></div>' +
         '<div class="ubin-baris" role="tablist">' +
-        '<button class="ubin' + (!s.kat ? ' aktif' : '') + '" data-kat=""><span class="ubin-kat" style="background:var(--sisi)">AI</span><span><b>Semua item</b><small>' + Fmt.angka(semua.filter(function (p) { return p.aktif; }).length) + '</small></span></button>' +
+        '<button class="ubin' + (!s.kat ? ' aktif' : '') + '" data-kat="">' + Barang.ubinKat({ id: '_semua', nama: 'semua' }) + '<span><b>Semua item</b><small>' + Fmt.angka(semua.filter(function (p) { return p.aktif; }).length) + '</small></span></button>' +
         kat.filter(function (k) { return k.aktif; }).map(function (k) {
-          return '<button class="ubin' + (s.kat === k.id ? ' aktif' : '') + '" data-kat="' + esc(k.id) + '"><span class="ubin-kat" style="background:' + esc(k.warna) + '">' + esc(k.inisial) + '</span><span><b>' + esc(k.nama) + '</b><small>' + Fmt.angka(hitung[k.id] || 0) + '</small></span></button>';
+          return '<button class="ubin' + (s.kat === k.id ? ' aktif' : '') + '" data-kat="' + esc(k.id) + '">' + Barang.ubinKat(k) + '<span><b>' + esc(k.nama) + '</b><small>' + Fmt.angka(hitung[k.id] || 0) + '</small></span></button>';
         }).join('') + '</div>' +
         '<div class="alat-baris"><div class="input-ikon" style="flex:1;min-width:220px">' + ik('search', 's') + '<input class="input" id="cariLib" placeholder="Cari nama, zat aktif, kode, barcode, atau rak…" value="' + esc(s.q) + '"></div>' +
         '<select class="input" id="stLib" style="width:auto"><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option>' + (nTanpa || s.status === 'tanpa' ? '<option value="tanpa">Belum ada harga (' + Fmt.angka(nTanpa) + ')</option>' : '') + '<option value="semua">Semua</option></select>' +
         '<label class="chip-saklar"><input type="checkbox" id="favLib"' + (s.fav ? ' checked' : '') + '>' + ik('star', 's') + 'Favorit</label>' +
         '<div class="segmen" id="tampilLib"><button data-v="grid" title="Grid">' + ik('grid-2x2', 's') + '</button><button data-v="daftar" title="Daftar">' + ik('list', 's') + '</button></div></div>' +
-        '<div id="hasilLib"></div>';
+        '<div id="hasilLib"></div><div class="bar-opname bar-pilih" id="barPilih"></div>';
       $('#stLib', ctx.el).value = s.status;
       $$('#tampilLib button', ctx.el).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === s.tampil); });
+      /* Pilih banyak (v1.14.0): ubah rak, kategori, PBF, atau aktif/nonaktif untuk banyak produk sekaligus */
+      var hasil = [];
+      function bar() {
+        var b = $('#barPilih', ctx.el), n = s.pilih ? Object.keys(s.pilih).length : 0; b.classList.toggle('tampil', !!s.pilih);
+        b.innerHTML = !s.pilih ? '' : '<div><b>' + Fmt.angka(n) + ' dipilih</b><span class="redup"> · ' + (n ? 'pilih yang mau diubah' : 'ketuk produknya') + '</span><div class="bar-tautan"><button type="button" data-m="semua">Pilih ' + Fmt.angka(hasil.length) + ' hasil ini</button>' + (n ? '<button type="button" data-m="kosong">Batal pilih</button>' : '') + '</div></div>' +
+          '<div class="bar-tombol">' + [['rak', 'layers', 'Atur rak'], ['kategori', 'tag', 'Kategori'], ['pbf', 'truck', 'PBF'], s.status === 'nonaktif' ? ['aktif', 'check', 'Aktifkan'] : ['mati', 'x', 'Nonaktifkan']].map(function (x) { return '<button class="btn kecil" data-m="' + x[0] + '"' + (n ? '' : ' disabled') + '>' + ik(x[1], 's') + x[2] + '</button>'; }).join('') + '</div>';
+      }
+      function massal(jenis) {
+        var ids = Object.keys(s.pilih).filter(function (id) { return Katalog.produk(id); }), n = ids.length; if (!n || !Barang.online()) return;
+        var F = {
+          rak: ['Atur rak', '<div class="medan"><label for="mIsi">Nomor rak</label><input class="input" id="mIsi" maxlength="20" list="mRak" placeholder="mis. A-1" autocomplete="off"style="text-transform:uppercase">' + Barang.pilihanRak('mRak') + '<div class="bantu">Tulis huruf dan nomornya, mis. A-1, A-2, B-1. Kosongkan untuk menghapus nomor rak.</div></div>'],
+          kategori: ['Ganti kategori', '<div class="medan"><label for="mIsi">Kategori</label><select class="input" id="mIsi">' + Katalog.kategori().filter(function (k) { return k.aktif; }).map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.nama) + '</option>'; }).join('') + '</select><div class="bantu" id="mKet"></div></div>'],
+          pbf: ['Isi sumber PBF', '<div class="medan"><label for="mIsi">PBF</label><select class="input" id="mIsi"><option value="">Kosongkan</option>' + ((Katalog.m && Katalog.m.supplier) || []).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nama) + '</option>'; }).join('') + '</select><div class="bantu">PBF baru ditambahkan di menu Supplier.</div></div>'],
+          mati: ['Nonaktifkan produk', '<p>Produk yang dinonaktifkan tidak tampil lagi di Kasir. Data dan riwayatnya tetap ada, dan bisa diaktifkan lagi kapan saja.</p>'],
+          aktif: ['Aktifkan produk', '<p>Produk akan tampil lagi di Kasir.</p>']
+        }[jenis];
+        Modal.buka({
+          judul: F[0], isi: '<p style="margin-bottom:12px"><b>' + Fmt.angka(n) + ' produk</b> akan diubah' + (n <= 3 ? ': ' + ids.map(function (id) { return esc(Katalog.produk(id).nama); }).join(', ') : '') + '.</p>' + F[1],
+          kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="mYa">' + ik('check', 's') + 'Simpan</button>',
+          saatBuka: function (lp, m) {
+            var i = lp.querySelector('#mIsi'), ket = lp.querySelector('#mKet'), btn = lp.querySelector('#mYa');
+            if (ket) { i.onchange = function () { ket.textContent = Barang.nonObat(Katalog.K[i.value]) ? 'Golongannya ikut menjadi "Bukan obat / lainnya".' : ''; }; i.onchange(); }
+            btn.onclick = function () {
+              var v = i ? i.value.trim() : '', u = jenis === 'rak' ? { rak: v } : jenis === 'kategori' ? { kategori_id: v } : jenis === 'pbf' ? { pbf_id: v } : { aktif: jenis === 'aktif' }, k = 0, PAKET = 400;
+              if (jenis === 'kategori' && Barang.nonObat(Katalog.K[v])) u.golongan = 'Lainnya';
+              Form.sibuk(btn, true);
+              (function kirim() {
+                var bag = ids.slice(k, k + PAKET); if (n > PAKET) btn.innerHTML = ik('loader-circle', 'putar') + 'Menyimpan ' + Fmt.angka(Math.min(k + PAKET, n)) + ' / ' + Fmt.angka(n);
+                return T('produk.massal', { ids: bag, ubah: u, client_id: Barang.idBaru() }, { sesudah: Katalog.sesudah(), lengkap: true }).then(function (res) { k += PAKET; bag.forEach(function (id) { delete s.pilih[id]; }); if (k < n) { Katalog.terimaSesudah(res); return kirim(); } m.tutup(); s.pilih = {}; Katalog.terimaSesudah(res); Toast.sukses(Fmt.angka(n) + ' produk diperbarui.'); });
+              })().catch(function (er) { Form.sibuk(btn, false); Toast.galat(Barang.pesanVersi(er) + (k ? ' ' + Fmt.angka(k) + ' produk pertama sudah tersimpan.' : '')); });
+            };
+            if (i) setTimeout(function () { i.focus(); }, 60);
+          }
+        });
+      }
       function gambar() {
         var daftar = Katalog.cari(s.q, { aktif: false, kat: s.kat }).filter(function (p) { return s.status === 'semua' || (s.status === 'tanpa' ? p.aktif && Barang.tanpaHarga(p) : (s.status === 'aktif') === p.aktif); }).filter(function (p) { return !s.fav || p.fav; });
-        var w = $('#hasilLib', ctx.el), tampil = daftar.slice(0, s.n);
+        var w = $('#hasilLib', ctx.el), tampil = daftar.slice(0, s.n); hasil = daftar; bar();
         if (!daftar.length) { w.innerHTML = '<div class="kartu kosong">' + ik('package') + '<h3>Tidak ada produk yang cocok</h3><p class="redup">Coba kata lain, atau tambah produk baru.</p></div>'; return; }
         if (s.tampil === 'grid') {
           w.innerHTML = '<div class="grid-produk">' + tampil.map(function (p) {
             var h = Barang.hargaUtama(p), stt = Barang.status(p);
-            return '<button class="kartu-produk' + (p.aktif ? '' : ' mati') + '" data-pid="' + esc(p.id) + '">' + (p.fav ? '<span class="bintang">' + ik('star', 's') + '</span>' : '') + Barang.foto(p, 'kp-foto') +
+            return '<button class="kartu-produk' + (p.aktif ? '' : ' mati') + (s.pilih && s.pilih[p.id] ? ' terpilih' : '') + '" data-pid="' + esc(p.id) + '">' + (p.fav ? '<span class="bintang">' + ik('star', 's') + '</span>' : '') + (s.pilih ? '<span class="kp-cek">' + ik('check', 's') + '</span>' : '') + Barang.fotoKartu(p, 'kp-foto', p.stok <= 0) +
               '<span class="kp-nama">' + esc(p.nama) + '</span><span class="kp-zat">' + esc(p.zat || (Katalog.K[p.kat] || {}).nama || '') + '</span>' +
               '<span class="kp-bawah"><b class="angka">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</b><span class="titik-st ' + stt.kelas + '" title="' + esc(stt.label) + '"></span></span></button>';
           }).join('') + '</div>';
         } else {
           w.innerHTML = '<div class="kartu" style="padding-bottom:4px"><div class="tabel-wadah"><table class="tabel"><thead><tr><th>Produk</th><th>Kategori</th><th>Golongan</th><th>Satuan & harga jual</th><th class="num">Stok</th><th>Rak</th></tr></thead><tbody>' +
             tampil.map(function (p) {
-              return '<tr data-pid="' + esc(p.id) + '" style="cursor:pointer' + (p.aktif ? '' : ';opacity:.5') + '"><td><div style="display:flex;gap:10px;align-items:center">' + Barang.foto(p) + '<div style="min-width:0"><b>' + esc(p.nama) + '</b><div class="mini redup">' + esc(p.kode) + (p.zat ? ' · ' + esc(p.zat) : '') + '</div></div></div></td>' +
+              return '<tr' + (s.pilih && s.pilih[p.id] ? ' class="terpilih"' : '') + ' data-pid="' + esc(p.id) + '" style="cursor:pointer' + (p.aktif ? '' : ';opacity:.5') + '"><td><div style="display:flex;gap:10px;align-items:center">' + (s.pilih ? '<span class="kp-cek diam">' + ik('check', 's') + '</span>' : '') + Barang.foto(p) + '<div style="min-width:0"><b>' + esc(p.nama) + '</b><div class="mini redup">' + esc(p.kode) + (p.zat ? ' · ' + esc(p.zat) : '') + '</div></div></div></td>' +
                 '<td class="kecil">' + esc((Katalog.K[p.kat] || {}).nama || '') + '</td><td>' + Barang.golBadge(p.gol, true) + '</td>' +
                 '<td class="kecil">' + p.satuan.map(function (x) { return esc(x[0]) + ' <b class="angka">' + (x[2] > 0 ? Fmt.rp(x[2]) : 'belum ada harga') + '</b>'; }).join('<br>') + '</td>' +
                 '<td class="num kecil">' + esc(Barang.rincian(p, p.stok)) + '</td><td class="kecil">' + esc(p.rak || '—') + '</td></tr>';
@@ -60,7 +95,12 @@
       $('#favLib', ctx.el).onchange = function (e) { s.fav = e.target.checked; gambar(); };
       $('#tampilLib', ctx.el).onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; s.tampil = b.dataset.v; $$('#tampilLib button', ctx.el).forEach(function (x) { x.classList.toggle('aktif', x === b); }); gambar(); };
       ctx.on('click', '[data-kat]', function (e, t) { s.kat = t.dataset.kat; s.n = PER; $$('[data-kat]', ctx.el).forEach(function (x) { x.classList.toggle('aktif', x === t); }); gambar(); });
-      ctx.on('click', '[data-pid]', function (e, t) { Barang.formProduk(Katalog.produk(t.dataset.pid)); });
+      ctx.on('click', '#barPilih [data-m]', function (e, t) {
+        var x = t.dataset.m; if (x === 'semua') { hasil.forEach(function (p) { s.pilih[p.id] = 1; }); gambar(); } else if (x === 'kosong') { s.pilih = {}; gambar(); } else massal(x);
+      });
+      ctx.aksi('rak', function () { Barang.kelolaRak(); });
+      ctx.aksi('pilih', function () { s.pilih = s.pilih ? null : {}; Router.muatUlang(); });
+      ctx.on('click', '[data-pid]', function (e, t) { if (s.pilih) { if (s.pilih[t.dataset.pid]) delete s.pilih[t.dataset.pid]; else s.pilih[t.dataset.pid] = 1; t.classList.toggle('terpilih', !!s.pilih[t.dataset.pid]); bar(); return; } Barang.formProduk(Katalog.produk(t.dataset.pid)); });
       ctx.aksi('tambah', function () { Barang.formProduk(null); });
       ctx.aksi('kategori', Barang.kelolaKategori);
       ctx.aksi('lagi', function () { s.n += PER; gambar(); });

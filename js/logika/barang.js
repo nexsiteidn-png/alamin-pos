@@ -16,14 +16,17 @@ CC.GOLONGAN = [
   ['OOT', 'Obat-Obat Tertentu', true, true], ['Alkes', 'Alat Kesehatan', false, false], ['Suplemen', 'Suplemen & Vitamin', false, false],
   ['Herbal', 'Herbal / Jamu', false, false], ['Lainnya', 'Bukan obat / lainnya', false, false]
 ];
-/* v1.13.0: kategori "Non Obat" selalu tersedia di Library. Barisnya baru ditulis ke database saat pertama kali dipakai. */
+/* v1.13.0 / v1.14.0: kategori yang selalu tersedia di Library. Barisnya baru ditulis ke database saat pertama kali dipakai. */
 CC.NON_OBAT = { id: 'non-obat', nama: 'Non Obat', inisial: 'NO', warna: '#64748B' };
-CC.kategoriNonObat_ = function () { return CC.env.db.all('Kategori').filter(function (k) { return k.id === CC.NON_OBAT.id || /^non[\s-]*obat$/i.test(String(k.nama).trim()); })[0] || null; };
+CC.KAT_BAWAAN = [[{ id: 'nasal-spray', nama: 'Nasal Spray', inisial: 'NS', warna: '#0284C7' }, /nasal|semprot\s*hidung/i], [{ id: 'inhalasi', nama: 'Inhalasi', inisial: 'IH', warna: '#2563EB' }, /inhal|nebul/i], [CC.NON_OBAT, /^non[\s-]*obat$/i]];
+CC.katBawaan_ = function (id) { return CC.KAT_BAWAAN.filter(function (x) { return x[0].id === id; })[0] || null; };
+CC.kategoriAda_ = function (x) { return CC.env.db.all('Kategori').filter(function (k) { return k.id === x[0].id || x[1].test(String(k.nama).trim()); })[0] || null; };
+CC.kategoriNonObat_ = function () { return CC.kategoriAda_(CC.katBawaan_('non-obat')); };
 CC.siapkanKategori_ = function (id) {
-  if (id !== CC.NON_OBAT.id) return id;
-  var ada = CC.kategoriNonObat_(); if (ada) return ada.id;
+  var x = CC.katBawaan_(id); if (!x) return id;
+  var ada = CC.kategoriAda_(x); if (ada) return ada.id;
   var urut = CC.env.db.all('Kategori').reduce(function (m, k) { return Math.max(m, CC.angka(k.urutan)); }, 0) + 1;
-  CC.env.db.insert('Kategori', [Object.assign({}, CC.NON_OBAT, { urutan: urut, aktif: true })]); return id;
+  CC.env.db.insert('Kategori', [Object.assign({}, x[0], { urutan: urut, aktif: true })]); return id;
 };
 CC.JENIS_LAPOR = { habis: 'Stok di rak habis', selisih: 'Jumlah berbeda dengan sistem', rusak: 'Kemasan rusak', kedaluwarsa: 'Ditemukan kedaluwarsa', lainnya: 'Lainnya' };
 
@@ -35,20 +38,20 @@ CC.satuanDari = function (pid, semua) {
 CC.bulat = function (n, d) { var k = Math.pow(10, d || 0); return Math.round(n * k) / k; };
 
 /* ---------- Katalog untuk perangkat ---------- */
-CC.katalogMaster_ = function (peran) {
+CC.katalogMaster_ = function (peran, hanya) {            // hanya: { id produk: 1 } → sebagian saja (v1.14.0)
   var owner = peran === 'owner', sat = CC.env.db.all('Satuan_Konversi'), satPer = {};
-  sat.forEach(function (s) { (satPer[s.produk_id] = satPer[s.produk_id] || []).push(s); });
+  sat.forEach(function (s) { if (!hanya || hanya[s.produk_id]) (satPer[s.produk_id] = satPer[s.produk_id] || []).push(s); });
   var kategori = CC.env.db.all('Kategori').filter(function (k) { return owner || CC.bool(k.aktif); })
     .map(function (k) { return { id: k.id, nama: k.nama, inisial: k.inisial, warna: k.warna, urutan: CC.angka(k.urutan), aktif: CC.bool(k.aktif) }; })
     .sort(function (a, b) { return a.urutan - b.urutan; });
-  if (owner && !CC.kategoriNonObat_()) kategori.push(Object.assign({}, CC.NON_OBAT, { urutan: 9999, aktif: true, otomatis: true }));
+  if (owner) CC.KAT_BAWAAN.forEach(function (x, i) { if (!CC.kategoriAda_(x)) kategori.push(Object.assign({}, x[0], { urutan: 9990 + i, aktif: true, otomatis: true })); });
   // Sumber PBF: yang tercatat di produk; bila belum ada, supplier dari batch yang terakhir masuk (juga batch yang sudah habis)
   var sup = {}, dariBatch = {};
   if (owner) {
     CC.env.db.all('Supplier').forEach(function (s) { sup[s.id] = s; });
-    CC.env.db.all('Batch').forEach(function (b) { if (!sup[b.supplier_id]) return; var t = String(b.tgl_masuk || ''), x = dariBatch[b.produk_id]; if (!x || t >= x[0]) dariBatch[b.produk_id] = [t, b.supplier_id]; });
+    CC.env.db.all('Batch').forEach(function (b) { if (!sup[b.supplier_id] || (hanya && !hanya[b.produk_id])) return; var t = String(b.tgl_masuk || ''), x = dariBatch[b.produk_id]; if (!x || t >= x[0]) dariBatch[b.produk_id] = [t, b.supplier_id]; });
   }
-  var produk = CC.env.db.all('Produk').filter(function (p) { return owner || CC.bool(p.aktif); }).map(function (p) {
+  var produk = CC.env.db.all('Produk').filter(function (p) { return (!hanya || hanya[p.id]) && (owner || CC.bool(p.aktif)); }).map(function (p) {
     var o = { id: p.id, kode: String(p.kode || ''), barcode: String(p.barcode || ''), nama: p.nama, zat: p.zat_aktif || '', kat: p.kategori_id, gol: p.golongan,
       dasar: p.satuan_dasar, harga: CC.angka(p.harga_jual), rak: String(p.rak || ''), min: CC.angka(p.stok_min), foto: p.foto_url || '', fav: CC.bool(p.favorit),
       resep: CC.bool(p.wajib_resep), aktif: CC.bool(p.aktif),
@@ -58,6 +61,7 @@ CC.katalogMaster_ = function (peran) {
     return o;
   });
   var hasil = { kategori: kategori, produk: produk, golongan: CC.GOLONGAN.map(function (g) { return [g[0], g[1], g[2], g[3]]; }), hargaGol: CC.persenGolongan_() };
+  hasil.ikon = CC.ikonKategori_(); if (owner) hasil.rak = CC.rakDaftar_();           // v1.14.0: gambar kategori unggahan & daftar nomor rak buatan sendiri
   if (owner) hasil.lokasiMasuk = CC.lokasiDari(CC.setelan().lokasi_masuk);        // v7: bawaan pilihan lokasi di form barang masuk
   if (owner) hasil.supplier = CC.env.db.all('Supplier').filter(function (s) { return CC.bool(s.aktif); }).map(function (s) { return { id: s.id, nama: s.nama, tempo: CC.angka(s.tempo_hari) }; });
   if (owner) {                                                                    // nama PBF nonaktif yang masih menjadi sumber produk (hanya untuk ditampilkan)
@@ -76,9 +80,9 @@ CC.hargaGolValid_ = function (v, harga) {
   Object.keys(o).forEach(function (k) { var x = Math.round(CC.angka(o[k])); if ((CC.KAT_HARGA || []).indexOf(k) > -1 && x > 0 && (!harga || x < harga)) h[k] = x; });
   return h;
 };
-CC.katalogStok_ = function (peran) {
+CC.katalogStok_ = function (peran, hanya) {
   var owner = peran === 'owner', stok = {}, lokasi = {};
-  CC.env.db.all('Produk').forEach(function (p) { if (owner || CC.bool(p.aktif)) stok[p.id] = CC.angka(p.stok); });
+  CC.env.db.all('Produk').forEach(function (p) { if ((!hanya || hanya[p.id]) && (owner || CC.bool(p.aktif))) stok[p.id] = CC.angka(p.stok); });
   var batch = CC.env.db.all('Batch').filter(function (b) { return CC.angka(b.sisa) > 0 && stok[b.produk_id] !== undefined; }).map(function (b) {
     var x = [b.id, b.produk_id, String(b.no_batch || ''), String(b.ed || '').slice(0, 10), CC.angka(b.sisa)];
     if (owner) x.push(CC.angka(b.hpp), String(b.tgl_masuk || '').slice(0, 10), b.supplier_id || '', CC.angka(b.jumlah_awal), b.faktur_id || '');
@@ -89,18 +93,38 @@ CC.katalogStok_ = function (peran) {
 };
 CC.daftar('katalog.versi', {
   roles: ['owner', 'kasir'],
-  fn: function (ctx) {
+  fn: function (ctx, p) {
+    var T = CC.env.versiTab ? CC.env.versiTab() : null;                       // v1.14.0: versi tab sama → tidak perlu memuat & menghitung seluruh katalog
+    if (T && p.tab && Object.keys(T).every(function (k) { return T[k] === p.tab[k]; })) return { sama: true, tab: T, waktu: CC.waktuStr() };
     var m = CC.katalogMaster_(CC.peranKatalog_(ctx.user)), s = CC.katalogStok_(CC.peranKatalog_(ctx.user));
-    return { master: CC.env.hash(JSON.stringify(m)), stok: CC.env.hash(JSON.stringify(s)), waktu: CC.waktuStr() };
+    return { master: CC.env.hash(JSON.stringify(m)), stok: CC.env.hash(JSON.stringify(s)), tab: T || undefined, waktu: CC.waktuStr() };
   }
 });
 CC.daftar('katalog.master', {
   roles: ['owner', 'kasir'],
-  fn: function (ctx) { var m = CC.katalogMaster_(CC.peranKatalog_(ctx.user)); m.versi = CC.env.hash(JSON.stringify(m)); m.waktu = CC.waktuStr(); return m; }
+  fn: function (ctx) { return CC.masterUtuh_(CC.peranKatalog_(ctx.user)); }
 });
 CC.daftar('katalog.stok', {
   roles: ['owner', 'kasir'],
-  fn: function (ctx) { var s = CC.katalogStok_(CC.peranKatalog_(ctx.user)); s.versi = CC.env.hash(JSON.stringify(s)); s.waktu = CC.waktuStr(); return s; }
+  fn: function (ctx) { return CC.stokUtuh_(CC.peranKatalog_(ctx.user)); }
+});
+CC.masterUtuh_ = function (peran) { var m = CC.katalogMaster_(peran); m.versi = CC.env.hash(JSON.stringify(m)); m.waktu = CC.waktuStr(); if (CC.env.versiTab) m.tab = CC.env.versiTab(); return m; };
+CC.stokUtuh_ = function (peran) { var s = CC.katalogStok_(peran); s.versi = CC.env.hash(JSON.stringify(s)); s.waktu = CC.waktuStr(); if (CC.env.versiTab) s.tab = CC.env.versiTab(); return s; };
+/* ---------- Kiriman hemat (v1.14.0) ----------
+ * Sesudah menyimpan, perangkat cukup menerima produk yang berubah. Syaratnya: versi tab di perangkat (p.tab) sama dengan versi
+ * tepat SEBELUM penyimpanan ini. Bila tidak (ada perubahan lain yang belum diterima), katalog dikirim utuh supaya tidak ada yang terlewat. */
+CC.samaKat_ = function (a, b) { return !!a && !!b && ['P', 'B', 'S'].every(function (k) { return a[k] && a[k] === b[k]; }); };
+CC.katalogUbahan_ = function (peran, pids, dari) {
+  var h = {}, m, s; pids.forEach(function (id) { h[id] = 1; }); m = CC.katalogMaster_(peran, h); s = CC.katalogStok_(peran, h);
+  return { pids: Object.keys(h), dari: dari, tab: CC.env.versiTab(), master: m, stok: s, waktu: CC.waktuStr() };
+};
+CC.daftar('katalog.ubahan', {
+  roles: ['owner', 'kasir'],
+  fn: function (ctx, p) {
+    var peran = CC.peranKatalog_(ctx.user), j = CC.env.jejak ? CC.env.jejak() : null;
+    if (j && j.pids && j.pids.length <= 1000 && CC.samaKat_(p.tab, j.dari)) return CC.katalogUbahan_(peran, j.pids, j.dari);
+    return { penuh: true, master: CC.masterUtuh_(peran), stok: CC.stokUtuh_(peran) };
+  }
 });
 
 /* ---------- Produk ---------- */
@@ -117,7 +141,7 @@ CC.daftar('produk.simpan', {
     if (!nama) f.nama = 'Nama dagang wajib diisi.';
     var kembar = nama && semua.filter(function (x) { return x.id !== p.id && String(x.nama).trim().toLowerCase() === nama.toLowerCase(); })[0];
     if (kembar) f.nama = 'Nama ini sudah dipakai ' + (kembar.kode || 'produk lain') + '. Bila memang berbeda, tambahkan merek/pabrik, mis. "' + nama + ' (Hexpharm)".';
-    if (p.kategori_id !== CC.NON_OBAT.id && !CC.env.db.get('Kategori', p.kategori_id)) f.kategori_id = 'Pilih kategori.';
+    if (!CC.katBawaan_(p.kategori_id) && !CC.env.db.get('Kategori', p.kategori_id)) f.kategori_id = 'Pilih kategori.';
     if (p.pbf_id && !CC.env.db.get('Supplier', p.pbf_id)) f.pbf_id = 'PBF tidak ditemukan. Muat ulang data lalu pilih lagi.';
     if (!gol) f.golongan = 'Pilih golongan obat.';
     var min = Math.floor(CC.angka(p.stok_min)); if (min < 0) f.stok_min = 'Tidak boleh negatif.';
@@ -168,7 +192,7 @@ CC.daftar('produk.simpan', {
 
     var now = CC.waktuStr(), id = lama ? lama.id : 'p-' + CC.env.uuid().slice(0, 8); p.kategori_id = CC.siapkanKategori_(p.kategori_id);
     var data = { kode: kode, barcode: barcode, nama: nama, zat_aktif: CC.teks(p.zat_aktif, 160), kategori_id: p.kategori_id, golongan: gol[0],
-      satuan_dasar: sat[0].satuan, harga_jual: sat[0].harga_jual, rak: CC.teks(p.rak, 20), stok_min: min, favorit: CC.bool(p.favorit),
+      satuan_dasar: sat[0].satuan, harga_jual: sat[0].harga_jual, rak: CC.rakRapi_(p.rak), stok_min: min, favorit: CC.bool(p.favorit),
       wajib_resep: p.wajib_resep === undefined ? gol[2] : CC.bool(p.wajib_resep) || gol[3], aktif: p.aktif === undefined ? true : CC.bool(p.aktif), diubah: now };
     if (p.pbf_id !== undefined) data.pbf_id = p.pbf_id || '';
     if (p.foto === '__HAPUS__') data.foto_url = '';
@@ -223,6 +247,77 @@ CC.daftar('produk.pbf', {
     var nama = sid ? db.get('Supplier', sid).nama : '';
     CC.audit(ctx, 'produk.pbf', pr.nama + ' (' + pr.kode + '): ' + (nama || 'dikosongkan'));
     return { produk_id: pr.id, supplier_id: sid, nama: nama };
+  }
+});
+/* ---------- Ubah banyak produk sekaligus (v1.14.0): rak, kategori, golongan, PBF, aktif ---------- */
+CC.daftar('produk.massal', {
+  roles: ['owner'], tulis: true, sekali: true,
+  fn: function (ctx, p) {
+    var db = CC.env.db, u = p.ubah || {}, d = {}, ket = [], ids = (Array.isArray(p.ids) ? p.ids : []).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    if (!ids.length) throw CC.galat('VALIDATION', 'Pilih produknya dulu.');
+    if (ids.length > 500) throw CC.galat('VALIDATION', 'Maksimal 500 produk sekali simpan.');
+    if (u.rak !== undefined) { d.rak = CC.rakRapi_(u.rak); ket.push('rak ' + (d.rak || 'dikosongkan')); }
+    if (u.kategori_id !== undefined) {
+      if (!CC.katBawaan_(u.kategori_id) && !db.get('Kategori', u.kategori_id)) throw CC.galat('VALIDATION', 'Kategori tidak ditemukan.');
+      d.kategori_id = CC.siapkanKategori_(u.kategori_id); ket.push('kategori ' + db.get('Kategori', d.kategori_id).nama);
+    }
+    if (u.golongan !== undefined) { var g = CC.GOLONGAN.filter(function (x) { return x[0] === u.golongan; })[0]; if (!g) throw CC.galat('VALIDATION', 'Golongan tidak dikenal.'); d.golongan = g[0]; d.wajib_resep = g[2]; ket.push('golongan ' + g[1]); }
+    if (u.pbf_id !== undefined) { if (u.pbf_id && !db.get('Supplier', u.pbf_id)) throw CC.galat('VALIDATION', 'PBF tidak ditemukan.'); d.pbf_id = u.pbf_id || ''; ket.push('PBF ' + (u.pbf_id ? db.get('Supplier', u.pbf_id).nama : 'dikosongkan')); }
+    if (u.aktif !== undefined) { d.aktif = CC.bool(u.aktif); ket.push(d.aktif ? 'diaktifkan' : 'dinonaktifkan'); }
+    if (!ket.length) throw CC.galat('VALIDATION', 'Pilih apa yang mau diubah.');
+    ids.forEach(function (id) { if (!db.get('Produk', id)) throw CC.galat('NOT_FOUND', 'Ada produk yang tidak ditemukan. Muat ulang data lalu coba lagi.'); });
+    d.diubah = CC.waktuStr(); ids.forEach(function (id) { db.update('Produk', id, Object.assign({}, d)); });
+    CC.audit(ctx, 'produk.massal', ids.length + ' produk: ' + ket.join(', '));
+    return { n: ids.length, ubah: ket };
+  }
+});
+/* ---------- Nomor rak buatan sendiri & gambar kategori (v1.14.0) — disimpan di Pengaturan, tanpa mengubah struktur tabel ---------- */
+CC.rakRapi_ = function (v) { return CC.teks(v, 20).toUpperCase().replace(/\s*-\s*/g, '-').replace(/^([A-Z]{1,2})[\s.]*(\d+)$/, '$1-$2'); };      // "a1" / "A 1" → "A-1"
+CC.rakDaftar_ = function () { var d = CC.json(CC.setelan().rak_daftar, []); return Array.isArray(d) ? d.map(String) : []; };
+CC.ikonKategori_ = function () { var d = CC.json(CC.setelan().ikon_kategori, {}); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; };
+CC.daftar('rak.simpan', {
+  roles: ['owner'], tulis: true,
+  fn: function (ctx, p) {
+    var d = CC.rakDaftar_(), db = CC.env.db, pakai = {}, ket = '';
+    db.all('Produk').forEach(function (x) { var r = String(x.rak || '').trim(); if (r) (pakai[r] = pakai[r] || []).push(x.id); });
+    if (Array.isArray(p.tambah)) {
+      var baru = p.tambah.slice(0, 200).map(CC.rakRapi_).filter(function (r, i, a) { return r && a.indexOf(r) === i && d.indexOf(r) < 0; });
+      if (!p.tambah.some(function (r) { return CC.rakRapi_(r); })) throw CC.galat('VALIDATION', 'Tulis nomor raknya, mis. A-1.');
+      d = d.concat(baru); ket = 'tambah ' + baru.join(', ');
+    } else if (p.dari && p.ke !== undefined) {
+      var dari = String(p.dari).trim(), ke = CC.rakRapi_(p.ke);
+      if (!ke) throw CC.galat('VALIDATION', 'Tulis nomor rak yang baru.');
+      if (ke !== dari && (pakai[ke] || d.indexOf(ke) > -1)) throw CC.galat('VALIDATION', 'Rak ' + ke + ' sudah ada.');
+      if (!pakai[dari] && d.indexOf(dari) < 0) throw CC.galat('NOT_FOUND', 'Rak itu tidak ditemukan. Muat ulang data lalu coba lagi.');
+      d = d.indexOf(dari) > -1 ? d.map(function (r) { return r === dari ? ke : r; }) : d.concat([ke]);
+      (pakai[dari] || []).forEach(function (id) { db.update('Produk', id, { rak: ke, diubah: CC.waktuStr() }); });
+      ket = dari + ' → ' + ke + ' (' + (pakai[dari] || []).length + ' produk)';
+    } else if (p.hapus) {
+      var h = String(p.hapus).trim();
+      if (pakai[h]) throw CC.galat('VALIDATION', 'Rak ' + h + ' masih dipakai ' + pakai[h].length + ' produk. Pindahkan dulu produknya.');
+      d = d.filter(function (r) { return r !== h; }); ket = 'hapus ' + h;
+    } else throw CC.galat('VALIDATION', 'Tulis nomor raknya, mis. A-1.');
+    if (d.length > 1000) throw CC.galat('VALIDATION', 'Maksimal 1.000 nomor rak.');
+    CC.simpanSetelan_({ rak_daftar: JSON.stringify(d) }); CC.audit(ctx, 'rak.simpan', ket);
+    return { rak: d };
+  }
+});
+CC.IKON_KHUSUS = { _semua: 'Semua item', _diskon: 'Diskon', _fav: 'Favorit' };
+CC.daftar('kategori.ikon', {
+  roles: ['owner'], tulis: true,
+  fn: function (ctx, p) {
+    var id = String(p.id || ''), d = CC.ikonKategori_(), kat = CC.env.db.get('Kategori', id), bw = CC.katBawaan_(id), nama = CC.IKON_KHUSUS[id] || (kat && kat.nama) || (bw && bw[0].nama);
+    if (!nama) throw CC.galat('NOT_FOUND', 'Kategori tidak ditemukan.');
+    if (p.gambar === '__HAPUS__') delete d[id];
+    else {
+      if (!/^data:image\/(png|jpeg|webp);base64,/.test(String(p.gambar || ''))) throw CC.galat('VALIDATION', 'Gambar harus PNG, JPG, atau WEBP.');
+      if (p.gambar.length > 700000) throw CC.galat('VALIDATION', 'Gambarnya terlalu besar.');
+      var u = CC.env.simpanGambar(p.gambar, 'produk', 'ikon-' + id.replace(/[^\w-]/g, ''), 256).url;
+      if (!u) throw CC.galat('SERVER', 'Folder gambar di Google Drive belum siap. Hubungi pemasang aplikasi.');
+      d[id] = u;
+    }
+    CC.simpanSetelan_({ ikon_kategori: JSON.stringify(d) }); CC.audit(ctx, 'kategori.ikon', nama + (d[id] ? ': gambar baru' : ': gambar bawaan'));
+    return { id: id, ikon: d[id] || '' };
   }
 });
 CC.inisialKategori = function (nama) {

@@ -112,7 +112,7 @@ var KoreksiStok = (function () {
             Toast.sukses('Stok ' + p.nama + ' sekarang ' + Barang.rincian(p, res.data.stok) + '.');
           }).catch(function (er) {
             S.mengirim = false; Form.sibuk(btn, false); Toast.galat(pesan(er));
-            if (er.fields && er.fields.sistem) Katalog.sinkron(true).then(function () { simpanIsian(); gambar(); });      // stok berubah di perangkat lain: tampilkan angka terbaru
+            if (er.fields && er.fields.sistem) { Katalog.tab = null; Katalog.sinkron(true).then(function () { simpanIsian(); gambar(); }); }      // stok berubah di perangkat lain: tampilkan angka terbaru
           });
         };
         if (S.pid) pilih(S.pid); else gambar();

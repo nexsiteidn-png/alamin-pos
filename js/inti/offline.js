@@ -65,7 +65,7 @@ var Katalog = {
     this._uid = Sesi.uid; this.m = this.s = null; this.siap = false; this._baru = 0;
     var self = this;
     return Promise.all([IDB.get(this.kunci('master')), IDB.get(this.kunci('stok'))]).then(function (r) {
-      self.m = r[0] || null; self.s = r[1] || null; self.bangun(); self.sinkron();
+      self.m = r[0] || null; self.s = r[1] || null; self.tab = (self.s && self.s.tab) || null; self.bangun(); self.sinkron();
     });
   },
   // Periksa versi; unduh hanya bagian yang berubah (1 panggilan bila keduanya berubah)
@@ -74,11 +74,14 @@ var Katalog = {
     if (!Sesi.boot || navigator.onLine === false) return Promise.resolve(false);
     if (!paksa && this._baru && Date.now() - this._baru < 30000) return Promise.resolve(false);   // baru diterima dari login/simpan
     if (this._jalan) return this._jalan;
-    this._jalan = API.panggil('katalog.versi', paksa ? { _fresh: true } : {}, { diam: true }).then(function (v) {
+    // v1.14.0: cukup bandingkan versi tab (server tidak perlu memuat katalog). Sekali per jam tetap diperiksa isinya, untuk perubahan langsung di Google Sheets.
+    var q = paksa ? { _fresh: true } : {}; if (this.tab && this.s && Date.now() - (this.s.utuh || 0) < 3600000) q.tab = this.tab;
+    this._jalan = API.panggil('katalog.versi', q, { diam: true }).then(function (v) {
       var perlu = [];
+      if (v.sama) { self.waktu = v.waktu; return false; }
       if (!self.m || self.m.versi !== v.master) perlu.push(['katalog.master', {}]);
       if (!self.s || self.s.versi !== v.stok) perlu.push(['katalog.stok', {}]);
-      if (!perlu.length) { self.waktu = v.waktu; return false; }
+      if (!perlu.length) { self.waktu = v.waktu; if (v.tab) { self.tab = self.s.tab = v.tab; self.s.utuh = Date.now(); IDB.set(self.kunci('stok'), self.s); } return false; }
       Status.atur({ sinkron: true });
       var ambil = perlu.length === 1 ? API.panggil(perlu[0][0], {}, { diam: true }).then(function (d) { return [{ ok: true, data: d }]; })
         : API.panggil('batch', { calls: perlu.map(function (x) { return { action: x[0], payload: {} }; }) }, { diam: true });
@@ -94,11 +97,36 @@ var Katalog = {
       if (aksi[i] === 'katalog.master') { self.m = r.data; IDB.set(self.kunci('master'), r.data); ubah = true; }
       if (aksi[i] === 'katalog.stok') { self.s = r.data; IDB.set(self.kunci('stok'), r.data); ubah = true; }
     });
-    if (ubah) { this._baru = Date.now(); this.bangun(); this.kabari(); }
+    if (ubah) {
+      // Versi tab hanya dipercaya bila kedua bagian berasal dari saat yang sama
+      var tm = this.m && this.m.tab, ts = this.s && this.s.tab, k = aksi.length > 1 || (tm && ts && ['P', 'B', 'S'].every(function (x) { return tm[x] === ts[x]; }));
+      this.tab = k && ts ? ts : null; if (this.s) this.s.utuh = Date.now();
+      this._baru = Date.now(); this.bangun(); this.kabari();
+    }
   },
+  /* v1.14.0 — kiriman hemat: hanya produk yang berubah, digabung ke katalog di perangkat (lihat katalog.ubahan di server) */
+  ubahan: function (d) {
+    var m = this.m, s = this.s, self = this, h = {}, sama = function (a, b) { return !!a && !!b && ['P', 'B', 'S'].every(function (k) { return a[k] && a[k] === b[k]; }); };
+    if (!d) return;
+    if (d.penuh) { this.terima(['katalog.master', 'katalog.stok'], [{ ok: true, data: d.master }, { ok: true, data: d.stok }]); return; }
+    if (!m || !s) { this.sinkron(true); return; }
+    if (this.tab && Object.keys(d.tab).every(function (k) { return self.tab[k] === d.tab[k]; })) return;            // sudah diterima lewat jalur lain
+    var urut = sama(this.tab, d.dari), baru = {}, ada = {}; d.pids.forEach(function (id) { h[id] = 1; }); d.master.produk.forEach(function (p) { baru[p.id] = p; });
+    m.produk = m.produk.map(function (p) { if (!h[p.id]) return p; ada[p.id] = 1; return baru[p.id] || null; }).filter(Boolean).concat(d.master.produk.filter(function (p) { return !ada[p.id]; }));
+    ['kategori', 'golongan', 'hargaGol', 'lokasiMasuk', 'supplier', 'rak', 'ikon'].forEach(function (k) { if (d.master[k] !== undefined) m[k] = d.master[k]; });
+    if (d.master.supplierLama) m.supplierLama = Object.assign({}, m.supplierLama, d.master.supplierLama);
+    this._supDari = null;
+    d.pids.forEach(function (id) { if (d.stok.stok[id] === undefined) delete s.stok[id]; else s.stok[id] = d.stok.stok[id]; });
+    s.batch = s.batch.filter(function (b) { return !h[b[1]]; }).concat(d.stok.batch); s.lokasi = Object.assign({}, s.lokasi, d.stok.lokasi);
+    d.stok.batch.forEach(function (b) { if (!d.stok.lokasi[b[0]]) delete s.lokasi[b[0]]; });
+    m.versi = s.versi = ''; m.waktu = s.waktu = d.waktu; this.tab = s.tab = urut ? d.tab : null;
+    IDB.set(this.kunci('master'), m); IDB.set(this.kunci('stok'), s); this._baru = Date.now(); this.bangun(); this.kabari();
+    if (!urut) { this._baru = 0; this.sinkron(true); }                                                              // ada perubahan lain yang terlewat: samakan di latar
+  },
+  sesudah: function () { return [['katalog.ubahan', { tab: this.tab }]]; },
   SESUDAH: [['katalog.master', {}], ['katalog.stok', {}]],
   dariLogin: function (hasil) { this._uid = Sesi.uid; this.terima(['katalog.master', 'katalog.stok'], hasil); },
-  terimaSesudah: function (res) { this.terima(['katalog.master', 'katalog.stok'], res && res.sesudah); },
+  terimaSesudah: function (res) { var r = res && res.sesudah && res.sesudah[0]; if (r && r.ok) this.ubahan(r.data); else if (r) { this._baru = 0; this.sinkron(true); } },      // server versi lama: samakan dengan cara biasa
   bangun: function () {
     this.urutan = (this.urutan || 0) + 1;                    // penanda isi katalog berubah (dipakai Router untuk halaman tersimpan)
     var self = this; this.P = {}; this.K = {}; this.B = {}; this.idxCari = [];
@@ -218,6 +246,7 @@ var Katalog = {
 var Antrean = {
   daftar: [], sibuk: false, _uid: null,
   SIAP: {},      // aksi → fungsi(payload) dipanggil tepat sebelum dikirim (mis. menyisipkan versi stok terkini)
+  OK: {},        // id → fungsi(data) pembuat pesan sukses kiriman latar (hanya selama aplikasi terbuka)
   SELESAI: {},   // aksi → fungsi(data, item) setelah server menerima (mis. menambal katalog)
   kunci: function () { return 'antre_' + Sesi.uid; },
   mulai: function () {
@@ -230,9 +259,10 @@ var Antrean = {
   menunggu: function () { return this.daftar.filter(function (x) { return x.status !== 'gagal'; }).length; },
   gagal: function () { return this.daftar.filter(function (x) { return x.status === 'gagal'; }); },
   lapor: function () { Status.atur({ antre: this.menunggu(), gagalSinkron: this.gagal().length }); },
-  tambah: function (aksi, payload, label) {
+  tambah: function (aksi, payload, label, o) {
     var id = (payload && payload.client_id) || ('c-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)));
     var item = { id: id, aksi: aksi, label: label || aksi, payload: Object.assign({}, payload, { client_id: id }), dibuat: new Date().toISOString(), coba: 0, status: 'antre', pesan: '' };
+    if (o && o.latar) { item.latar = true; this.OK[id] = o.pesanOk; }
     this.daftar.push(item);
     var self = this;
     return this.simpan().then(function () { self.lapor(); self.proses(); return item; });
@@ -247,6 +277,11 @@ var Antrean = {
       p.luring = true; p.waktu = p.waktu || Fmt.sekarang();
       return self.tambah(aksi, p, o.label).then(function () { if (Katalog.EFEK[aksi]) { Katalog.bangun(); Katalog.kabari(); } return { antre: true, data: {} }; });
     };
+    // v1.14.0: latar → layar tidak menunggu server. Data disimpan di perangkat dulu, lalu langsung dikirim (nomor kiriman mencegah tercatat dua kali).
+    if (o.latar && navigator.onLine !== false && self.bisaAntre()) {
+      p.waktu = p.waktu || Fmt.sekarang();
+      return self.tambah(aksi, p, o.label, { latar: true, pesanOk: o.pesanOk }).then(function () { if (Katalog.EFEK[aksi]) { Katalog.bangun(); Katalog.kabari(); } return { antre: true, latar: true, data: {} }; });
+    }
     if (navigator.onLine === false) return self.bisaAntre() ? antre() : Promise.reject(new ApiError('JARINGAN', 'Perangkat sedang offline.'));
     return API.panggil(aksi, p, { sesudah: o.sesudah, lengkap: true }).catch(function (er) { if (er.code === 'JARINGAN' && self.bisaAntre()) return antre(); throw er; });
   },
@@ -261,13 +296,18 @@ var Antrean = {
       if (berhenti || i >= antre.length) return Promise.resolve();
       var it = antre[i++]; dicoba[it.id] = 1;
       var payload = self.SIAP[it.aksi] ? self.SIAP[it.aksi](Object.assign({}, it.payload)) : it.payload;
-      return API.panggil(it.aksi, payload, { diam: true }).then(function (data) {
+      var hemat = it.latar && Katalog.siap;                                                                  // balasan sekaligus membawa perubahan katalog
+      return API.panggil(it.aksi, payload, hemat ? { diam: true, sesudah: Katalog.sesudah(), lengkap: true } : { diam: true }).then(function (res) {
+        var data = hemat ? res.data : res;
         self.daftar = self.daftar.filter(function (x) { return x.id !== it.id; });
-        if (self.SELESAI[it.aksi]) try { self.SELESAI[it.aksi](data, it); } catch (e) { console.error(e); }
+        if (it.latar) { var ok = self.OK[it.id]; delete self.OK[it.id]; Toast.sukses(ok ? ok(data) : it.label + ' tersimpan.'); }
+        if (hemat && res.sesudah && res.sesudah[0]) { try { Katalog.terimaSesudah(res); Katalog.bangun(); Katalog.kabari(); Shell.segarkanLencana(); } catch (e) { console.error(e); } }
+        else if (self.SELESAI[it.aksi]) try { self.SELESAI[it.aksi](data, it); } catch (e) { console.error(e); }
       }, function (er) {
         it.coba++;
+        if (it.latar && er.code === 'JARINGAN') it.payload.luring = true;
         if (er.code === 'JARINGAN' || er.code === 'SERVER_BUSY' || er.code === 'AUTH_REQUIRED') berhenti = true;   // coba lagi nanti, urutan tetap
-        else { it.status = 'gagal'; it.pesan = er.message; }                                                            // ditolak server: perlu ditinjau
+        else { it.status = 'gagal'; it.pesan = er.message; if (it.latar) { Toast.galat(it.label + ' ditolak: ' + er.message); Katalog.bangun(); Katalog.kabari(); } }                                                            // ditolak server: perlu ditinjau
       }).then(function () { return self.simpan(); }).then(satu);
     }
     return satu().then(function () {

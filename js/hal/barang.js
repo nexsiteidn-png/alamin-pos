@@ -64,11 +64,23 @@ var Barang = (function () {
       var g = GOL[gol] || GOL.Lainnya, adaLogo = ['Bebas', 'Bebas Terbatas', 'Keras', 'Psikotropika', 'Narkotika', 'Prekursor', 'OOT'].indexOf(gol) > -1;
       return '<span class="gol' + (kecil ? ' kecil' : '') + '" title="' + esc(gol) + '">' + (adaLogo ? '<i style="background:' + g[0] + '">' + g[1] + '</i>' : '') + esc(gol) + '</span>';
     },
+    /* v1.14.0: gambar 3D untuk tiap kategori, dikenali dari namanya (kategori buatan sendiri ikut dapat gambar) */
+    ikonKat: function (k, bawaan) {
+      var sendiri = !bawaan && k && Katalog.m && Katalog.m.ikon && Katalog.m.ikon[k.id]; if (sendiri) return sendiri;       // gambar yang diunggah sendiri
+      var n = String((k && k.nama) || '').toLowerCase(), i = 0, A = [[/nasal|hidung/, 'nasal'], [/inhal|nebul/, 'inhalasi'], [/non[\s-]*obat|bukan obat|kosmetik|toilet|sabun|sampo|perawatan (tubuh|diri|kulit)/, 'nonobat'], [/tetes|mata|telinga/, 'tetes'], [/injeksi|infus|ampul|vial|suntik/, 'injeksi'], [/supos|ovula/, 'supositoria'], [/sirup|syrup|drop|suspensi|eliksir|cair/, 'sirup'],
+        [/salep|krim|cream|gel|lotion|topikal/, 'salep'], [/luka|p3k|perban/, 'p3k'], [/alat|alkes/, 'alkes'], [/vitamin|suplemen/, 'vitamin'], [/herbal|jamu|tradisional/, 'herbal'], [/ibu|anak|bayi|susu/, 'bayi'], [/bebas terbatas/, 'terbatas'], [/keras|psiko|narko|prekursor/, 'keras'], [/bebas/, 'bebas'], [/tablet|kapsul|kaplet|pil/, 'tablet'], [/umum/, 'umum'], [/semua/, 'semua'], [/diskon/, 'diskon'], [/favorit/, 'favorit']];
+      for (; i < A.length; i++) if (A[i][0].test(n)) return 'img/kategori/' + A[i][1] + '.webp';
+      return 'img/kategori/lain.webp';
+    },
+    ubinKat: function (k, kecil) { return '<span class="ubin-kat gbr' + (kecil ? ' kecil' : '') + '">' + B.imgKat(k) + '</span>'; },
+    imgKat: function (k) { var u = B.ikonKat(k), b = B.ikonKat(k, true); return '<img src="' + esc(u) + '" alt="" decoding="async"' + (u === b ? '' : ' onerror="this.onerror=null;this.src=\'' + b + '\'"') + '>'; },
+    /* Foto pada kartu etalase + stempel bila stoknya habis */
+    fotoKartu: function (p, kelas, habis) { return '<span class="kf' + (habis ? ' kf-habis' : '') + '">' + B.foto(p, kelas) + (habis ? '<img class="stempel" src="img/stempel-habis.webp" alt="Stok habis" decoding="async">' : '') + '</span>'; },
     khusus: function (gol) { return !!KHUSUS[gol]; },
     foto: function (p, kelas) {
       var k = Katalog.K[p.kat] || {};
-      if (p.foto) return '<img class="' + (kelas || 'foto-produk') + '" src="' + esc(fotoProduk(p.foto)) + '" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=\'<span class=&quot;' + (kelas || 'foto-produk') + ' foto-kosong&quot;>' + esc(k.inisial || '?') + '</span>\'">';
-      return '<span class="' + (kelas || 'foto-produk') + ' foto-kosong" style="background:' + esc(k.warna || '#9CA3AF') + '22;color:' + esc(k.warna || '#6B7280') + '">' + esc(k.inisial || '?') + '</span>';
+      if (p.foto) return '<img class="' + (kelas || 'foto-produk') + '" src="' + esc(fotoProduk(p.foto)) + '" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=\'<span class=&quot;' + (kelas || 'foto-produk') + ' foto-kosong&quot;><img src=&quot;' + B.ikonKat(k, true) + '&quot; alt=&quot;&quot;></span>\'">';
+      return '<span class="' + (kelas || 'foto-produk') + ' foto-kosong" style="background:' + esc(k.warna || '#9CA3AF') + '22">' + B.imgKat(k) + '</span>';
     },
     chipED: function (b) { var lv = B.levelED(b && b.ed); if (lv.level === 'nonED') return '<span class="lv aman">Tanpa ED</span>'; return '<span class="lv ' + lv.kelas + '">' + ik(lv.level === 'kedaluwarsa' ? 'lock' : lv.level === 'aman' ? 'circle-check' : 'clock', 's') + (lv.level === 'aman' ? 'Aman' : lv.label) + ' · ' + Fmt.tgl(b.ed) + '</span>'; },
     kotakSetara: function (p, qty) { return '<div class="unit-box">' + B.setara(p, qty).map(function (u) { return '<span><b>' + Fmt.angka(u.n) + '</b>' + esc(u.satuan) + '</span>'; }).join('') + '</div>'; },
@@ -138,7 +150,7 @@ var Barang = (function () {
         '<div class="baris-2"><div class="medan"><label>Kode produk</label><input class="input" name="kode" value="' + esc(p.kode) + '" placeholder="Otomatis (OBT-0001)"><div class="galat-medan"></div></div>' +
         '<div class="medan"><label>Barcode</label><input class="input" name="barcode" value="' + esc(p.barcode) + '" placeholder="Pindai atau ketik"><div class="galat-medan"></div></div></div>' +
         (supplier ? '<div class="medan"><label>Sumber PBF <span class="redup">(boleh kosong)</span></label><select class="input" name="pbf_id"><option value="">Belum diisi</option>' + (pbfP.id && !supplier.some(function (x) { return x.id === pbfP.id; }) ? '<option value="' + esc(pbfP.id) + '" selected>' + esc(pbfP.nama) + ' (nonaktif)</option>' : '') + supplier.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === pbfP.id ? ' selected' : '') + '>' + esc(x.nama) + '</option>'; }).join('') + '</select><div class="bantu">Terisi otomatis setiap barang masuk dengan supplier.</div><div class="galat-medan"></div></div>' : '') +
-        '<div class="baris-2"><div class="medan"><label>Nomor rak</label><input class="input" name="rak" value="' + esc(p.rak) + '" placeholder="mis. A-01" maxlength="20"></div>' +
+        '<div class="baris-2"><div class="medan"><label>Nomor rak</label><input class="input" name="rak" value="' + esc(p.rak) + '" placeholder="mis. A-1" maxlength="20" list="rakProduk" autocomplete="off">' + B.pilihanRak('rakProduk') + '</div>' +
         '<div class="medan"><label>Stok minimum (<span data-dasar></span>)</label><input class="input angka" name="stok_min" type="number" min="0" value="' + esc(p.min) + '"><div class="galat-medan"></div></div></div>' +
         '<label class="baris-atur" style="cursor:pointer"><span class="ket"><b>Produk favorit</b><small>Tampil di urutan atas layar kasir.</small></span><span class="saklar"><input type="checkbox" name="favorit"' + (p.fav ? ' checked' : '') + '><span></span></span></label>' +
         (baru ? '' : '<label class="baris-atur" style="cursor:pointer"><span class="ket"><b>Produk aktif</b><small>Produk nonaktif tidak tampil di kasir & cek stok. Riwayatnya tetap tersimpan.</small></span><span class="saklar"><input type="checkbox" name="aktif"' + (p.aktif ? ' checked' : '') + '><span></span></span></label>') +
@@ -218,9 +230,10 @@ var Barang = (function () {
     var WARNA = ['#16A34A', '#2563EB', '#DC2626', '#F59E0B', '#0EA5E9', '#15803D', '#7C3AED', '#DB2777', '#F97316', '#64748B'];
     function isi() {
       var semua = Katalog.semua();
-      return '<div class="daftar">' + Katalog.kategori().map(function (k) {
+      var ikon = (Katalog.m && Katalog.m.ikon) || {}, tombol = function (id) { return '<label class="btn kecil" title="Unggah gambar sendiri">' + ik('image', 's') + 'Ganti<span class="laptop-saja">&nbsp;gambar</span><input type="file" accept="image/png,image/jpeg,image/webp" data-ikon="' + esc(id) + '" hidden></label>' + (ikon[id] ? '<button class="btn kecil ikon" data-bawaan="' + esc(id) + '" title="Kembali ke gambar bawaan" aria-label="Kembali ke gambar bawaan">' + ik('rotate-ccw', 's') + '</button>' : ''); };
+      return '<p class="mini redup" style="margin-bottom:10px">Tekan <b>Ganti</b> untuk memakai gambar sendiri (PNG, JPG, atau WEBP). Gambar tampil di Library dan Kasir.</p><div class="daftar kat-daftar">' + [['_semua', 'Semua item'], ['_diskon', 'Diskon'], ['_fav', 'Favorit']].map(function (x) { return '<div class="daftar-i">' + B.ubinKat({ id: x[0], nama: x[1] }, true) + '<div class="tengah"><b>' + x[1] + '</b><small>tombol di atas daftar</small></div>' + tombol(x[0]) + '</div>'; }).join('') + Katalog.kategori().map(function (k) {
         var n = semua.filter(function (p) { return p.kat === k.id && p.aktif; }).length;
-        return '<div class="daftar-i" style="' + (k.aktif ? '' : 'opacity:.5') + '"><span class="ubin-kat kecil" style="background:' + esc(k.warna) + '">' + esc(k.inisial) + '</span><div class="tengah"><b>' + esc(k.nama) + '</b><small>' + n + ' produk aktif' + (k.aktif ? '' : ' · nonaktif') + '</small></div><button class="btn kecil ikon" data-ubah="' + esc(k.id) + '" aria-label="Ubah">' + ik('pencil', 's') + '</button></div>';
+        return '<div class="daftar-i" style="' + (k.aktif ? '' : 'opacity:.5') + '">' + B.ubinKat(k, true) + '<div class="tengah"><b>' + esc(k.nama) + '</b><small>' + n + ' produk aktif' + (k.aktif ? '' : ' · nonaktif') + '</small></div>' + tombol(k.id) + '<button class="btn kecil ikon" data-ubah="' + esc(k.id) + '" aria-label="Ubah">' + ik('pencil', 's') + '</button></div>';
       }).join('') + '</div><form id="fKat" class="panduan" style="margin-top:14px"><b id="judulFKat">Tambah kategori</b><input type="hidden" name="id">' +
         '<div class="baris-2" style="margin-top:10px"><div class="medan"><label>Nama</label><input class="input" name="nama" maxlength="40" placeholder="mis. Obat Batuk & Flu"><div class="galat-medan"></div></div>' +
         '<div class="medan"><label>Inisial (2 huruf)</label><input class="input" name="inisial" maxlength="2" placeholder="Otomatis"></div></div>' +
@@ -239,6 +252,13 @@ var Barang = (function () {
           pilihWarna(f.warna.value);
           lp.querySelector('#kWarna').onclick = function (e) { var b = e.target.closest('[data-w]'); if (b) pilihWarna(b.dataset.w); };
           lp.querySelector('#kBatal').onclick = gambar;
+          function kirimIkon(id, gbr, el) {
+            if (!B.online()) return; var bs = el.closest('.daftar-i'); bs.classList.add('sibuk');
+            T('kategori.ikon', { id: id, gambar: gbr }, { sesudah: B.sesudah(), lengkap: true }).then(function (res) { Katalog.terimaSesudah(res); Toast.sukses(gbr === '__HAPUS__' ? 'Kembali ke gambar bawaan.' : 'Gambar kategori diganti.'); var g = lp.querySelector('.modal-isi') || lp, y = g.scrollTop; gambar(); g.scrollTop = y; })
+              .catch(function (er) { bs.classList.remove('sibuk'); Toast.galat(B.pesanVersi(er)); });
+          }
+          $$('[data-ikon]', lp).forEach(function (i) { i.onchange = function () { var fl = i.files[0]; if (!fl) return; Gambar.baca(fl).then(function (d) { return Gambar.kompres(d, { maks: 256, persegi: true, tipe: 'image/webp', kualitas: 0.88 }); }).then(function (d) { kirimIkon(i.dataset.ikon, d, i); }).catch(function (er) { i.value = ''; Toast.galat(er.message); }); }; });
+          $$('[data-bawaan]', lp).forEach(function (b) { b.onclick = function () { kirimIkon(b.dataset.bawaan, '__HAPUS__', b); }; });
           $$('[data-ubah]', lp).forEach(function (b) {
             b.onclick = function () {
               var k = Katalog.K[b.dataset.ubah]; f.id.value = k.id; f.nama.value = k.nama; f.inisial.value = k.inisial; f.aktif.checked = k.aktif; pilihWarna(k.warna);
@@ -258,11 +278,47 @@ var Barang = (function () {
     });
   };
 
+  /* ---------- Nomor rak buatan sendiri (v1.14.0) ---------- */
+  B.TANPA_RAK = 'Tanpa rak';
+  B.semuaRak = function () {                                          // { nomor rak: jumlah produk aktif } — dari produk + daftar buatan sendiri
+    var h = {}; ((Katalog.m && Katalog.m.rak) || []).forEach(function (r) { h[r] = 0; }); Katalog.semua().forEach(function (p) { var r = String(p.rak || '').trim(); if (r) h[r] = (h[r] || 0) + (p.aktif ? 1 : 0); }); return h;
+  };
+  B.urutRak = function (h) { return Object.keys(h).sort(function (a, b) { return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }); }); };
+  B.pilihanRak = function (id) { return '<datalist id="' + id + '">' + B.urutRak(B.semuaRak()).map(function (r) { return '<option value="' + esc(r) + '">'; }).join('') + '</datalist>'; };
+  B.simpanRak = function (isi) { return T('rak.simpan', isi, { sesudah: B.sesudah(), lengkap: true }).then(function (res) { Katalog.terimaSesudah(res); return res.data; }, function (er) { throw new Error(B.pesanVersi(er)); }); };
+  B.tambahRak = function (teks) { return B.simpanRak({ tambah: String(teks || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean) }); };
+  B.kelolaRak = function (setelah) {
+    if (!B.online()) return;
+    Modal.buka({
+      judul: 'Nomor rak', isi: '<form id="rkBaru" class="rk-baru"><input class="input" id="rkIsi" placeholder="mis. A-1, A-2, B-1" maxlength="600" autocomplete="off" aria-label="Nomor rak baru"><button class="btn utama">' + ik('plus', 's') + 'Tambah</button></form><div class="mini redup" style="margin-top:6px">Namanya bebas. Pisahkan dengan koma untuk menambah beberapa rak sekaligus.</div><div id="rkL" style="margin-top:14px"></div>',
+      saatTutup: function () { if (setelah) setelah(); },
+      saatBuka: function (lp) {
+        var L = lp.querySelector('#rkL'), isi = lp.querySelector('#rkIsi'), f = lp.querySelector('#rkBaru');
+        function gambar() {
+          var h = B.semuaRak(), R = B.urutRak(h);
+          L.innerHTML = R.length ? '<div class="daftar">' + R.map(function (r) { return '<div class="daftar-i"><div class="tengah"><b>' + esc(r) + '</b><small>' + (h[r] ? Fmt.angka(h[r]) + ' produk' : 'belum ada produk') + '</small></div><button class="btn kecil" data-ganti="' + esc(r) + '">' + ik('pencil', 's') + 'Ganti nama</button>' + (h[r] ? '' : '<button class="btn kecil ikon" data-hapus="' + esc(r) + '" aria-label="Hapus rak ' + esc(r) + '">' + ik('trash-2', 's') + '</button>') + '</div>'; }).join('') + '</div>' : '<div class="kosong kecil">Belum ada nomor rak.</div>';
+        }
+        gambar();
+        f.onsubmit = function (e) { e.preventDefault(); var b = f.querySelector('button'); if (!isi.value.trim() || !B.online()) return; Form.sibuk(b, true); B.tambahRak(isi.value).then(function () { Form.sibuk(b, false); isi.value = ''; gambar(); isi.focus(); }).catch(function (er) { Form.sibuk(b, false); Toast.galat(er.message); }); };
+        L.onclick = function (e) {
+          var h = e.target.closest('[data-hapus]'), g = e.target.closest('[data-ganti]');
+          if (h && B.online()) { Form.sibuk(h, true); B.simpanRak({ hapus: h.dataset.hapus }).then(gambar).catch(function (er) { Form.sibuk(h, false); Toast.galat(er.message); }); }
+          if (g) {
+            var r = g.dataset.ganti, bs = g.closest('.daftar-i'); bs.innerHTML = '<form class="rk-baru"><input class="input" maxlength="20" value="' + esc(r) + '" aria-label="Nama baru rak ' + esc(r) + '"><button class="btn utama kecil">Simpan</button></form>';
+            var fm = bs.querySelector('form'), x = fm.querySelector('input'); x.select();
+            fm.onsubmit = function (ev) { ev.preventDefault(); if (x.value.trim() === r) return gambar(); if (!B.online()) return; var bt = fm.querySelector('button'); Form.sibuk(bt, true); B.simpanRak({ dari: r, ke: x.value }).then(function () { gambar(); Toast.sukses('Nomor rak diganti. Produknya ikut pindah.'); }).catch(function (er) { Form.sibuk(bt, false); Toast.galat(er.message); }); };
+          }
+        };
+        setTimeout(function () { isi.focus(); }, 60);
+      }
+    });
+  };
+
   /* ---------- Input stok (barang masuk, banyak baris sekaligus) ---------- */
   /* Data yang diminta kembali bersama aksi simpan: katalog + data halaman yang sedang terbuka → layar terbarui tanpa panggilan ke-2 */
   B.sesudah = function (tambahan) {
     var k = Router.kini, muat = k && k.def && k.def.muat ? k.def.muat(k.ctx.q || {}) : [];
-    return Katalog.SESUDAH.concat(tambahan || [], muat).slice(0, 6);
+    return Katalog.sesudah().concat(tambahan || [], muat).slice(0, 6);
   };
 
   // opsi: { supplier_id, faktur: true } — dari menu Supplier ("Terima barang + faktur")
@@ -503,7 +559,10 @@ var Barang = (function () {
           // ketentuan server diperiksa di sini juga, supaya kiriman offline tidak ditolak belakangan
           var hr = Fmt.hariIni(), salah = f.item.map(function (x) { var pr = Katalog.produk(x.produk_id), n = pr ? pr.nama : ''; return !(+x.qty > 0) ? n + ': isi jumlah.' : x.ed && x.ed <= hr ? n + ': ED sudah lewat, barang tidak boleh diterima.' : !x.ed && ['Alkes', 'Lainnya'].indexOf(pr && pr.gol) < 0 ? n + ': isi tanggal kedaluwarsa.' : x.ed && !x.no_batch.trim() ? n + ': isi nomor batch.' : ''; }).filter(Boolean);
           if (!f.item.length || salah.length) { Form.sibuk(btn, false); g.textContent = salah.join('\n') || 'Tambahkan minimal satu barang.'; g.hidden = false; return; }
-          Antrean.kirim('stok.masuk', f, { sesudah: B.sesudah(), label: 'Stok masuk · ' + f.item.length + ' barang' }).then(function (res) {
+          // v1.14.0: input stok biasa langsung tertutup, pengirimannya di latar. Faktur, SP, dan hasil foto tetap menunggu jawaban server.
+          var latar = !cbF.checked && !opsi.dariSP && !H && !opsi.isian && navigator.onLine !== false && Antrean.bisaAntre(); if (latar) m.tutup();
+          Antrean.kirim('stok.masuk', f, { sesudah: B.sesudah(), label: 'Stok masuk · ' + f.item.length + ' barang', latar: latar, pesanOk: function (d) { return 'Stok masuk tersimpan (' + d.referensi + ', ' + d.baris + ' barang).'; } }).then(function (res) {
+            if (res.latar) { if (opsi.setelah) opsi.setelah({}); return; }
             if (res.antre) { m.tutup(); Toast.sukses('Stok masuk disimpan di perangkat. Terkirim otomatis saat online.'); if (opsi.setelah) opsi.setelah({}); return; }
             Katalog.terimaSesudah(res); m.tutup();
             Toast.sukses('Stok masuk tersimpan (' + res.data.referensi + ', ' + res.data.baris + ' barang)' + (res.data.faktur_id ? ' · faktur ' + Fmt.rp(res.data.faktur_total) + ' tercatat' : '') + (res.data.sp_diterima ? ' · SP ditandai diterima' : '') + '.');
@@ -600,6 +659,8 @@ var Barang = (function () {
     });
   };
 
+  B.idBaru = function () { return 'c-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); };
+  B.pesanVersi = function (er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.9. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; };
   /* ---------- Koreksi stok (v1.12.0): jendelanya dimuat saat dibutuhkan ---------- */
   B.koreksi = function (pid) { return Skrip.muat('js/hal/koreksi.js').then(function () { KoreksiStok.buka(pid); }).catch(function (er) { Toast.galat(er.message); }); };
 

@@ -132,8 +132,11 @@ CC.daftar('sinyal.tunggu', {
     var r = CC.env.sinyal.tunggu(CC.teks(p.v, 20), Math.min(25, Math.max(0, CC.angka(p.tahan)))), lama = p.t || {};
     var ubah = p.v ? Object.keys(r.t).filter(function (k) { return r.t[k] !== lama[k]; }) : [], o = { v: r.v, t: r.t, ubah: ubah };
     if (ubah.indexOf('Produk') > -1 || ubah.indexOf('Batch') > -1) {
-      if (r.pids && r.pids.length <= 150) o.stok = CC.potonganStok_(CC.peranKatalog_(ctx.user), r.pids); else o.penuh = true;
+      if (r.pids && r.pids.length <= 150) { if (!p.kat) o.stok = CC.potonganStok_(CC.peranKatalog_(ctx.user), r.pids); } else o.penuh = true;
     }
+    // v1.14.0: perubahan produk / satuan / kategori / supplier juga dikirim sebagai potongan, tidak perlu mengunduh ulang katalog
+    if (p.kat && CC.env.versiTab && !o.penuh && r.pids && ['Produk', 'Batch', 'Satuan_Konversi', 'Kategori', 'Supplier', 'Pengaturan'].some(function (t) { return ubah.indexOf(t) > -1; }))
+      o.kat = CC.katalogUbahan_(CC.peranKatalog_(ctx.user), r.pids, { P: lama.Produk, B: lama.Batch, S: lama.Satuan_Konversi, K: lama.Kategori, U: lama.Supplier, A: lama.Pengaturan });
     return o;
   }
 });

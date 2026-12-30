@@ -15,7 +15,7 @@ var Mutasi = (function () {
   function refBaru() { return 'MUT-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(); }
   function kirim(dari, ke, item, catatan, btn) {
     Form.sibuk(btn, true, 'Memindah…');
-    var sesudah = Katalog.SESUDAH.concat([['mutasi.data', {}]]), iM = sesudah.length - 1;
+    var sesudah = Katalog.sesudah().concat([['mutasi.data', {}]]), iM = sesudah.length - 1;
     return Antrean.kirim('stok.mutasi', { dari: dari, ke: ke, item: item, catatan: catatan || '', ref: refBaru() }, { sesudah: sesudah, label: 'Mutasi ' + LOK[dari] + ' → ' + LOK[ke] + ' · ' + item.length + ' obat' }).then(function (res) {
       if (res.antre) { Toast.sukses('Mutasi disimpan di perangkat. Terkirim otomatis saat online.'); return res; }
       Katalog.terimaSesudah(res);

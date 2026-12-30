@@ -7,24 +7,32 @@
  *   LembarOpname.susun(o) — murni: daftar kelompok & baris (dipakai cetak, PDF, Excel, dan uji)
  * ===================================================================== */
 var LembarOpname = (function () {
-  var KUNCI = 'alamin_lembar_opname', TANPA = 'Tanpa rak';
+  var KUNCI = 'alamin_lembar_opname', TANPA = 'Tanpa rak', BARIS_TULIS = 20;
   function banding(a, b) { return String(a).localeCompare(String(b), 'id', { numeric: true, sensitivity: 'base' }); }
-  function bawaan() { var o = {}; try { o = JSON.parse(localStorage.getItem(KUNCI) || '{}'); } catch (e) { } return Object.assign({ urut: 'kategori', kat: '', rak: '', batch: true, stok: false, kosong: true }, o, { kat: '', rak: '' }); }
+  function bawaan() { var o = {}; try { o = JSON.parse(localStorage.getItem(KUNCI) || '{}'); } catch (e) { } return Object.assign({ urut: 'kategori', kat: '', rak: '', batch: true, stok: false, kosong: true }, o, { kat: '', rak: [] }); }
   function ingat(o) { try { localStorage.setItem(KUNCI, JSON.stringify({ urut: o.urut, batch: o.batch, stok: o.stok, kosong: o.kosong })); } catch (e) { } }
-  function rakUtama(p) { return p.rak ? String(p.rak).split('-')[0].trim() : TANPA; }
+  /* v1.14.0: rak dipilih per nomor (A-1, A-2, B-1, …), dikelompokkan menurut hurufnya */
+  function rakPenuh(p) { return p.rak ? String(p.rak).trim() : TANPA; }
+  function hurufRak(r) { return r === TANPA ? TANPA : (String(r).match(/^[^\d\s-]+/) || [String(r).split('-')[0].trim()])[0].toUpperCase(); }
 
   /* o: { urut: 'kategori'|'rak', kat, rak, batch, stok, kosong } → { grup: [{ judul, baris: [...] }], n, nBaris } */
   function susun(o) {
     var K = {}; Katalog.kategori().forEach(function (k) { K[k.id] = k.nama; });
-    var P = Katalog.semua().filter(function (p) { return p.aktif && (!o.kat || p.kat === o.kat) && (!o.rak || rakUtama(p) === o.rak) && (o.kosong || p.stok > 0); });
+    var pilih = null; if (o.rak && o.rak.length) { pilih = {}; [].concat(o.rak).forEach(function (r) { pilih[r] = 1; }); }
+    var P = Katalog.semua().filter(function (p) { return p.aktif && (!o.kat || p.kat === o.kat) && (!pilih || pilih[rakPenuh(p)]) && (o.kosong || p.stok > 0); });
     var G = {}, n = 0;
     P.forEach(function (p) {
-      var kat = K[p.kat] || 'Tanpa kategori', rak = rakUtama(p), judul = o.urut === 'rak' ? [rak === TANPA ? TANPA : 'Rak ' + rak, kat] : [kat, rak === TANPA ? TANPA : 'Rak ' + rak];
+      var kat = K[p.kat] || 'Tanpa kategori', rak = rakPenuh(p), judul = o.urut === 'rak' ? [rak === TANPA ? TANPA : 'Rak ' + rak, kat] : [kat, rak === TANPA ? TANPA : 'Rak ' + rak];
       var g = G[judul.join('|')] = G[judul.join('|')] || { a: judul[0], b: judul[1], akhir: rak === TANPA, p: [] }; g.p.push(p);
+    });
+    if (pilih) Object.keys(pilih).forEach(function (r) {                 // v1.14.0: rak yang belum ada obatnya → lembar kosong untuk ditulis tangan
+      if (r === TANPA || Katalog.semua().some(function (p) { return p.aktif && rakPenuh(p) === r; })) return;
+      G['#' + r] = { a: 'Rak ' + r, b: 'belum ada data obat', akhir: false, p: [], tulis: r };
     });
     var grup = Object.keys(G).map(function (k) { return G[k]; }).sort(function (x, y) { return (o.urut === 'rak' ? x.akhir - y.akhir : 0) || banding(x.a, y.a) || (x.akhir - y.akhir) || banding(x.b, y.b); });
     grup.forEach(function (g) {
       g.judul = g.a + ' · ' + g.b; g.baris = [];
+      if (g.tulis) for (var z = 0; z < BARIS_TULIS; z++) g.baris.push({ no: '', kode: '', nama: '', rak: '', satuan: '', isi: '', batch: '', ed: '', lok: '', sistem: '', qty: '', dasar: '' });
       g.p.sort(function (x, y) { return banding(x.rak || '', y.rak || '') || banding(x.nama, y.nama); }).forEach(function (p, i) {
         var B = Katalog.batch(p.id).filter(function (b) { return b.sisa > 0 || (o.kosong && b.sisa < 0); }), satuan = Barang.satuanTurun(p).map(function (s) { return s[0]; }).join(' / ');
         var dasar = { no: ++n, kode: p.kode || '', nama: p.nama, rak: p.rak || '', satuan: satuan, isi: Barang.satuanTurun(p).slice(0, -1).map(function (s) { return '1 ' + s[0] + ' = ' + Fmt.angka(s[1]) + ' ' + p.dasar; }).join(', '), batch: '', ed: '', lok: '', sistem: Barang.rincian(p, p.stok), qty: p.stok, dasar: p.dasar };
@@ -45,7 +53,7 @@ var LembarOpname = (function () {
   function toko() { return (Sesi.boot && Sesi.boot.toko) || {}; }
   function ket(o) {
     var k = Katalog.kategori().filter(function (x) { return x.id === o.kat; })[0];
-    return [k ? 'Kategori ' + k.nama : 'Semua kategori', o.rak ? (o.rak === TANPA ? TANPA : 'Rak ' + o.rak) : 'Semua rak'].join(' · ');
+    return [k ? 'Kategori ' + k.nama : 'Semua kategori', o.rak && o.rak.length ? (o.rak.length > 8 ? o.rak.length + ' rak terpilih' : 'Rak ' + o.rak.map(function (r) { return r === TANPA ? '(tanpa rak)' : r; }).join(', ')) : 'Semua rak'].join(' · ');
   }
 
   /* ---------- HTML A4 untuk dicetak (kepala tabel berulang di tiap halaman) ---------- */
@@ -63,7 +71,7 @@ var LembarOpname = (function () {
       '<header><div><h1>Lembar Stok Opname</h1><p>' + esc(ket(o)) + ' · ' + Fmt.angka(d.n) + ' barang</p></div><div style="text-align:right"><b>' + esc(t.nama_apotek || (Tema.b && Tema.b.namaApp) || 'Apotek') + '</b><p>Dicetak ' + esc(Fmt.tgl(Fmt.hariIni())) + (Sesi.me ? ' oleh ' + esc(Sesi.me.nama) : '') + '</p></div></header>' +
       '<div class="isian"><span>Tanggal hitung:</span><span>Petugas hitung:</span><span>Pemeriksa:</span></div>' +
       d.grup.map(function (g) {
-        return '<table><colgroup>' + kol.map(function (k) { return '<col style="width:' + (k[2] / tot * 100).toFixed(2) + '%">'; }).join('') + '</colgroup><thead><tr><th class="grup" colspan="' + kol.length + '">' + esc(g.judul) + ' (' + g.p.length + ')</th></tr><tr>' + kol.map(function (k) { return '<th>' + k[0] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        return '<table><colgroup>' + kol.map(function (k) { return '<col style="width:' + (k[2] / tot * 100).toFixed(2) + '%">'; }).join('') + '</colgroup><thead><tr><th class="grup" colspan="' + kol.length + '">' + esc(g.judul) + ' (' + (g.tulis ? 'isi tangan' : g.p.length) + ')</th></tr><tr>' + kol.map(function (k) { return '<th>' + k[0] + '</th>'; }).join('') + '</tr></thead><tbody>' +
           g.baris.map(function (b) { return '<tr' + (b.lanjut ? ' class="lanjut"' : '') + '>' + isiBaris(o, b).map(function (v, i) { return '<td' + (i ? '' : ' class="no"') + '>' + esc(v) + (i === 1 && b.isi ? '<small>' + esc(b.isi) + '</small>' : '') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
       }).join('') + '<footer><div><i></i>Petugas hitung</div><div><i></i>Pemeriksa</div><div><i></i>Apoteker</div></footer></body></html>';
   }
@@ -79,7 +87,7 @@ var LembarOpname = (function () {
     var t = toko(), K = kolom(o).map(function (k) { return [k[0], 't', k[2]]; });
     return { jenis: 'opname', judul: 'Lembar Stok Opname', periode: { dari: Fmt.hariIni(), sampai: Fmt.hariIni(), label: ket(o) }, ringkasan: [], catatan: [], dibuat: Fmt.hariIni() + ' ' + new Date().toTimeString().slice(0, 5), oleh: Sesi.me ? Sesi.me.nama : '',
       toko: { nama: t.nama_apotek || (Tema.b && Tema.b.namaApp) || 'Apotek', alamat: t.alamat || '', telepon: t.telepon || '', sia: t.no_sia || '', apoteker: t.apoteker ? 'Apoteker: ' + t.apoteker : '', logo: Tema.b && Tema.b.logo }, garisIsi: true,
-      tabel: d.grup.map(function (g) { return { judul: g.judul + ' (' + g.p.length + ')', kolom: K, baris: g.baris.map(function (b) { return isiBaris(o, b).map(String); }), total: null }; }) };
+      tabel: d.grup.map(function (g) { return { judul: g.judul + ' (' + (g.tulis ? 'isi tangan' : g.p.length) + ')', kolom: K, baris: g.baris.map(function (b) { return isiBaris(o, b).map(String); }), total: null }; }) };
   }
   function laporanExcel(o, d) {      // satu lembar yang bisa disaring; stok sistem & jumlah fisik berupa angka satuan terkecil
     var L = laporan(o, d), kol = [['No', 'n', 6], ['Kategori & rak', 't', 28], ['Kode', 't', 13], ['Nama obat / alkes', 't', 34], ['Rak', 't', 9]].concat(o.batch ? [['No. batch', 't', 16], ['Kedaluwarsa', 'd', 13], ['Lokasi', 't', 10]] : [], [['Satuan hitung', 't', 13]], o.stok ? [['Stok sistem', 'n', 12]] : [], [['Jumlah fisik', 'n', 13], ['Catatan', 't', 24]]), i = 0, baris = [];
@@ -89,15 +97,22 @@ var LembarOpname = (function () {
 
   function buka() {
     if (!Katalog.siap) { Toast.info('Daftar obat belum selesai diunduh. Coba beberapa detik lagi.'); return; }
-    var o = bawaan(), raks = {}; Katalog.semua().forEach(function (p) { if (p.aktif) raks[rakUtama(p)] = 1; });
-    var R = Object.keys(raks).sort(function (a, b) { return (a === TANPA) - (b === TANPA) || banding(a, b); });
+    var o = bawaan(), raks, R, HR;
+    function hitungRak() {                                             // nomor rak = yang dipakai produk + buatan sendiri
+      raks = Barang.semuaRak(); var tanpa = Katalog.semua().filter(function (p) { return p.aktif && !p.rak; }).length; if (tanpa) raks[TANPA] = tanpa;
+      R = Object.keys(raks).sort(function (a, b) { return (a === TANPA) - (b === TANPA) || banding(a, b); }); HR = [];
+      R.forEach(function (r) { var h = hurufRak(r), g = HR.filter(function (x) { return x.h === h; })[0]; if (!g) HR.push(g = { h: h, r: [] }); g.r.push(r); });
+      o.rak = o.rak.filter(function (r) { return raks[r] !== undefined; });
+    }
+    hitungRak();
     var saklar = function (id, judul, sub) { return '<label class="baris-atur" style="cursor:pointer"><span class="ket"><b>' + judul + '</b><small>' + sub + '</small></span><span class="saklar"><input type="checkbox" data-o="' + id + '"' + (o[id] ? ' checked' : '') + '><span></span></span></label>'; };
     Modal.buka({
       judul: 'Cetak lembar stok opname', laci: true,
       isi: '<p class="redup kecil" style="margin-bottom:14px">Daftar obat dan alat kesehatan untuk dihitung manual di rak. Setelah dihitung, masukkan angkanya di <b>Inventori › Stok Opname</b> agar selisihnya muncul.</p>' +
         '<div class="medan"><label>Kelompokkan menurut</label><div class="segmen penuh" id="loUrut"><button type="button" data-v="kategori">Kategori, lalu rak</button><button type="button" data-v="rak">Rak, lalu kategori</button></div></div>' +
-        '<div class="baris-2"><div class="medan"><label for="loKat">Kategori</label><select class="input" id="loKat"><option value="">Semua kategori</option>' + Katalog.kategori().map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.nama) + '</option>'; }).join('') + '</select></div>' +
-        '<div class="medan"><label for="loRak">Rak</label><select class="input" id="loRak"><option value="">Semua rak</option>' + R.map(function (r) { return '<option value="' + esc(r) + '">' + (r === TANPA ? TANPA : 'Rak ' + esc(r)) + '</option>'; }).join('') + '</select></div></div>' +
+        '<div class="medan"><label for="loKat">Kategori</label><select class="input" id="loKat"><option value="">Semua kategori</option>' + Katalog.kategori().map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.nama) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="medan"><label>Rak <span class="redup" id="loRakKet"></span></label>' + '<div class="lo-rak" id="loRak"></div><div class="bantu">Boleh pilih lebih dari satu. Ketuk hurufnya untuk memilih semua nomor di rak itu. Rak yang belum ada obatnya dicetak kosong ' + BARIS_TULIS + ' baris untuk ditulis tangan.</div>' +
+          '<div class="lo-rak-kaki"><div class="rk-baru"><input class="input" id="loRakBaru" placeholder="Tambah rak, mis. A-1, A-2" maxlength="600" autocomplete="off" aria-label="Tambah nomor rak"><button type="button" class="btn" id="loRakTambah">' + ik('plus', 's') + 'Tambah</button></div><button type="button" class="btn ikon" id="loRakKelola" title="Ganti nama atau hapus nomor rak" aria-label="Kelola nomor rak">' + ik('pencil', 's') + '</button></div></div>' +
         saklar('batch', 'Rinci per batch', 'Satu baris per nomor batch dan tanggal kedaluwarsa, sama seperti isian Stok Opname.') +
         saklar('stok', 'Tampilkan stok sistem', 'Matikan agar petugas menghitung tanpa melihat angka di sistem.') +
         saklar('kosong', 'Sertakan barang yang stoknya 0', 'Berguna untuk menemukan barang yang ternyata masih ada di rak.') +
@@ -107,12 +122,35 @@ var LembarOpname = (function () {
         var d, seg = lp.querySelector('#loUrut');
         var segar = function () {
           d = susun(o); $$('button', seg).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === o.urut); });
-          lp.querySelector('#loRingkas').innerHTML = d.n ? '<b>' + Fmt.angka(d.n) + ' barang</b> dalam ' + Fmt.angka(d.grup.length) + ' kelompok, ' + Fmt.angka(d.nBaris) + ' baris<ul>' + d.grup.slice(0, 6).map(function (g) { return '<li><span>' + esc(g.judul) + '</span><b>' + g.p.length + '</b></li>'; }).join('') + (d.grup.length > 6 ? '<li class="redup">dan ' + (d.grup.length - 6) + ' kelompok lain</li>' : '') + '</ul>' : 'Tidak ada barang pada pilihan ini.';
-          ['#loExcel', '#loPdf', '#loCetak'].forEach(function (x) { lp.querySelector(x).disabled = !d.n; });
+          lp.querySelector('#loRingkas').innerHTML = d.nBaris ? '<b>' + Fmt.angka(d.n) + ' barang</b> dalam ' + Fmt.angka(d.grup.length) + ' kelompok, ' + Fmt.angka(d.nBaris) + ' baris<ul>' + d.grup.slice(0, 6).map(function (g) { return '<li><span>' + esc(g.judul) + '</span><b>' + (g.tulis ? 'isi tangan' : g.p.length) + '</b></li>'; }).join('') + (d.grup.length > 6 ? '<li class="redup">dan ' + (d.grup.length - 6) + ' kelompok lain</li>' : '') + '</ul>' : 'Tidak ada barang pada pilihan ini.';
+          ['#loExcel', '#loPdf', '#loCetak'].forEach(function (x) { lp.querySelector(x).disabled = !d.nBaris; });
         };
         seg.onclick = function (e) { var b = e.target.closest('button'); if (b) { o.urut = b.dataset.v; ingat(o); segar(); } };
         lp.querySelector('#loKat').onchange = function (e) { o.kat = e.target.value; segar(); };
-        lp.querySelector('#loRak').onchange = function (e) { o.rak = e.target.value; segar(); };
+        var kr = lp.querySelector('#loRak');
+        function gambarRak() {
+          kr.innerHTML = '<div class="lo-rak-b"><button type="button" class="chip-pilih" data-r="*">Semua rak</button></div>' + HR.map(function (g) {
+            return '<div class="lo-rak-b">' + (g.h === TANPA ? '' : '<button type="button" class="lo-huruf" data-h="' + esc(g.h) + '" title="Pilih semua rak ' + esc(g.h) + '">' + esc(g.h) + '</button>') + g.r.map(function (r) { return '<button type="button" class="chip-pilih" data-r="' + esc(r) + '">' + esc(r) + ' <span>' + Fmt.angka(raks[r]) + '</span></button>'; }).join('') + '</div>'; }).join('');
+          tandai();
+        }
+        function tandai() {
+          lp.querySelector('#loRakKet').textContent = o.rak.length ? '· ' + o.rak.length + ' dipilih' : '';
+          $$('[data-r]', kr).forEach(function (b) { b.classList.toggle('aktif', b.dataset.r === '*' ? !o.rak.length : o.rak.indexOf(b.dataset.r) > -1); });
+          $$('[data-h]', kr).forEach(function (b) { b.classList.toggle('aktif', HR.filter(function (g) { return g.h === b.dataset.h; })[0].r.every(function (r) { return o.rak.indexOf(r) > -1; })); });
+        }
+        kr.onclick = function (e) {
+          var b = e.target.closest('[data-r],[data-h]'); if (!b) return;
+          if (b.dataset.h) { var L = HR.filter(function (g) { return g.h === b.dataset.h; })[0].r, penuh = L.every(function (r) { return o.rak.indexOf(r) > -1; }); o.rak = o.rak.filter(function (r) { return L.indexOf(r) < 0; }).concat(penuh ? [] : L); }
+          else if (b.dataset.r === '*') o.rak = []; else { var i = o.rak.indexOf(b.dataset.r); if (i > -1) o.rak.splice(i, 1); else o.rak.push(b.dataset.r); }
+          o.rak.sort(function (x, y) { return R.indexOf(x) - R.indexOf(y); }); tandai(); segar();
+        };
+        gambarRak();
+        lp.querySelector('#loRakTambah').onclick = function () {
+          var b = this, i = lp.querySelector('#loRakBaru'), lama = R.slice(); if (!i.value.trim()) return i.focus(); if (!Barang.online()) return;
+          Form.sibuk(b, true); Barang.tambahRak(i.value).then(function () { Form.sibuk(b, false); i.value = ''; hitungRak(); o.rak = o.rak.concat(R.filter(function (r) { return lama.indexOf(r) < 0; })).sort(banding); gambarRak(); segar(); }).catch(function (er) { Form.sibuk(b, false); Toast.galat(er.message); });
+        };
+        lp.querySelector('#loRakBaru').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); lp.querySelector('#loRakTambah').click(); } };
+        lp.querySelector('#loRakKelola').onclick = function () { Barang.kelolaRak(function () { hitungRak(); gambarRak(); segar(); }); };
         lp.addEventListener('change', function (e) { var k = e.target.dataset && e.target.dataset.o; if (k) { o[k] = e.target.checked; ingat(o); segar(); } });
         lp.querySelector('#loCetak').onclick = function () { var b = this; Form.sibuk(b, true, 'Menyiapkan…'); cetak(o, d).then(function () { Form.sibuk(b, false); }); };
         var ekspor = function (b, fn) { Form.sibuk(b, true, 'Membuat…'); Skrip.muat('js/hal/ekspor.js').then(fn).then(function (r) { Form.sibuk(b, false); Toast.sukses('Diunduh: ' + r.nama); }).catch(function (er) { Form.sibuk(b, false); Toast.galat('Gagal membuat berkas: ' + er.message); }); };

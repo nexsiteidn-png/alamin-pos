@@ -1,18 +1,19 @@
 /* =====================================================================
- * ALAMIN POS — Service Worker (PWA) · v1.13.0
+ * ALAMIN POS — Service Worker (PWA) · v1.14.0
  *  - Aset aplikasi & halaman: SELALU dari perangkat dulu → buka instan, tidak menunggu internet, tetap jalan offline.
  *  - Berkas berversi (?v=) tidak diunduh ulang; hanya config.js & index.html yang diperiksa di latar.
  *  - API Google Apps Script & login Google: TIDAK PERNAH di-cache.
  *  - Push notification: tampil di panel notifikasi walau aplikasi ditutup; ditekan → buka halaman terkait.
  * Naikkan VERSI setiap rilis agar perangkat mengambil berkas terbaru.
  * ===================================================================== */
-var VERSI = 'alamin-1.13.0', V = '?v=1.13.0';
+var VERSI = 'alamin-1.14.0', V = '?v=1.14.0';
 var JS = ['config', 'inti/ikon', 'inti/util', 'inti/tema', 'inti/api', 'inti/router', 'inti/shell', 'inti/offline', 'inti/sinyal', 'inti/latar-dash', 'inti/push', 'inti/app',
   'hal/login', 'hal/dashboard', 'hal/grafik', 'hal/pengaturan', 'hal/monitoring', 'hal/segera', 'hal/barang', 'hal/library', 'hal/lembar-opname', 'hal/inventori', 'hal/koreksi', 'hal/cekstok', 'logika/hitung', 'hal/struk', 'hal/kasir',
   'hal/retur', 'hal/riwayat', 'hal/suratpesanan', 'hal/cek', 'vendor/qrcode', 'hal/supplier', 'hal/pelanggan', 'hal/pengeluaran', 'hal/fotofaktur', 'hal/editor-foto', 'hal/ekspor', 'hal/laporan', 'hal/mutasi', 'hal/kas', 'logika/impor', 'hal/baca-excel', 'hal/impor'];
 var INTI = ['./index.html', './manifest.webmanifest', './css/app.css' + V].concat(JS.map(function (x) { return './js/' + x + '.js' + V; }), [
   './fonts/inter-var.woff2', './fonts/urbanist-600.woff2', './fonts/urbanist-700.woff2', './fonts/urbanist-800.woff2',
-  './img/logo.png', './img/icon-192.png', './img/lencana.png', './img/favicon.png', './img/latar-daun-lebar.webp', './img/latar-apotek-etalase.webp', './img/logo-masuk.webp', './img/latar-masuk-lebar.webp', './img/latar-masuk-tegak.webp', './img/apple-touch-icon.png']);
+  './img/logo.png', './img/icon-192.png', './img/lencana.png', './img/favicon.png', './img/latar-daun-lebar.webp', './img/latar-apotek-etalase.webp', './img/logo-masuk.webp', './img/latar-masuk-lebar.webp', './img/latar-masuk-tegak.webp', './img/apple-touch-icon.png', './img/stempel-habis.webp'],
+  ['semua', 'diskon', 'favorit', 'umum', 'sirup', 'tablet', 'salep', 'alkes', 'supositoria', 'tetes', 'injeksi', 'nonobat', 'nasal', 'inhalasi', 'vitamin', 'herbal', 'bayi', 'bebas', 'terbatas', 'keras', 'p3k', 'lain'].map(function (x) { return './img/kategori/' + x + '.webp'; }));
 var FOTO = []; for (var i = 1; i <= 29; i++) FOTO.push('./img/produk/p' + ('00' + i).slice(-3) + '.webp');            // foto produk contoh: ikut tersedia offline
 var JANGAN_CACHE = /script\.google\.com|script\.googleusercontent\.com|accounts\.google\.com|oauth2\.googleapis\.com|googleapis\.com/;
 

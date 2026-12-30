@@ -82,6 +82,7 @@
     return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
   }
   CC.env = {
+    versiTab: function () { return null; },
     mode: 'demo', db: db,
     now: function () { return new Date(); },
     uuid: function () { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36); },

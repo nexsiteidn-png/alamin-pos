@@ -688,7 +688,7 @@
       f.onsubmit = function (e) {
         e.preventDefault();
         var persen = {}; $$('[data-gol]', f).forEach(function (i) { if (i.value.trim() !== '') persen[i.dataset.gol] = +i.value; });
-        simpanForm(f, f.querySelector('[type=submit]'), 'niaga.simpan', { persen: persen, tempo: f.tempo.value, lokasi: f.lokasi.value }, Katalog.SESUDAH.concat([['niaga.setelan', {}]]), 'Harga golongan & piutang tersimpan.')
+        simpanForm(f, f.querySelector('[type=submit]'), 'niaga.simpan', { persen: persen, tempo: f.tempo.value, lokasi: f.lokasi.value }, Katalog.sesudah().concat([['niaga.setelan', {}]]), 'Harga golongan & piutang tersimpan.')
           .then(function (res) { Katalog.terimaSesudah(res); }).catch(function () { });
       };
     });
