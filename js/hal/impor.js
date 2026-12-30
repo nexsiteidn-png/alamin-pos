@@ -18,14 +18,15 @@ var Impor = (function () {
   function wajibKurang() { return J().kolom.filter(function (k) { return k[2] && S.peta[k[0]] === undefined; }).map(function (k) { return k[1]; }); }
 
   function hitung() {
-    var b = lembar().baris, h = CC.imporSusun(S.jenis, b.slice(S.kepala + 1), S.peta, S.kepala + 2, { golongan: S.gol, satuan: S.satuan });
-    var idx = CC.imporIndeks(S.jenis, S.siap.ada.map(function (r) { return { id: r[0], nama: r[1], kode: r[2], barcode: r[3], hp: r[4], isi: r[5] }; }));
-    var n = { baru: 0, ada: 0, contoh: 0, stok: 0, stokTetap: 0, batch: 0, tanpaEd: 0, lewatEd: 0, nilai: 0, gol: {} }, hari = Fmt.hariIni();
+    var b = lembar().baris, h = CC.imporSusun(S.jenis, b.slice(S.kepala + 1), S.peta, S.kepala + 2, { golongan: S.gol, satuan: S.satuan, tanpaHarga: S.tanpaHarga });
+    var idx = CC.imporIndeks(S.jenis, S.siap.ada.map(function (r) { return { id: r[0], nama: r[1], kode: r[2], barcode: r[3], hp: r[4], isi: r[5], kosongHarga: r[6] }; }));
+    var n = { baru: 0, ada: 0, contoh: 0, stok: 0, stokTetap: 0, batch: 0, tanpaEd: 0, lewatEd: 0, nilai: 0, gol: {}, isiHarga: 0 }, hari = Fmt.hariIni();
     h.item = h.item.filter(function (x) {
       var a = CC.imporCocok(S.jenis, x, idx);
       if (a && CC.imporContoh_(a.id)) { n.contoh++; h.galat.push({ no: x.no[0], nama: x.nama, pesan: 'Sama dengan data contoh "' + a.nama + '".' }); return false; }
       x._ada = a ? a.nama : ''; if (a) n.ada++; else n.baru++;
       if (S.jenis === 'produk') {
+        if (a && a.kosongHarga && !x.tanpa) n.isiHarga++;
         if (!a) n.gol[x.gol || ''] = (n.gol[x.gol || ''] || 0) + 1;
         if (S.stok && x.batch.length) {
           if (a && a.isi) { n.stokTetap++; x._tetap = true; }
@@ -67,6 +68,7 @@ var Impor = (function () {
         return '<div class="im-kol' + (i === undefined ? k[2] ? ' kurang' : ' kosongan' : '') + '"><label for="imK_' + k[0] + '">' + esc(k[1]) + (k[2] ? ' <em>wajib</em>' : '') + '</label><select class="input" id="imK_' + k[0] + '" data-kol="' + k[0] + '"><option value="">' + (k[2] ? 'Pilih kolom…' : 'Tidak ada') + '</option>' +
           opsi.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === i ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select><small>' + (c ? 'Contoh isi: ' + esc(c.slice(0, 50)) : i === undefined ? '' : 'Kolom ini kosong') + '</small></div>';
       }).join('') + '</div>' +
+      (S.jenis === 'produk' && S.peta.harga_jual === undefined ? status('waspada', 'Kolom harga jual tidak ditemukan', 'Barang dan stoknya tetap bisa dimasukkan, tetapi belum bisa dijual sampai harganya diisi. Bila sebenarnya ada, pilih kolomnya di atas.') : '') +
       (S.jenis === 'produk' ? '<p class="redup kecil">Harga dan jumlah stok harus dalam <b>satuan terkecil</b>, misalnya per tablet. Bila stok di sistem lama dicatat per box, ubah dulu di Excel.</p>' : '') +
       '<div class="im-kaki"><span class="kecil ' + (kurang.length ? 'im-merah' : 'redup') + '">' + (kurang.length ? 'Belum dipilih: ' + esc(kurang.join(', ')) + '.' : Fmt.angka(Math.max(0, b.length - S.kepala - 1)) + ' baris akan diperiksa.') + '</span><button class="btn utama" data-aksi="periksaImpor"' + (kurang.length ? ' disabled' : '') + '>Periksa data' + ik('chevron-right', 's') + '</button></div></div>';
   }
@@ -76,7 +78,7 @@ var Impor = (function () {
     if (S.jenis === 'produk') {
       var stok = x.batch.reduce(function (a, b) { return a + b.qty; }, 0), ed = x.batch.map(function (b) { return b.ed; }).filter(Boolean).sort()[0];
       ket = [x.kode, x.kategori, x._ada && x.golDari === 'pilihan' ? '' : x.gol || 'golongan belum dipilih', x.satuan.slice(1).map(function (s) { return '1 ' + s[0] + ' = ' + Fmt.angka(s[1]) + ' ' + x.satuan[0][0] + ' (' + Fmt.rp(s[2]) + ')'; }).join(', ')].filter(Boolean).join(' · ');
-      kanan = '<b>' + Fmt.rp(x.harga) + '</b><small>' + (S.stok && stok ? x._tetap ? 'stok lama tetap' : 'stok ' + Fmt.angka(stok) + ' ' + esc(x.satuan[0][0]) + (ed ? ' · ED ' + Fmt.tgl(ed) : '') : 'tanpa stok') + '</small>';
+      kanan = '<b>' + (x.tanpa ? 'Belum ada harga' : Fmt.rp(x.harga)) + '</b><small>' + (S.stok && stok ? x._tetap ? 'stok lama tetap' : 'stok ' + Fmt.angka(stok) + ' ' + esc(x.satuan[0][0]) + (ed ? ' · ED ' + Fmt.tgl(ed) : '') : 'tanpa stok') + '</small>';
     } else { ket = [x.hp, x.alamat, S.jenis === 'pelanggan' ? x.kategori : x.tempo !== '' ? 'tempo ' + x.tempo + ' hari' : ''].filter(Boolean).join(' · '); kanan = ''; }
     return '<div class="daftar-i im-item"><div class="tengah"><b>' + esc(x.nama) + '</b><small>' + esc(ket) + '</small></div>' + (kanan ? '<div class="im-kanan">' + kanan + '</div>' : '') + '<span class="chip ' + (x._ada ? 'info' : 'sukses') + '">' + (x._ada ? S.ada === 'perbarui' ? 'Diperbarui' : 'Sudah ada' : 'Baru') + '</span></div>';
   }
@@ -92,6 +94,7 @@ var Impor = (function () {
       (h.tanpaGol ? '<div class="medan' + (golKurang ? ' galat' : '') + '" style="margin-top:12px"><label for="imGol">Golongan untuk ' + Fmt.angka(h.tanpaGol) + ' obat yang golongannya kosong</label><select class="input" id="imGol"><option value="">Pilih golongan…</option>' + S.siap.golongan.map(function (g) { return '<option value="' + esc(g[0]) + '"' + (g[0] === S.gol ? ' selected' : '') + '>' + esc(g[1]) + (g[2] ? ' (wajib resep)' : '') + '</option>'; }).join('') + '</select><div class="bantu">Golongan menentukan obat wajib resep. Untuk hasil paling tepat, isi kolom Golongan di Excel. Bisa juga diubah satu per satu di Library.</div></div>' : '') +
       (p && S.peta.satuan === undefined ? '<div class="medan" style="margin-top:12px"><label for="imSat">Satuan terkecil (kolomnya tidak ada di Excel)</label><input class="input" id="imSat" maxlength="20" value="' + esc(S.satuan) + '"></div>' : '') +
       (n.ada ? '<div class="medan" style="margin-top:12px"><label>' + Fmt.angka(n.ada) + ' ' + sat + ' sudah ada di aplikasi</label><div class="segmen penuh"><button type="button" data-ada="lewati" class="' + (S.ada === 'lewati' ? 'aktif' : '') + '">Lewati</button><button type="button" data-ada="perbarui" class="' + (S.ada === 'perbarui' ? 'aktif' : '') + '">Perbarui dari Excel</button></div><div class="bantu">' + (S.ada === 'lewati' ? 'Data di aplikasi tidak diubah.' : p ? 'Harga dan kolom yang terisi di Excel menggantikan data di aplikasi. Kolom kosong tidak menghapus apa pun.' : 'Kolom yang terisi di Excel menggantikan data di aplikasi.') + '</div></div>' : '') +
+      (p && h.tanpaHarga ? saklar('tanpaHarga', 'Masukkan barang yang belum ada harganya', Fmt.angka(h.tanpaHarga) + ' barang. Stoknya masuk, tetapi terkunci di Kasir sampai harga jualnya diisi.', S.tanpaHarga) : '') +
       (p && S.peta.stok !== undefined ? saklar('stok', 'Isi stok awal', n.stokTetap ? Fmt.angka(n.stokTetap) + ' obat sudah punya stok di aplikasi. Stoknya tidak diubah.' : 'Hanya untuk obat yang belum punya stok di aplikasi.', S.stok) +
         (S.stok ? '<div class="medan"><label>Letak stok awal</label><div class="segmen penuh"><button type="button" data-lok="etalase" class="' + (S.lokasi === 'etalase' ? 'aktif' : '') + '">Etalase</button><button type="button" data-lok="gudang" class="' + (S.lokasi === 'gudang' ? 'aktif' : '') + '">Gudang</button></div></div>' : '') : '') +
       saklar('cadang', 'Cadangkan database dulu', 'Salinan disimpan ke Google Drive, jadi keadaan sebelum impor bisa dipulihkan.', S.cadang) +
@@ -110,7 +113,7 @@ var Impor = (function () {
       '<div class="im-ringkas"><span>Ditambahkan</span><b>' + Fmt.angka(t.baru) + '</b><span>Diperbarui</span><b>' + Fmt.angka(t.ubah) + '</b><span>Dilewati karena sudah ada</span><b>' + Fmt.angka(t.lewati) + '</b>' + (S.jenis === 'produk' ? '<span>Stok awal diisi</span><b>' + Fmt.angka(t.stok) + ' obat</b><span>Nilai modal stok</span><b>' + Fmt.rp(t.nilai) + '</b><span>Kategori baru</span><b>' + Fmt.angka(t.kategori) + '</b>' : '') + '<span>Tidak diimpor dari Excel</span><b>' + Fmt.angka(S.hasil.galat.length) + '</b></div>' +
       (t.galat.length ? '<div class="daftar">' + t.galat.slice(0, 30).map(function (x) { return barisPesan(x, 'galat'); }).join('') + '</div>' : '') +
       '<div class="im-kaki">' + (S.hasil.galat.length || t.galat.length ? '<button class="btn" data-aksi="unduhMasalah">' + ik('download', 's') + 'Unduh daftar masalah</button>' : '<button class="btn" data-aksi="ulangImpor">Impor data lain</button>') + '<a class="btn utama" href="#/' + { produk: 'library', pelanggan: 'pelanggan', supplier: 'supplier' }[S.jenis] + '">Lihat ' + { produk: 'Library', pelanggan: 'Pelanggan', supplier: 'Supplier' }[S.jenis] + '</a></div></div>' +
-      (S.jenis === 'produk' ? '<div class="kartu"><h3>Setelah ini</h3><ul class="im-tahu"><li>Cocokkan 10–20 obat secara acak: harga, stok, dan kedaluwarsa.</li><li>Cetak Lembar Opname di Inventori untuk mencocokkan stok fisik.</li><li>Stok hasil impor tercatat sebagai Saldo awal di Kartu Stok, bukan sebagai pembelian.</li></ul></div>' : '');
+      (S.jenis === 'produk' ? '<div class="kartu"><h3>Setelah ini</h3><ul class="im-tahu"><li>Cocokkan 10–20 obat secara acak: harga, stok, dan kedaluwarsa.</li><li>Cetak Lembar Opname di Inventori untuk mencocokkan stok fisik.</li><li>Stok hasil impor tercatat sebagai Saldo awal di Kartu Stok, bukan sebagai pembelian.</li>' + (S.tanpaHarga ? '<li>Isi harga jual: di Library pilih <b>Belum ada harga</b>, atau lengkapi kolom harga di Excel lalu impor lagi.</li>' : '') + '</ul></div>' : '');
   }
 
   /* ------------------------------------------------------------ jalan */
@@ -129,9 +132,14 @@ var Impor = (function () {
       var pas = L.map(function (l, i) { return skor[i] + (nama.test(l.nama) ? 3 : 0); }); pasangLembar(pas.indexOf(Math.max.apply(null, pas))); ke(2);
     }).catch(function (er) { s.baca = false; s.galat = er.message; gambar(); });
   }
+  /* Berkas yang sama sekali tidak berisi harga → tawarkan masuk tanpa harga. Barang di aplikasi yang belum berharga & ada harganya di Excel → langsung mode perbarui. */
+  function siapkanHarga(s) {
+    if (s.jenis !== 'produk') return; var b = s.lembar[s.iLembar].baris, i = s.peta.harga_jual; s.tanpaHarga = i === undefined || !b.slice(s.kepala + 1).some(function (r) { return CC.imporAngka(r[i]) > 0; });
+    if (hitung().n.isiHarga) s.ada = 'perbarui';
+  }
   function periksa(btn) {
     var s = S; Form.sibuk(btn, true, 'Memeriksa…');
-    API.panggil('impor.siap', { jenis: s.jenis }, { baca: true, batasMs: 60000 }).then(function (d) { if (S !== s) return; s.siap = d; s.saring = 'semua'; s.tampil = 15; ke(3); })
+    API.panggil('impor.siap', { jenis: s.jenis }, { baca: true, batasMs: 60000 }).then(function (d) { if (S !== s) return; s.siap = d; siapkanHarga(s); s.saring = 'semua'; s.tampil = 15; ke(3); })
       .catch(function (er) { Form.sibuk(btn, false); Toast.galat(/Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.6. Ikuti Panduan Pembaruan bagian server dulu.' : er.message); });
   }
   function mulai() {

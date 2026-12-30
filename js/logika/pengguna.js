@@ -160,7 +160,7 @@ CC.daftar('auth.boot', {
     var badge = {}, bisa = function (z) { return CC.punyaIzin_(u, z); };                 // v1.7.0: lencana mengikuti izin akun
     if (bisa('stok') || bisa('pembelian') || bisa('piutang')) {
       var hari = CC.tglStr();
-      if (bisa('stok')) badge.stokMenipis = CC.env.db.all('Produk').filter(function (r) { return CC.bool(r.aktif) && CC.angka(r.stok) <= CC.angka(r.stok_min); }).length;
+      if (bisa('stok')) badge.stokMenipis = CC.env.db.all('Produk').filter(function (r) { return CC.bool(r.aktif) && CC.angka(r.stok_min) > 0 && CC.angka(r.stok) <= CC.angka(r.stok_min); }).length;
       if (bisa('stok')) badge.hampirED = CC.env.db.all('Batch').filter(function (b) { return CC.angka(b.sisa) > 0 && b.ed && CC.selisihHari(hari, String(b.ed).slice(0, 10)) <= 90; }).length;
       if (bisa('stok')) try { badge.laporanStok = CC.env.db.all('Laporan_Stok').filter(function (r) { return r.status === 'baru'; }).length; } catch (e) { badge.laporanStok = 0; }   // tab v2 belum dimigrasi
       if (bisa('pembelian')) try { badge.spMenunggu = CC.env.db.all('Surat_Pesanan').filter(function (r) { return r.status === 'menunggu'; }).length; } catch (e) { badge.spMenunggu = 0; }   // tab v6 belum dimigrasi

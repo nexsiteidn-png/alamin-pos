@@ -113,7 +113,7 @@ CC.daftar('dash.data', {
     var kategori = Object.keys(kat).map(function (k) { return kat[k]; }).sort(function (a, b) { return b.omzet - a.omzet; });
 
     // Peringatan stok & kedaluwarsa
-    var menipis = CC.env.db.all('Produk').filter(function (x) { return CC.bool(x.aktif) && CC.angka(x.stok) <= CC.angka(x.stok_min); })
+    var menipis = CC.env.db.all('Produk').filter(function (x) { return CC.bool(x.aktif) && CC.angka(x.stok_min) > 0 && CC.angka(x.stok) <= CC.angka(x.stok_min); })
       .map(function (x) { return { id: x.id, nama: x.nama, stok: CC.angka(x.stok), min: CC.angka(x.stok_min), satuan: x.satuan_dasar, foto: x.foto_url }; })
       .sort(function (a, b) { return a.stok / (a.min || 1) - b.stok / (b.min || 1); });
     var hampirED = CC.env.db.all('Batch').filter(function (b) { return CC.angka(b.sisa) > 0 && b.ed; }).map(function (b) {

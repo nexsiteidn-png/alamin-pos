@@ -283,6 +283,7 @@ CC.daftar('penjualan.simpan', {
           if (!bebasHarga && !boleh.some(function (hb) { return CC.hargaKhususSah(jadi, qty * hb, maksHarga); })) { if (p.ketat) throw CC.galat('HARGA_KHUSUS', 'Harga ' + pr.nama + ' melebihi batas yang diizinkan Owner (' + maksHarga + '%).'); tanda('harga_khusus'); }
           if (jadi !== normal) HK.push([pr.nama, satuan, qty, normal, jadi]);
         } else if (boleh.indexOf(harga) < 0) tanda('harga_beda');
+        if (!(CC.angka(sat.harga_jual) > 0) && !(harga > 0)) { if (p.ketat) throw CC.galat('HARGA_KOSONG', pr.nama + ' belum ada harga jualnya. Isi dulu di Library.'); tanda('harga_beda'); }      // v1.11.3
         if (!CC.bool(pr.aktif)) tanda('produk_nonaktif');
       }
       if (harga < 0) { harga = 0; tanda('harga_beda'); }

@@ -56,6 +56,7 @@ var Barang = (function () {
       B.satuanTurun(p).forEach(function (s) { var n = Math.floor(sisa / s[1]); if (n > 0) { out.push(Fmt.angka(n) + ' ' + s[0]); sisa -= n * s[1]; } });
       return out.join(' ');
     },
+    tanpaHarga: function (p) { return !p.satuan.some(function (s) { return s[2] > 0; }); },       // v1.11.3: hasil impor yang harganya menyusul
     hargaUtama: function (p) { var s = p.satuan.length > 1 ? p.satuan[1] : p.satuan[0]; return s ? { satuan: s[0], harga: s[2] } : { satuan: p.dasar, harga: p.harga }; },
     golBadge: function (gol, kecil) {
       var g = GOL[gol] || GOL.Lainnya, adaLogo = ['Bebas', 'Bebas Terbatas', 'Keras', 'Psikotropika', 'Narkotika', 'Prekursor', 'OOT'].indexOf(gol) > -1;
