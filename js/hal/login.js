@@ -152,15 +152,15 @@ var Login = {
  * Muncul HANYA sesudah berhasil masuk, bukan setiap aplikasi dibuka. Aplikasi disiapkan di belakangnya, jadi waktu tunggu
  * dan sapaan berjalan bersamaan. Ketuk layar atau tekan tombol apa pun untuk melewatinya. Jam mengikuti perangkat. */
 var Sapaan = {
-  MULAI: [['pagi', 4], ['siang', 11], ['sore', 15], ['malam', 18]], LAMA: 1700, KALIMAT: 'Siap melayani hari ini dengan sepenuh hati.',
-  waktu: function (jam) { if (jam == null) jam = new Date().getHours(); var w = 'malam'; Sapaan.MULAI.forEach(function (x) { if (jam >= x[1]) w = x[0]; }); return w; },      // lewat tengah malam = malam
-  panggilan: function (nama) { var n = String(nama || '').split(',')[0].replace(/^((apt|drs?|dra|hj?|ns|bpk|ibu)\.?\s+)+/i, '').trim().split(/\s+/)[0] || ''; return n.charAt(0).toUpperCase() + n.slice(1); },
-  teks: function (me, jam) { return ('Halo, selamat ' + Sapaan.waktu(jam) + ' ' + Sapaan.panggilan(me.nama)).trim(); },
+  LAMA: 4000, KUNCI: 1200, KALIMAT: 'Siap melayani hari ini dengan sepenuh hati.',
+  waktu: function (jam) { return Sapa.waktu(jam); },
+  panggilan: function (nama) { return Sapa.panggilan(nama); },
+  teks: function (me, jam) { return ('Halo, selamat ' + Sapaan.waktu(jam) + ' ' + (me.panggilan || Sapaan.panggilan(me.nama))).trim(); },
   tampil: function (me, siapkan) {
     var asal = $('#logoMasuk'), a = asal && asal.getBoundingClientRect(), src = asal ? asal.getAttribute('src') : Login.logo(Tema.b || {}), t0 = performance.now(), selesai = false;
     if (document.activeElement) document.activeElement.blur();                      // tutup keyboard di HP
     var s = el('<div class="sapaan" role="status"><div class="sapaan-tirai"></div><div class="sapaan-foto"><i class="sapaan-cincin"></i><span class="sapaan-bingkai"><img alt=""><i class="sapaan-kilau"></i></span></div>' +
-      '<div class="sapaan-teks"><p class="sapaan-judul">' + Sapaan.teks(me).split(' ').map(function (k, i) { return '<span style="animation-delay:' + (.28 + i * .06).toFixed(2) + 's">' + esc(k) + '</span>'; }).join(' ') + '</p><p class="sapaan-kalimat">' + esc(Sapaan.KALIMAT) + '</p></div></div>');
+      '<div class="sapaan-teks"><p class="sapaan-judul">' + Sapaan.teks(me).split(' ').map(function (k, i) { return '<span style="animation-delay:' + (.4 + i * .14).toFixed(2) + 's">' + esc(k) + '</span>'; }).join(' ') + '</p><p class="sapaan-kalimat">' + esc(Sapaan.KALIMAT) + '</p></div></div>');
     var g = s.querySelector('img'), logo = function () { g.onerror = null; g.className = 'logo'; g.src = src; };
     g.onerror = logo; if (me.foto) g.src = me.foto; else logo();
     document.documentElement.appendChild(s);                                        // di luar <body> agar tidak hilang saat aplikasi dipasang
@@ -169,7 +169,7 @@ var Sapaan = {
     var tutup = function () {
       if (selesai || !disiapkan) { mau = true; return; } selesai = true;
       document.removeEventListener('keydown', lewati, true); s.classList.add('keluar'); setTimeout(function () { s.remove(); }, 320);
-    }, mau = false, disiapkan = false, lewati = function () { tutup(); };
+    }, mau = false, disiapkan = false, lewati = function () { if (performance.now() - t0 > Sapaan.KUNCI) tutup(); };          // Enter sesudah mengetik PIN tidak langsung melewatinya
     s.addEventListener('pointerdown', lewati); document.addEventListener('keydown', lewati, true);
     setTimeout(function () { siapkan(); disiapkan = true; if (mau) tutup(); else setTimeout(tutup, Math.max(0, Sapaan.LAMA - (performance.now() - t0))); }, 260);      // tirai sudah menutup layar masuk
   }

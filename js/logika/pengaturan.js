@@ -23,9 +23,40 @@ CC.branding = function (s) {
     ukuranTeks: s.ukuran_teks, kepadatan: s.kepadatan,
     logo: s.logo_data || s.logo_url || 'img/logo.png',
     latarLebar: s.latar_lebar_url || s.latar_lebar_data || '', latarLebarKecil: s.latar_lebar_data || '',     // v1.5.1: '' = foto bawaan
-    latarTegak: s.latar_tegak_url || s.latar_tegak_data || '', latarTegakKecil: s.latar_tegak_data || ''
+    latarTegak: s.latar_tegak_url || s.latar_tegak_data || '', latarTegakKecil: s.latar_tegak_data || '',
+    dash: { g: CC.latarDash_(s), jeda: CC.angka(s.dash_jeda) }                                                // v1.9.0: gambar latar banner dashboard
   };
 };
+/* v1.9.0: gambar latar dashboard — [{ u: alamat gambar, y: posisi tegak 0–100 }]. Kosong → gambar daun bawaan */
+CC.LATAR_DASH_BAWAAN = 'img/latar-daun-lebar.webp'; CC.LATAR_DASH_MAKS = 8;
+CC.latarDash_ = function (s) {
+  var L = CC.json((s || CC.setelan()).dash_latar, null);
+  L = Array.isArray(L) ? L.filter(function (x) { return x && x.u; }).map(function (x) { return { u: String(x.u), y: x.y === undefined ? 50 : CC.angka(x.y) }; }) : [];
+  return L.length ? L : [{ u: CC.LATAR_DASH_BAWAAN, y: 50 }];
+};
+CC.daftar('tampilan.latarDash', {
+  roles: ['owner'], tulis: true,
+  fn: function (ctx, p) {
+    var minta = Array.isArray(p.gambar) ? p.gambar : [], ada = {}, baru = 0;
+    if (!minta.length) throw CC.galat('VALIDATION', 'Pilih minimal satu gambar.');
+    if (minta.length > CC.LATAR_DASH_MAKS) throw CC.galat('VALIDATION', 'Paling banyak ' + CC.LATAR_DASH_MAKS + ' gambar.');
+    CC.latarDash_().forEach(function (x) { ada[x.u] = 1; });
+    minta.forEach(function (x) {                                 // periksa semuanya dulu, baru ada yang diunggah
+      var u = String((x && x.u) || '');
+      if (/^data:/.test(u)) { if (!/^data:image\/(jpeg|png|webp);base64,/.test(u)) throw CC.galat('VALIDATION', 'Gambar harus JPG, PNG, atau WEBP.'); if (u.length > 2800000) throw CC.galat('VALIDATION', 'Ada gambar yang terlalu besar (maks. ±2 MB).'); }
+      else if (!ada[u] && !/^img\/latar-[a-z-]{2,30}\.webp$/.test(u)) throw CC.galat('VALIDATION', 'Gambar tidak dikenal. Unggah ulang gambarnya.');
+    });
+    var jadi = minta.map(function (x) {
+      var u = String(x.u);
+      if (/^data:/.test(u)) { u = CC.env.simpanGambar(u, 'logo', 'latar-dashboard', 1600).url; if (!u) throw CC.galat('SERVER', 'Gambar gagal disimpan di Google Drive. Coba lagi.'); baru++; }
+      return { u: u, y: Math.min(100, Math.max(0, Math.round(CC.angka(x.y === undefined ? 50 : x.y)))) };
+    });
+    var jeda = Math.round(CC.angka(p.jeda)); jeda = jeda <= 0 ? 0 : Math.min(300, Math.max(4, jeda));
+    CC.simpanSetelan_({ dash_latar: JSON.stringify(jadi), dash_jeda: String(jeda) });
+    CC.audit(ctx, 'tampilan.latarDash', jadi.length + ' gambar latar dashboard' + (baru ? ' (' + baru + ' baru)' : '') + (jeda && jadi.length > 1 ? ', bergantian tiap ' + jeda + ' detik' : ''));
+    return CC.branding();
+  }
+});
 CC.simpanSetelan_ = function (obj) {
   Object.keys(obj).forEach(function (k) {
     var v = obj[k] == null ? '' : String(obj[k]);

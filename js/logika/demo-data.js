@@ -58,10 +58,7 @@ CC.DEMO_BATCH = [
 ];
 CC.DEMO_PENGGUNA = [
   ['d-u1', 'owner@demo.alaminpos', 'rofifah', 'apt. Rofifah Zarina, S.Farm.', 'owner', 'img/avatar/a1.svg', true],
-  ['d-u2', '', 'budi', 'Budi Santoso', 'kasir', 'img/avatar/a2.svg', true],
-  ['d-u3', '', 'dina', 'Dina Kartika', 'kasir', 'img/avatar/a3.svg', true],
-  ['d-u4', '', 'rina', 'apt. Rina Wijaya, S.Farm.', 'kasir', 'img/avatar/a5.svg', true],
-  ['d-u5', '', 'hendra', 'Hendra Saputra', 'kasir', 'img/avatar/a6.svg', false]
+  ['d-u2', '', 'budi', 'Budi Santoso', 'kasir', 'img/avatar/a2.svg', true]
 ];
 
 /**
@@ -103,7 +100,8 @@ CC.demoData = function (hariIni, opsi) {
   D.Pengguna = CC.DEMO_PENGGUNA.filter(function (u) { return opsi.denganOwner !== false || u[4] !== 'owner'; }).map(function (u) {
     return { id: u[0], email: u[1], username: u[2], nama: u[3], peran: u[4], foto_url: u[5], aktif: u[6], login_terakhir: '', dibuat: dibuat };
   });
-  var kasir = ['d-u2', 'd-u3', 'd-u4'], namaKasir = { 'd-u2': 'Budi Santoso', 'd-u3': 'Dina Kartika', 'd-u4': 'apt. Rina Wijaya, S.Farm.' };
+  var namaKasir = {}, kasir = CC.DEMO_PENGGUNA.filter(function (u) { return u[4] === 'kasir' && u[6]; }).map(function (u) { namaKasir[u[0]] = u[3]; return u[0]; });      // v1.9.0: satu kasir contoh saja
+  var orang = function (i) { return namaKasir[kasir[i % kasir.length]]; };
   // Pelanggan
   var pel = [['Ahmad Fauzi', 'Pasien Resep', 'Riwayat: Hipertensi'], ['Nurul Hidayah', 'Member', 'Member apotek'], ['Slamet Widodo', 'Pasien Resep', 'Riwayat: Diabetes melitus'],
     ['Ratna Sari', 'Umum', 'Sering beli vitamin'], ['Bambang Prasetyo', 'Pasien Resep', 'Riwayat: Kolesterol'], ['Siti Aminah', 'Umum', ''],
@@ -127,7 +125,7 @@ CC.demoData = function (hariIni, opsi) {
     var faktor = [0.75, 1, 0.95, 1, 1.05, 1.08, 1.15][dow] * (1 + 0.004 * (nHari - h)) * (0.85 + R() * 0.3);
     var n = Math.round(26 * faktor * (h === 0 ? 0.55 : 1));
     var rh = RH[tgl] = CC.REKAP_HARIAN_KOSONG(tgl); rh.diubah = tgl + ' 21:30';
-    var shiftKasir = [kasir[(h) % 3], kasir[(h + 1) % 3]];
+    var shiftKasir = [kasir[h % kasir.length], kasir[(h + 1) % kasir.length]];
     var shiftStat = [0, 1].map(function () { var o = CC.RINCIAN_KOSONG(); o.trx = 0; o.omzet = 0; return o; });
     var menit = [];
     for (var q = 0; q < n; q++) menit.push(8 * 60 + Math.floor(R() * (h === 0 ? 5 * 60 : 13 * 60)));
@@ -265,7 +263,7 @@ CC.demoData = function (hariIni, opsi) {
     if (tg === 1) { catat('Gaji Karyawan', 2500000, 'Gaji kasir & apoteker pendamping', 'Transfer', 'apt. Rofifah Zarina, S.Farm.'); catat('Sewa & Lainnya', 1500000, 'Sewa ruko bulanan', 'Transfer', 'apt. Rofifah Zarina, S.Farm.'); }
     if (tg === 10) catat('Listrik & Air', 640000 + bulat(R() * 120000, 1000), 'Tagihan listrik & air', 'Transfer', 'apt. Rofifah Zarina, S.Farm.');
     if (dow === 1) catat('Kantong Obat & Etiket', 150000 + bulat(R() * 60000, 1000), 'Kantong obat, etiket, plastik klip', 'Tunai', 'Budi Santoso');
-    if (tg === 20) catat('Kebersihan', 150000, 'Disinfektan & alat kebersihan ruang racik', 'Tunai', 'Dina Kartika');
+    if (tg === 20) catat('Kebersihan', 150000, 'Disinfektan & alat kebersihan ruang racik', 'Tunai', orang(1));
     if (tg === 15) catat('Internet & Telepon', 385000, 'Internet & telepon apotek', 'Transfer', 'apt. Rofifah Zarina, S.Farm.');
   }
   D.Pengeluaran.push({ id: 'd-e-ks1', tanggal: hariIni, kategori: 'Kantong Obat & Etiket', nominal: 25000, keterangan: 'Beli kantong plastik & etiket di toko sebelah (kas laci)', metode: 'Tunai (laci)',
@@ -371,8 +369,8 @@ CC.demoData = function (hariIni, opsi) {
   D.Opname = [{ id: 'd-opn1', tanggal: tglOpn + ' 18:30', pelaku: owner, item_dihitung: 24, item_selisih: 3, nilai_selisih: -(4 * 600 + 2 * 380 + 3 * 350), catatan: 'Opname rutin pertengahan bulan' }];
   D.Laporan_Stok = [
     { id: 'd-lap1', waktu: hariIni + ' 10:12', produk_id: 'd-p008', produk_nama: 'Masker Medis 3-Ply', pelapor_id: 'd-u2', pelapor: 'Budi Santoso', jenis: 'habis', catatan: 'Rak D-04 kosong, ada pembeli menanyakan masker.', status: 'baru', ditangani_oleh: '', ditangani_pada: '', client_id: 'd-lap1' },
-    { id: 'd-lap2', waktu: CC.tambahHari(hariIni, -1) + ' 16:40', produk_id: 'd-p026', produk_nama: 'Salep Hidrokortison 2,5% 5 g', pelapor_id: 'd-u3', pelapor: 'Dina Kartika', jenis: 'rusak', catatan: 'Satu tube penyok, kemasan bocor.', status: 'baru', ditangani_oleh: '', ditangani_pada: '', client_id: 'd-lap2' },
-    { id: 'd-lap3', waktu: CC.tambahHari(hariIni, -5) + ' 13:05', produk_id: 'd-p012', produk_nama: 'Metformin 500 mg', pelapor_id: 'd-u4', pelapor: 'apt. Rina Wijaya, S.Farm.', jenis: 'kedaluwarsa', catatan: 'Ada strip dengan ED lewat di rak A-09.', status: 'selesai', ditangani_oleh: owner, ditangani_pada: CC.tambahHari(hariIni, -5) + ' 15:20', client_id: 'd-lap3' }
+    { id: 'd-lap2', waktu: CC.tambahHari(hariIni, -1) + ' 16:40', produk_id: 'd-p026', produk_nama: 'Salep Hidrokortison 2,5% 5 g', pelapor_id: kasir[1 % kasir.length], pelapor: orang(1), jenis: 'rusak', catatan: 'Satu tube penyok, kemasan bocor.', status: 'baru', ditangani_oleh: '', ditangani_pada: '', client_id: 'd-lap2' },
+    { id: 'd-lap3', waktu: CC.tambahHari(hariIni, -5) + ' 13:05', produk_id: 'd-p012', produk_nama: 'Metformin 500 mg', pelapor_id: kasir[2 % kasir.length], pelapor: orang(2), jenis: 'kedaluwarsa', catatan: 'Ada strip dengan ED lewat di rak A-09.', status: 'selesai', ditangani_oleh: owner, ditangani_pada: CC.tambahHari(hariIni, -5) + ' 15:20', client_id: 'd-lap3' }
   ];
   // ---- Tahap 6: Surat Pesanan contoh (1 disetujui ber-QR, 1 menunggu persetujuan, 1 draf) & riwayat notifikasi ----
   var B0 = CC.PENGATURAN_BAWAAN || {}, tSP = CC.tambahHari(hariIni, -6), SUP = CC.peta(D.Supplier);
@@ -420,7 +418,7 @@ CC.demoData = function (hariIni, opsi) {
     m[2].forEach(function (x, k) {
       var b = BB[x[0]], pr = PR[b.produk_id];
       D.Mutasi_Stok.push({ id: 'd-mt' + (i + 1) + '-' + (k + 1), waktu: t + ' ' + m[1], ref: ref, produk_id: b.produk_id, produk_nama: pr.nama, no_batch: b.no_batch, ed: String(b.ed).slice(0, 10),
-        dari: 'gudang', ke: 'etalase', qty: x[1], satuan: x[2], qty_satuan: x[3], pelaku: i ? 'Budi Santoso' : 'Dina Kartika', catatan: 'Isi ulang rak', batch_dari: 'd-bg' + x[0].slice(3), batch_ke: b.id });
+        dari: 'gudang', ke: 'etalase', qty: x[1], satuan: x[2], qty_satuan: x[3], pelaku: i ? orang(0) : orang(1), catatan: 'Isi ulang rak', batch_dari: 'd-bg' + x[0].slice(3), batch_ke: b.id });
     });
   });
   // Buku kas (Kas tunai apotek & Bank): entri manual Owner. Tanggal mulai & saldo awal ada di CC.DEMO_SETELAN_T7 (mode demo).

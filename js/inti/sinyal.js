@@ -12,7 +12,7 @@ var Sinyal = {
   /* aksi baca → tab Google Sheets yang memengaruhinya */
   TAB: (function () {
     var P = 'Pengaturan', o = {
-      'riwayat.list': 'Transaksi Retur', 'riwayat.detail': 'Transaksi Retur Piutang', 'kasir.data': 'Shift Kas_Shift Tagihan Pelanggan Diskon Pajak Biaya_Tambahan ' + P, 'dash.data': 'Transaksi Retur Produk Batch Faktur Piutang Pengeluaran Bayar_Faktur Bayar_Piutang ' + P,
+      'riwayat.list': 'Transaksi Retur Pengguna', 'riwayat.detail': 'Transaksi Retur Piutang', 'kasir.data': 'Shift Kas_Shift Tagihan Pelanggan Diskon Pajak Biaya_Tambahan Pengguna ' + P, 'dash.data': 'Transaksi Retur Produk Batch Faktur Piutang Pengeluaran Bayar_Faktur Bayar_Piutang Shift Pengguna ' + P,
       'pelanggan.list': 'Pelanggan', 'pelanggan.detail': 'Pelanggan Transaksi Piutang', 'piutang.list': 'Piutang Bayar_Piutang Pelanggan', 'pengeluaran.list': 'Pengeluaran Kas_Shift', 'supplier.list': 'Supplier Faktur', 'faktur.list': 'Faktur Bayar_Faktur Supplier',
       'faktur.detail': 'Faktur Bayar_Faktur Retur', 'retur.list': 'Retur', 'sp.list': 'Surat_Pesanan', 'sp.opsi': 'Supplier ' + P, 'stok.laporList': 'Laporan_Stok', 'stok.kartu': 'Batch', 'opname.riwayat': 'Opname', 'mutasi.data': 'Mutasi_Stok Batch',
       'kas.data': 'Buku_Kas Transaksi Pengeluaran Bayar_Faktur Bayar_Piutang Retur Shift', 'laporan.data': 'Transaksi Retur Produk Batch Faktur Pengeluaran Piutang Shift', 'pengguna.list': 'Pengguna', 'pengaturan.get': P, 'penyesuaian.list': 'Diskon Pajak Biaya_Tambahan', 'niaga.setelan': P
@@ -74,7 +74,7 @@ var Sinyal = {
     if (stok) Katalog.tambal(stok);
     var ada = function (t) { return ubah.indexOf(t) > -1; };
     if (penuh || ada('Kategori') || ada('Satuan_Konversi') || ada('Pengaturan') || (ada('Produk') && !ada('Batch'))) Katalog.sinkron(true);
-    if (ada('Pengguna') || ada('Laporan_Stok') || ada('Surat_Pesanan')) Shell.segarkanLencana(); else if (ada('Produk') || ada('Faktur') || ada('Piutang')) Sinyal.lencanaNanti();
+    if (ada('Pengguna') || ada('Pengaturan') || ada('Laporan_Stok') || ada('Surat_Pesanan')) Shell.segarkanLencana(); else if (ada('Produk') || ada('Faktur') || ada('Piutang')) Sinyal.lencanaNanti();
   },
   lencanaNanti: (function () { var t0 = 0, j; return function () { clearTimeout(j); j = setTimeout(function () { t0 = Date.now(); Shell.segarkanLencana(); }, Math.max(4000, 60000 - (Date.now() - t0))); }; })()
 };

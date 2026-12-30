@@ -51,10 +51,18 @@ CC.setelanStruk_ = function (s) {
 };
 
 /* ---------- Shift ---------- */
-CC.shiftAktif_ = function () {
-  var buka = CC.env.db.all('Shift').filter(function (r) { return r.status === 'buka'; })
+/* v1.9.0: beberapa kasir boleh bertugas bersamaan — setiap akun punya shift & hitungan uang sendiri.
+ * uid: shift milik akun itu. Tanpa uid: semua shift terbuka (terbaru di depan). */
+CC.shiftAktif_ = function (uid) {
+  var buka = CC.env.db.all('Shift').filter(function (r) { return r.status === 'buka' && (!uid || r.kasir_id === uid); })
     .sort(function (a, b) { return String(b.buka).localeCompare(String(a.buka)); });
-  return { row: buka[0] || null, n: buka.length };
+  return { row: buka[0] || null, n: buka.length, semua: buka };
+};
+/* Laci untuk uang yang dikembalikan (batal/retur): shift sendiri → shift transaksinya → satu-satunya shift yang terbuka */
+CC.shiftLaci_ = function (ctx, t) {
+  var a = CC.shiftAktif_(ctx.user.id).row; if (a) return a;
+  var S = CC.shiftAktif_().semua, asal = S.filter(function (s) { return t && s.id === t.shift_id; })[0];
+  return asal || (S.length === 1 ? S[0] : null);
 };
 CC.ringkasShift_ = function (sh) {
   if (!sh) return null;
@@ -66,7 +74,7 @@ CC.ringkasShift_ = function (sh) {
     .map(function (k) { return { id: k.id, waktu: k.waktu, jenis: k.jenis, kategori: k.kategori, nominal: CC.angka(k.nominal), ket: k.keterangan, pelaku: k.pelaku }; });
   Object.keys(CC.RINCIAN_KOSONG()).forEach(function (k) { rc[k] = CC.angka(rc[k]); });
   var modal = CC.angka(sh.modal_awal), sistem = modal + rc.tunai + rc.masuk - rc.keluar - rc.kembali;
-  return { id: sh.id, kasir_id: sh.kasir_id, kasir: sh.kasir_nama, buka: sh.buka, tutup: sh.tutup || '', status: sh.status, modal: modal,
+  return { id: sh.id, kasir_id: sh.kasir_id, kasir: CC.petaNama_()(sh), buka: sh.buka, tutup: sh.tutup || '', status: sh.status, modal: modal,
     trx: CC.angka(sh.trx), omzet: CC.angka(sh.omzet), rincian: rc, tunaiSistem: sistem, nonTunai: rc.qris + rc.transfer + rc.kartu,
     fisik: sh.tunai_fisik === '' || sh.tunai_fisik == null ? null : CC.angka(sh.tunai_fisik), selisih: sh.selisih === '' || sh.selisih == null ? null : CC.angka(sh.selisih),
     catatan: sh.catatan || '', ditutupOleh: sh.ditutup_oleh || '', tandai: sh.tandai || '', kas: kas,
@@ -76,10 +84,11 @@ CC.ringkasShift_ = function (sh) {
 CC.daftar('kasir.data', {
   roles: ['owner', 'kasir'],
   fn: function (ctx) {
-    var s = CC.setelan(), sh = CC.shiftAktif_();
+    var s = CC.setelan(), sh = CC.shiftAktif_(ctx.user.id), nm = CC.petaNama_();
     return {
       zona: CC.OFFSET_MENIT, hari: CC.tglStr(), waktu: CC.waktuStr(),
       shift: CC.ringkasShift_(sh.row), shiftBentrok: sh.n > 1,
+      shiftLain: CC.shiftAktif_().semua.filter(function (x) { return x.kasir_id !== ctx.user.id; }).map(function (x) { return { id: x.id, kasir: nm(x), buka: x.buka, trx: CC.angka(x.trx) }; }),
       penyesuaian: CC.penyesuaian_(false), bayar: CC.setelanBayar_(s), struk: CC.setelanStruk_(s),
       kas: CC.KAS_KATEGORI,
       pelanggan: CC.env.db.all('Pelanggan').filter(function (p) { return p.aktif === '' || p.aktif === undefined || CC.bool(p.aktif); }).map(function (p) { return [p.id, p.nama, String(p.hp || ''), p.alamat || '', p.kategori || '', CC.tempoPiutang_(p)]; }),
@@ -97,9 +106,9 @@ CC.daftar('shift.buka', {
     if (ada) return { shift: CC.ringkasShift_(ada), ganda: true };
     var modal = Math.round(CC.angka(p.modal_awal));
     if (String(p.modal_awal == null ? '' : p.modal_awal).trim() === '' || modal < 0) throw CC.galat('VALIDATION', 'Isi modal awal laci (boleh 0).', { modal_awal: 'Wajib diisi.' });
-    var buka = semua.filter(function (r) { return r.status === 'buka'; }), tandai = '';
+    var buka = semua.filter(function (r) { return r.status === 'buka' && r.kasir_id === ctx.user.id; }), tandai = '';
     if (buka.length) {
-      if (!p.offline) throw CC.galat('SHIFT_TERBUKA', 'Shift ' + buka[0].kasir_nama + ' masih terbuka sejak ' + String(buka[0].buka).slice(11) + '. Tutup dulu (serah terima uang laci) sebelum membuka shift baru.');
+      if (!p.offline) throw CC.galat('SHIFT_TERBUKA', 'Shift Anda masih terbuka sejak ' + String(buka[0].buka).slice(0, 16) + '. Tutup dulu sebelum membuka shift baru.');
       tandai = 'bentrok';
     }
     var row = { id: /^sh-[\w-]{4,40}$/.test(String(p.id || '')) ? p.id : CC.uid_('sh-'), kasir_id: ctx.user.id, kasir_nama: ctx.user.nama, buka: CC.waktuKlien_(p.waktu), tutup: '',
@@ -123,7 +132,7 @@ CC.daftar('shift.kas', {
     if (CC.KAS_KATEGORI[jenis].indexOf(kat) < 0) f.kategori = 'Pilih kategori.';
     if (kat === 'Lain-lain' && !ket) f.keterangan = 'Tulis keterangan.';
     if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa kembali isian kas.', f);
-    var sh = (p.shift_id && CC.env.db.get('Shift', p.shift_id)) || CC.shiftAktif_().row;
+    var sh = (p.shift_id && CC.env.db.get('Shift', p.shift_id)) || CC.shiftAktif_(ctx.user.id).row;
     if (!sh) throw CC.galat('VALIDATION', 'Belum ada shift terbuka.');
     var waktu = CC.waktuKlien_(p.waktu), row = { id: CC.uid_('ks-'), shift_id: sh.id, waktu: waktu, jenis: jenis, kategori: kat, nominal: nominal, keterangan: ket, pelaku: ctx.user.nama, client_id: cid };
     CC.env.db.insert('Kas_Shift', [row]);
@@ -150,11 +159,11 @@ CC.daftar('shift.tutup', {
     if (setor < 0 || setor > fisik) throw CC.galat('VALIDATION', 'Uang yang disetor ke kas harus antara 0 dan uang fisik di laci.', { setor_kas: '0 – ' + fisik });
     CC.env.db.update('Shift', sh.id, { tutup: p.waktu ? CC.waktuKlien_(p.waktu) : CC.waktuStr(), tunai_fisik: fisik, tunai_sistem: r.tunaiSistem, selisih: fisik - r.tunaiSistem, non_tunai: r.nonTunai, status: 'tutup',
       catatan: CC.teks(p.catatan, 300) || sh.catatan || '', ditutup_oleh: ctx.user.nama, setor_kas: setor });
-    CC.audit(ctx, 'shift.tutup', sh.id + ' fisik ' + fisik + ' selisih ' + (fisik - r.tunaiSistem) + ' setor kas ' + setor + (sh.kasir_id !== ctx.user.id ? ' (serah terima dari ' + sh.kasir_nama + ')' : ''));
+    CC.audit(ctx, 'shift.tutup', sh.id + ' fisik ' + fisik + ' selisih ' + (fisik - r.tunaiSistem) + ' setor kas ' + setor + (sh.kasir_id !== ctx.user.id ? ' (shift milik ' + r.kasir + ')' : ''));
     if (CC.push_) {
       var slP = fisik - r.tunaiSistem;
       CC.push_(ctx, { jenis: 'shift', kunci: 'shift-' + sh.id, judul: slP ? 'Shift ditutup, laci ' + (slP < 0 ? 'kurang ' : 'lebih ') + CC.rpTeks_(Math.abs(slP)) : 'Shift ditutup, laci pas',
-        isi: 'Shift ' + sh.kasir_nama + ' · ' + CC.angka(sh.trx) + ' transaksi · omzet ' + CC.rpTeks_(sh.omzet), url: '#/riwayat' });
+        isi: 'Shift ' + r.kasir + ' · ' + CC.angka(sh.trx) + ' transaksi · omzet ' + CC.rpTeks_(sh.omzet), url: '#/riwayat' });
     }
     return { shift: CC.ringkasShift_(CC.env.db.get('Shift', sh.id)) };
   }
@@ -163,10 +172,10 @@ CC.daftar('shift.tutup', {
 CC.daftar('shift.ringkasan', {
   roles: ['owner', 'kasir'],
   fn: function (ctx, p) {
-    var sh = p.shift_id ? CC.env.db.get('Shift', p.shift_id) : CC.shiftAktif_().row;
+    var sh = p.shift_id ? CC.env.db.get('Shift', p.shift_id) : CC.shiftAktif_(ctx.user.id).row;
     if (!sh) return { shift: null, transaksi: [] };
-    var trx = CC.env.db.cari('Transaksi', 'shift_id', sh.id, 300).reverse().map(function (t) {
-      return { id: t.id, no: t.no_struk, waktu: t.waktu, kasir: t.kasir_nama, tipe: t.tipe, metode: t.metode, total: CC.angka(t.total), status: t.status, tandai: t.tandai || '' };
+    var nm = CC.petaNama_(), trx = CC.env.db.cari('Transaksi', 'shift_id', sh.id, 300).reverse().map(function (t) {
+      return { id: t.id, no: t.no_struk, waktu: t.waktu, kasir: nm(t), tipe: t.tipe, metode: t.metode, total: CC.angka(t.total), status: t.status, tandai: t.tandai || '' };
     });
     return { shift: CC.ringkasShift_(sh), transaksi: trx };
   }
@@ -315,9 +324,9 @@ CC.daftar('penjualan.simpan', {
     if (Object.keys(CC.cekResep(perlu, resep, siap)).length) tanda('resep_kurang');
     var tipe = CC.TIPE_JUAL.indexOf(p.tipe) > -1 ? p.tipe : 'Umum';
     if (tipe === 'Umum' && (adaResep || (resep && CC.teks(resep.pasien)))) tipe = 'Resep Dokter';
-    // 5) shift (satu laci): pakai shift yang dikirim perangkat, atau yang sedang terbuka
+    // 5) shift: pakai shift yang dikirim perangkat, atau shift akun ini yang sedang terbuka
     var sh = p.shift_id ? db.get('Shift', p.shift_id) : null;
-    if (!sh) { sh = CC.shiftAktif_().row; if (!sh) tanda('tanpa_shift'); else if (p.shift_id) tanda('shift_lain'); }
+    if (!sh) { sh = CC.shiftAktif_(ctx.user.id).row; if (!sh) tanda('tanpa_shift'); else if (p.shift_id) tanda('shift_lain'); }
     if (sh && sh.status === 'tutup') tanda('setelah_tutup_shift');
     // 6) potong stok FEFO, HPP dari batch, kartu stok
     // Tahap 5: nomor struk wajib berpola INV-YYYYMMDD-… dengan tanggal = tanggal transaksi (±1 hari) agar laporan & arsip bisa menemukannya

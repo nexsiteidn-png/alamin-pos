@@ -45,8 +45,8 @@ CC.daftar('pelanggan.detail', {
   roles: ['owner', 'kasir'],
   fn: function (ctx, p) {
     var pl = CC.env.db.get('Pelanggan', p.id); if (!pl) throw CC.galat('NOT_FOUND', 'Pelanggan tidak ditemukan.');
-    var trx = CC.env.db.cari('Transaksi', 'pelanggan_id', pl.id, 40).reverse().map(function (t) {
-      return { id: t.id, no: t.no_struk, waktu: t.waktu, tipe: t.tipe, total: CC.angka(t.total), metode: t.metode, status: t.status, item: CC.angka(t.item), kasir: t.kasir_nama };
+    var nm = CC.petaNama_(), trx = CC.env.db.cari('Transaksi', 'pelanggan_id', pl.id, 40).reverse().map(function (t) {
+      return { id: t.id, no: t.no_struk, waktu: t.waktu, tipe: t.tipe, total: CC.angka(t.total), metode: t.metode, status: t.status, item: CC.angka(t.item), kasir: nm(t) };
     });
     var o = CC.ringkasPelanggan_(pl); o.transaksi = trx;
     if (CC.punyaIzin_(ctx.user, 'piutang') && CC.ringkasPiutang_) {     // v7: piutang pelanggan ini

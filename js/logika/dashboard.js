@@ -126,8 +126,8 @@ CC.daftar('dash.data', {
     var U = {}; CC.env.db.all('Pengguna').forEach(function (u) { U[u.id] = u; });
     var kasirAktif = CC.env.db.all('Shift').filter(function (s) { return s.status === 'buka'; }).map(function (s) {
       var u = U[s.kasir_id] || {};
-      return { id: s.kasir_id, nama: s.kasir_nama || u.nama, foto: u.foto_url || '', inisial: CC.inisial(s.kasir_nama || u.nama), buka: s.buka, trx: CC.angka(s.trx), omzet: CC.angka(s.omzet) };
-    });
+      return { id: s.kasir_id, nama: u.nama || s.kasir_nama, sebutan: u.sebutan || CC.PERAN_LABEL[u.peran] || '', foto: u.foto_url || '', inisial: CC.inisial(u.nama || s.kasir_nama), buka: s.buka, trx: CC.angka(s.trx), omzet: CC.angka(s.omzet) };
+    }).sort(function (a, b) { return String(b.buka).localeCompare(String(a.buka)) || a.nama.localeCompare(b.nama); });
 
     return {
       rentang: R, ringkas: ringkas, seri: seri, skalaSeri: skala, banding: banding, kelompokBanding: kel,

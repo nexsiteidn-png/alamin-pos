@@ -97,6 +97,7 @@
           '<div class="latar-aksi"><label class="btn kecil" style="cursor:pointer">' + ik('upload', 's') + 'Ganti<input type="file" accept="image/jpeg,image/png,image/webp" data-file="' + x[0] + '" hidden></label>' +
           '<button type="button" class="btn hantu kecil" data-bawaan="' + x[0] + '">' + ik('rotate-ccw', 's') + 'Bawaan</button></div></div></div>';
       }).join('') + '</div><div class="bantu">Foto dipotong otomatis mengikuti layar dan diberi lapisan gelap agar kartu masuk tetap terbaca. JPG/PNG/WEBP, diperkecil otomatis sebelum diunggah.</div></div>' +
+      '<div class="medan"><label>Gambar latar dashboard</label><button type="button" class="btn" id="btnLatarDash" style="align-self:flex-start">' + ik('image', 's') + 'Atur gambar latar</button><div class="bantu">Banner paling atas di dashboard. Bisa beberapa gambar yang bergantian otomatis. Tersimpan sendiri, terpisah dari tombol Simpan di bawah.</div></div>' +
       medan('nama_app', 'Nama aplikasi', d.namaApp, { maks: 40, bantu: 'Tampil di menu, layar masuk, dan judul tab. Maks. 40 huruf.' }) +
       medan('sub_nama', 'Teks kecil di bawah nama', d.subNama, { maks: 60 }) +
       '<div class="medan"><label>Warna utama</label><div class="warna-pilih" id="warnaPilih">' + WARNA.map(function (x) { return '<button type="button" title="' + x[1] + '" data-w="' + x[0] + '" style="background:' + x[0] + '"></button>'; }).join('') +
@@ -193,6 +194,7 @@
       ['dragleave', 'drop'].forEach(function (ev) { z.addEventListener(ev, function (e) { e.preventDefault(); z.classList.remove('seret'); }); });
       z.addEventListener('drop', function (e) { if (e.dataTransfer.files[0]) terimaLatar(z.dataset.latar, e.dataTransfer.files[0]); });
     });
+    $('#btnLatarDash', w).onclick = function () { LatarDash.buka(function () { asli.dash = d.dash = Tema.b.dash; }); };
     $('#logoBawaan', w).onclick = function () { d.logo = 'img/logo.png'; logoBaru = null; logoKecil = null; d.pakaiBawaan = true; gambar(); };
     $('#btnBatalTampil', w).onclick = function () { d = Object.assign({}, asli); logoBaru = null; latarBaru = {}; latarKecil = {}; latarBawaan = {}; f.nama_app.value = asli.namaApp; f.sub_nama.value = asli.subNama; gambar(); };
     f.addEventListener('submit', function (e) {
@@ -219,7 +221,7 @@
       w.innerHTML = kepala('Pengguna & Hak Akses', 'Semua pengguna masuk dari layar yang sama dengan username + PIN 6 digit. Menu dan hak akses mengikuti peran di daftar ini. Email Google opsional sebagai cara masuk tambahan.', '<button class="btn utama" data-aksi="tambah">' + ik('user-plus', 's') + 'Tambah pengguna</button>') +
         (saya && (!saya.username || !saya.punyaPin) ? '<div class="peringatan waspada" style="margin-bottom:var(--gap)">' + ik('triangle-alert', 's') + '<div><b>Username/PIN Anda belum lengkap</b><small>Lengkapi agar bisa masuk tanpa Google: ' +
           (saya.username ? '' : 'tombol Ubah (pensil) untuk mengisi username, lalu ') + 'tombol Atur PIN (kunci) di baris nama Anda.</small></div></div>' : '') +
-        '<div class="kartu" style="padding-bottom:6px"><div class="tabel-wadah" style="margin-bottom:0"><table class="tabel"><thead><tr><th>Pengguna</th><th>Peran</th><th>Cara masuk</th><th>Status</th><th></th></tr></thead><tbody>' +
+        '<div class="kartu" style="padding-bottom:6px"><div class="tabel-wadah" style="margin-bottom:0"><table class="tabel tabel-pengguna"><thead><tr><th>Pengguna</th><th>Peran</th><th>Cara masuk</th><th>Status</th><th></th></tr></thead><tbody>' +
         list.map(function (u) {
           var cara = [];
           if (u.email) cara.push(ik('mail', 's') + ' Google');
@@ -229,13 +231,14 @@
             '<td><span class="chip ' + (u.peran === 'owner' ? 'p' : 'info') + '">' + esc(u.peranLabel) + '</span>' + ((u.izin || []).length ? '<div class="izin-chip">' + u.izin.map(function (z) { return '<span class="chip p" style="height:20px;font-size:.7rem">+ ' + esc((izinDari(z) || { judul: z }).judul) + '</span>'; }).join('') + '</div>' : '') + '</td><td class="kecil">' + cara.join('<br>') + '</td>' +
             '<td>' + (u.aktif ? '<span class="chip sukses"><span class="titik"></span>Aktif</span>' : '<span class="chip">Nonaktif</span>') + '<div class="mini redup" style="margin-top:4px;white-space:nowrap" title="Terakhir masuk">' + ik('clock', 's') + ' ' + esc(Fmt.relatif(u.loginTerakhir)) + '</div></td>' +
             '<td class="num" style="white-space:nowrap"><button class="btn kecil ikon" data-aksi="pin" data-id="' + esc(u.id) + '" title="Atur PIN" aria-label="Atur PIN ' + esc(u.nama) + '">' + ik('key-round', 's') + '</button> ' +
-            '<button class="btn kecil ikon" data-aksi="ubah" data-id="' + esc(u.id) + '" title="Ubah" aria-label="Ubah ' + esc(u.nama) + '">' + ik('pencil', 's') + '</button></td></tr>';
+            '<button class="btn kecil ikon" data-aksi="ubah" data-id="' + esc(u.id) + '" title="Ubah" aria-label="Ubah ' + esc(u.nama) + '">' + ik('pencil', 's') + '</button> ' + (u.id === me.id ? '' : '<button class="btn kecil ikon bahaya-teks" data-aksi="hapus" data-id="' + esc(u.id) + '" title="Hapus akun" aria-label="Hapus ' + esc(u.nama) + '">' + ik('trash-2', 's') + '</button>') + '</td></tr>';
         }).join('') + '</tbody></table></div></div>' +
-        '<div class="grid g-2" style="margin-top:var(--gap)"><div class="panduan"><b>' + ik('shield-check', 's') + ' Owner / Apoteker</b><ul><li>Akses semua menu: laporan laba, HPP, pengaturan, pengguna.</li><li>Masuk lewat tab <b>ADMIN</b>: username + PIN, atau Google bila emailnya terdaftar di sini.</li></ul></div>' +
-        '<div class="panduan"><b>' + ik('shopping-cart', 's') + ' Kasir</b><ul><li>Bawaan: kasir, cek stok & harga jual, riwayat, pelanggan, dan profil sendiri.</li><li><b>Akses tambahan</b> bisa diberikan per orang lewat tombol Ubah, tanpa mengubah perannya.</li><li>Masuk lewat tab <b>KASIR</b>: username + PIN, atau Google bila emailnya terdaftar.</li><li>Tanpa akses tambahan, tidak bisa melihat harga modal (HPP) atau laba. Semua diperiksa di server.</li></ul></div></div>';
+        '<div class="grid g-2" style="margin-top:var(--gap)"><div class="panduan"><b>' + ik('shield-check', 's') + ' Owner / Apoteker</b><ul><li>Akses semua menu: laporan laba, HPP, pengaturan, pengguna.</li><li><b>Sebutan</b> (mis. Apoteker atau Pemilik) bisa diketik bebas lewat tombol Ubah. Sebutan hanya tulisan; hak akses tetap mengikuti peran.</li></ul></div>' +
+        '<div class="panduan"><b>' + ik('shopping-cart', 's') + ' Kasir</b><ul><li>Bawaan: kasir, cek stok & harga jual, riwayat, pelanggan, dan profil sendiri.</li><li><b>Akses tambahan</b> bisa diberikan per orang lewat tombol Ubah, tanpa mengubah perannya.</li><li>Beberapa kasir bisa bertugas bersamaan, masing-masing dengan akun dan shiftnya sendiri.</li><li>Tanpa akses tambahan, tidak bisa melihat harga modal (HPP) atau laba. Semua diperiksa di server.</li></ul></div></div>';
       var cari = function (id) { return list.filter(function (u) { return u.id === id; })[0]; };
       ctx.aksi('tambah', function () { formPengguna(null); });
       ctx.aksi('ubah', function (e, t) { formPengguna(cari(t.dataset.id)); });
+      ctx.aksi('hapus', function (e, t) { hapusPengguna(cari(t.dataset.id)); });
       ctx.aksi('pin', function (e, t) {
         var u = cari(t.dataset.id);
         if (!u.username) { Toast.info('Isi username ' + u.nama.split(' ')[0] + ' dulu, baru atur PIN.'); formPengguna(u); return; }
@@ -257,26 +260,37 @@
       judul: baru ? 'Tambah pengguna' : 'Ubah pengguna', laci: true,
       isi: '<form id="fUser">' + medan('nama', 'Nama lengkap', u.nama, { maks: 80, ph: 'mis. Budi Santoso' }) +
         '<div class="medan"><label>Peran</label><div class="segmen penuh" id="segPeran"><button type="button" data-v="kasir">Kasir</button><button type="button" data-v="owner">Owner / Apoteker</button></div><input type="hidden" name="peran" value="' + u.peran + '"></div>' +
+        '<div class="medan"><label for="usSebut">Sebutan di layar</label><input class="input" id="usSebut" name="sebutan" maxlength="40" value="' + esc(u.sebutan || '') + '"><div class="chip-baris kecil" id="usContoh" style="margin-top:8px"></div><div class="bantu">Ketik bebas sesuka Anda, atau pilih contoh. Hanya tulisan di bawah nama; hak akses tetap dari Peran.</div><div class="galat-medan"></div></div>' +
+        medan('panggilan', 'Nama panggilan (untuk sapaan)', u.panggilan || '', { maks: 30, ph: 'mis. Zarin', bantu: 'Dipakai di sapaan masuk: “Halo, selamat pagi Zarin”. Kosong = diambil dari nama.' }) +
         medan('username', 'Username (masuk bersama PIN)', u.username, { maks: 30, ph: 'mis. budi', bantu: 'Huruf kecil/angka tanpa spasi. PIN diatur setelah pengguna disimpan.' }) +
         medan('email', 'Email Google (opsional)', u.email, { tipe: 'email', ph: 'nama@gmail.com', bantu: 'Isi bila pengguna ini juga ingin bisa masuk dengan tombol Google.' }) +
         htmlIzin(u) +
         (baru ? '' : '<label class="baris-atur" style="cursor:pointer"><span class="ket"><b>Akun aktif</b><small>Menonaktifkan akan langsung mengeluarkan pengguna dari semua perangkat.</small></span><span class="saklar"><input type="checkbox" name="aktif"' + (u.aktif ? ' checked' : '') + '><span></span></span></label>') +
         '</form>',
-      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="btnSimpanUser">' + ik('check', 's') + 'Simpan</button>',
+      kaki: (baru || (Sesi.me && Sesi.me.id === u.id) ? '' : '<button class="btn hantu bahaya-teks" id="btnHapusUser" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus akun</button>') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="btnSimpanUser">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         var f = lp.querySelector('#fUser'), seg = lp.querySelector('#segPeran');
-        var atur = function () { var p = f.peran.value; $$('button', seg).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === p); }); var bi = lp.querySelector('#blokIzin'); if (bi) bi.hidden = p !== 'kasir'; };
+        var atur = function () { var p = f.peran.value; $$('button', seg).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === p); }); var bi = lp.querySelector('#blokIzin'); if (bi) bi.hidden = p !== 'kasir';
+          f.sebutan.placeholder = p === 'owner' ? 'Pemilik Apotek' : 'Kasir'; lp.querySelector('#usContoh').innerHTML = (p === 'owner' ? ['Pemilik Apotek', 'Apoteker', 'Apoteker Penanggung Jawab', 'Owner', 'Admin'] : ['Kasir', 'Apoteker', 'Asisten Apoteker', 'Admin Toko']).map(function (x) { return '<button type="button" class="chip-pilih" data-sbt="' + x + '">' + x + '</button>'; }).join(''); };
+        lp.querySelector('#usContoh').onclick = function (e) { var b = e.target.closest('[data-sbt]'); if (b) f.sebutan.value = b.dataset.sbt; };
+        var hp = lp.querySelector('#btnHapusUser'); if (hp) hp.onclick = function () { hapusPengguna(u, m); };
         seg.onclick = function (e) { var b = e.target.closest('button'); if (b) { f.peran.value = b.dataset.v; atur(); } };
         atur();
         lp.querySelector('#btnSimpanUser').onclick = function () {
           var v = Form.nilai(f); if (!baru) v.id = u.id; else v.aktif = true;
           if (lp.querySelector('#blokIzin')) v.izin = v.peran === 'kasir' ? $$('[data-izin]', lp).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.izin; }) : [];
           simpanForm(f, this, 'pengguna.simpan', v, [['pengguna.list', {}]], baru ? 'Pengguna ditambahkan.' : 'Perubahan tersimpan.').then(function (res) {
-            m.tutup(); Router.muatUlang();
+            m.tutup(); Router.muatUlang(); if (Sesi.me && res.data.id === Sesi.me.id) Shell.segarkanLencana();
             if ((baru || !u.username) && res.data.username) setTimeout(function () { formPin(res.data); }, 280);
           }).catch(function () { });
         };
       }
+    });
+  }
+  function hapusPengguna(u, m) {
+    Modal.konfirmasi({ judul: 'Hapus akun ' + u.nama + '?', pesan: 'Akun ini tidak bisa masuk lagi dan hilang dari daftar. Riwayat transaksi dan shiftnya tetap tersimpan. Tidak bisa dibatalkan.', ya: 'Hapus akun', bahaya: true }).then(function (ya) {
+      if (!ya) return;
+      T('pengguna.hapus', { id: u.id }, { sesudah: [['pengguna.list', {}]] }).then(function () { if (m) m.tutup(); Toast.sukses('Akun ' + u.nama + ' dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
     });
   }
   function formPin(u) {

@@ -13,10 +13,13 @@ CC.publikPengguna = function (u) {
   if (!u) return null;
   return {
     id: u.id, nama: u.nama, email: u.email || '', username: u.username || '', peran: u.peran,
-    peranLabel: CC.PERAN_LABEL[u.peran] || u.peran, foto: u.foto_url || '', inisial: CC.inisial(u.nama),
+    peranLabel: u.sebutan || CC.PERAN_LABEL[u.peran] || u.peran, sebutan: u.sebutan || '', panggilan: u.panggilan || '', foto: u.foto_url || '', inisial: CC.inisial(u.nama),
     aktif: CC.bool(u.aktif), loginTerakhir: u.login_terakhir || '', izin: u.peran === 'kasir' ? CC.izinRapi_(u.izin) : []
   };
 };
+/* v1.9.0: nama akun TERBARU menurut id. Catatan lama (shift, transaksi) menyimpan nama saat itu; di layar dipakai nama akun sekarang
+ * supaya satu akun tidak tampil dengan dua nama. Akun yang sudah dihapus tetap memakai nama yang tercatat. */
+CC.petaNama_ = function () { var o = {}; CC.env.db.all('Pengguna').forEach(function (u) { if (u.nama) o[u.id] = u.nama; }); return function (r) { return o[r.kasir_id] || r.kasir_nama || ''; }; };
 CC.cariPengguna = function (fn) {
   var rows = CC.env.db.all('Pengguna');
   for (var i = 0; i < rows.length; i++) if (fn(rows[i])) return rows[i];
@@ -153,8 +156,9 @@ CC.daftar('pengguna.simpan', {
     var f = {}, semua = CC.env.db.all('Pengguna');
     var data = {
       nama: CC.teks(p.nama, 80), email: CC.normEmail(p.email), username: CC.teks(p.username, 30).toLowerCase(),
-      peran: p.peran, aktif: p.aktif === undefined ? true : CC.bool(p.aktif)
+      peran: p.peran, sebutan: p.sebutan === undefined ? undefined : CC.teks(p.sebutan, 40), panggilan: p.panggilan === undefined ? undefined : CC.teks(p.panggilan, 30), aktif: p.aktif === undefined ? true : CC.bool(p.aktif)
     };
+    ['sebutan', 'panggilan'].forEach(function (k) { if (data[k] === undefined) delete data[k]; });
     var izin = p.izin === undefined ? null : data.peran === 'kasir' ? CC.izinRapi_(p.izin) : [];       // v1.7.0: akses tambahan (hanya kasir)
     if (izin) data.izin = izin.join(',');
     else if (data.peran === 'owner') data.izin = '';
@@ -190,6 +194,39 @@ CC.daftar('pengguna.simpan', {
     return CC.publikPengguna(baru);
   }
 });
+
+/* v1.9.0: hapus akun. Riwayat transaksi, shift, dan log tidak ikut terhapus (nama tersimpan di catatannya). */
+CC.daftar('pengguna.hapus', {
+  roles: ['owner'], tulis: true,
+  fn: function (ctx, p) {
+    var u = CC.env.db.get('Pengguna', p.id);
+    if (!u) return { id: p.id, ganda: true };
+    if (u.id === ctx.user.id) throw CC.galat('VALIDATION', 'Anda tidak bisa menghapus akun sendiri.');
+    if (u.peran === 'owner' && !CC.env.db.all('Pengguna').some(function (r) { return r.peran === 'owner' && CC.bool(r.aktif) && r.id !== u.id; })) throw CC.galat('VALIDATION', 'Minimal harus ada satu Owner aktif.');
+    if (CC.env.db.all('Shift').some(function (s) { return s.status === 'buka' && s.kasir_id === u.id; })) throw CC.galat('VALIDATION', 'Shift ' + u.nama + ' masih terbuka. Tutup dulu shiftnya, baru hapus akunnya.');
+    CC.env.db.hapusJika('Pengguna', function (r) { return r.id === u.id; });
+    CC.env.pin.hapus(u.id); CC.env.sesi.cabut(u.id);
+    CC.audit(ctx, 'pengguna.hapus', u.nama + ' (@' + (u.username || '-') + ', ' + u.peran + ')');
+    return { id: u.id };
+  }
+});
+
+/* Akun kasir contoh dari pemasangan awal yang tidak dipakai (nonaktif & belum diganti) */
+CC.KASIR_CONTOH = { 'd-u3': 'dina', 'd-u4': 'rina', 'd-u5': 'hendra' };
+CC.hapusKasirContoh_ = function () {
+  var sibuk = {}; CC.env.db.all('Shift').forEach(function (s) { if (s.status === 'buka') sibuk[s.kasir_id] = 1; });
+  var L = CC.env.db.all('Pengguna').filter(function (u) { return CC.KASIR_CONTOH[u.id] && CC.KASIR_CONTOH[u.id] === String(u.username || '').toLowerCase() && u.peran === 'kasir' && !CC.bool(u.aktif) && !sibuk[u.id]; });
+  if (!L.length) return [];
+  CC.env.db.hapusJika('Pengguna', function (r) { return L.indexOf(r) > -1; });
+  L.forEach(function (u) { CC.env.pin.hapus(u.id); CC.env.sesi.cabut(u.id); });
+  CC.audit({ user: { nama: 'Sistem' } }, 'pengguna.hapus', 'Kasir contoh dihapus: ' + L.map(function (u) { return u.nama; }).join(', '));
+  return L.map(function (u) { return u.id; });
+};
+/* Akun contoh yang sudah diganti menjadi akun sungguhan (nama/username lain) tidak boleh ikut terhapus oleh "Hapus data demo" */
+CC.akunDemoAsli_ = function (u) {
+  var N = { 'd-u2': 'budi', 'd-u3': 'dina', 'd-u4': 'rina', 'd-u5': 'hendra' }, un = String(u.username || '').toLowerCase();
+  return N[u.id] ? N[u.id] === un : /^d-/.test(String(u.id));
+};
 
 CC.pinLemah = function (pin) {
   if (/^(\d)\1{5}$/.test(pin)) return true;

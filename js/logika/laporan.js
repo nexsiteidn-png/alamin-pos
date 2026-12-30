@@ -149,9 +149,9 @@ CC.lapProduk_ = function (R, f, perKategori) {
     grafik: { jenis: 'batang', judul: '10 produk terlaris', label: b.slice(0, 10).map(function (x) { return x[1]; }), nilai: b.slice(0, 10).map(function (x) { return Math.round(x[6]); }) } };
 };
 CC.lapKasir_ = function (R) {
-  var d = CC.dataRinci_(R), K = {};
+  var d = CC.dataRinci_(R), K = {}, nm = CC.petaNama_();
   d.trx.forEach(function (t) {
-    var k = K[t.kasir_nama || '-'] = K[t.kasir_nama || '-'] || { trx: 0, item: 0, kotor: 0, diskon: 0, bersih: 0, void_n: 0, void: 0, tunai: 0, non: 0 };
+    var kn = nm(t) || '-', k = K[kn] = K[kn] || { trx: 0, item: 0, kotor: 0, diskon: 0, bersih: 0, void_n: 0, void: 0, tunai: 0, non: 0 };
     if (t.status === 'void') { k.void_n++; k.void += CC.angka(t.total); return; }
     k.trx++; k.item += CC.angka(t.item); k.kotor += CC.angka(t.subtotal); k.diskon += CC.angka(t.diskon); k.bersih += CC.angka(t.total);
     if (t.metode === 'tunai') k.tunai += CC.angka(t.total); else k.non += CC.angka(t.total);
@@ -164,16 +164,16 @@ CC.lapKasir_ = function (R) {
     grafik: { jenis: 'batang', judul: 'Penjualan per kasir', label: b.map(function (x) { return x[0]; }), nilai: b.map(function (x) { return Math.round(x[5]); }) } };
 };
 CC.lapTransaksi_ = function (R, f) {
-  var d = CC.dataRinci_(R), retur = {};
+  var d = CC.dataRinci_(R), retur = {}, nm = CC.petaNama_();
   d.retur.forEach(function (x) { if (x.transaksi_id) retur[x.transaksi_id] = (retur[x.transaksi_id] || 0) + CC.angka(x.nilai); });
   var rows = d.trx.filter(function (t) {
-    return (!f.kasir || t.kasir_nama === f.kasir) && (!f.metode || t.metode === f.metode) && (!f.status || (f.status === 'void' ? t.status === 'void' : t.status !== 'void')) && (!f.tipe || t.tipe === f.tipe);
+    return (!f.kasir || nm(t) === f.kasir) && (!f.metode || t.metode === f.metode) && (!f.status || (f.status === 'void' ? t.status === 'void' : t.status !== 'void')) && (!f.tipe || t.tipe === f.tipe);
   }).sort(function (a, b) { return String(a.waktu).localeCompare(String(b.waktu)) || String(a.no_struk).localeCompare(String(b.no_struk)); });
   var potong = rows.length > CC.LAP_MAKS_BARIS; if (potong) rows = rows.slice(-CC.LAP_MAKS_BARIS);
   var kol = [['Waktu', 'w', 16], ['No. struk', 't', 22], ['Kasir', 't', 20], ['Jenis', 't', 13], ['Pelanggan', 't', 18], ['Metode', 't', 10], ['Item', 'n', 7], ['Subtotal', 'rp', 13], ['Diskon', 'rp', 11],
     ['Pajak & biaya', 'rp', 12], ['Total', 'rp', 13], ['Retur', 'rp', 11], ['Status', 't', 11]];
   var b = rows.map(function (t) {
-    return [String(t.waktu).slice(0, 16), t.no_struk, t.kasir_nama, t.tipe, t.pelanggan_nama || '', CC.METODE_LABEL[t.metode] || t.metode, CC.angka(t.item), CC.angka(t.subtotal), CC.angka(t.diskon),
+    return [String(t.waktu).slice(0, 16), t.no_struk, nm(t), t.tipe, t.pelanggan_nama || '', CC.METODE_LABEL[t.metode] || t.metode, CC.angka(t.item), CC.angka(t.subtotal), CC.angka(t.diskon),
       CC.angka(t.pajak) + CC.angka(t.biaya), CC.angka(t.total), Math.round(retur[t.id] || 0), t.status === 'void' ? 'Dibatalkan' : t.tandai ? 'Lunas (bertanda)' : 'Lunas'];
   });
   var sah = b.filter(function (x) { return x[12] !== 'Dibatalkan'; }), t = barisTotal_(kol, sah, [6, 7, 8, 9, 10, 11], 'Total (tanpa yang dibatalkan)');
@@ -291,13 +291,14 @@ CC.lapKedaluwarsa_ = function (f) {
 
 /* ---------- Shift & kas laci ---------- */
 CC.lapShift_ = function (R) {
+  var nm = CC.petaNama_();
   var rows = CC.env.db.all('Shift').filter(function (s) { var t = String(s.buka).slice(0, 10); return t >= R.dari && t <= R.sampai; }).sort(function (a, b) { return String(a.buka).localeCompare(String(b.buka)); });
   var kol = [['Buka', 'w', 16], ['Tutup', 'w', 16], ['Kasir', 't', 20], ['Transaksi', 'n', 9], ['Penjualan', 'rp', 14], ['Tunai', 'rp', 13], ['Non-tunai', 'rp', 13], ['Kas masuk', 'rp', 12], ['Kas keluar', 'rp', 12],
     ['Tunai sistem', 'rp', 14], ['Tunai fisik', 'rp', 14], ['Selisih', 'rp', 12], ['Status', 't', 10]];
   var b = rows.map(function (s) {
     var r = CC.ringkasShift_ ? CC.ringkasShift_(s) : null, rc = (r && r.rincian) || CC.json(s.rincian, {}) || {};
     var tunai = CC.angka(rc.tunai), non = CC.angka(rc.qris) + CC.angka(rc.transfer) + CC.angka(rc.kartu), tutup = s.status === 'tutup';
-    return [String(s.buka).slice(0, 16), String(s.tutup || '').slice(0, 16), s.kasir_nama, CC.angka(s.trx), CC.angka(s.omzet), tunai, non, CC.angka(rc.masuk), CC.angka(rc.keluar),
+    return [String(s.buka).slice(0, 16), String(s.tutup || '').slice(0, 16), nm(s), CC.angka(s.trx), CC.angka(s.omzet), tunai, non, CC.angka(rc.masuk), CC.angka(rc.keluar),
       r ? Math.round(r.tunaiSistem) : CC.angka(s.tunai_sistem), tutup ? CC.angka(s.tunai_fisik) : '', tutup ? CC.angka(s.selisih) : '', tutup ? 'Ditutup' : 'Buka'];
   });
   var t = barisTotal_(kol, b, [3, 4, 5, 6, 7, 8, 11]), kurang = b.filter(function (x) { return x[11] !== '' && x[11] < 0; });

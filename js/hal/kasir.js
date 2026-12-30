@@ -310,7 +310,7 @@ var Kasir = (function () {
 
   /* ---------- Panel tagihan ---------- */
   function shiftBar(sh) {
-    if (!sh) return '<div class="ks-shift kosong">' + ik('lock', 's') + '<span><b>Belum ada shift terbuka</b><small>Buka shift (isi modal laci) sebelum menerima pembayaran.</small></span><button class="btn utama kecil" data-k="bukaShift">Buka shift</button></div>';
+    if (!sh) return '<div class="ks-shift kosong">' + ik('lock', 's') + '<span><b>Anda belum membuka shift</b><small>Isi modal laci dulu sebelum menerima pembayaran.</small></span><button class="btn utama kecil" data-k="bukaShift">Buka shift</button>' + (isOwner() && (K.data.shiftLain || []).length ? '<button class="btn ikon kecil hantu" data-k="menu" title="Menu shift" aria-label="Menu shift">' + ik('ellipsis-vertical', 's') + '</button>' : '') + '</div>';
     return '<div class="ks-shift"><span class="titik-hidup"></span><span><b>Shift ' + esc(sh.kasir) + (sh.kasir_id !== Sesi.uid ? ' <em>(laci bersama)</em>' : '') + '</b><small>sejak ' + esc(String(sh.buka).slice(11, 16)) + ' · ' + Fmt.angka(sh.trx) + ' trx · laci ' + Fmt.rp(sh.tunaiSistem) + (sh.lokal ? ' · belum tersinkron' : '') + '</small></span>' +
       '<button class="btn ikon kecil hantu" data-k="menu" title="Menu shift">' + ik('ellipsis-vertical', 's') + '</button></div>';
   }
@@ -407,11 +407,13 @@ var Kasir = (function () {
   function menuKasir(tombol) {
     var sh = K.shift(), bolehKas = isOwner() || K.data.bayar.kasKasir;
     Tarik.buka(tombol, (sh ? (bolehKas ? '<button data-m="kas">' + ik('wallet', 's') + 'Kas masuk / keluar laci</button>' : '') + '<button data-m="tutup">' + ik('lock', 's') + 'Ringkasan & tutup shift</button>' : '<button data-m="buka">' + ik('banknote', 's') + 'Buka shift</button>') +
+      (isOwner() && navigator.onLine !== false ? (K.data.shiftLain || []).map(function (x) { return '<button data-tl="' + esc(x.id) + '">' + ik('lock', 's') + 'Tutup shift ' + esc(x.kasir) + '</button>'; }).join('') : '') +
       '<a href="#/riwayat">' + ik('rotate-ccw', 's') + 'Riwayat, retur & void</a><button data-m="struk">' + ik('history', 's') + 'Struk terakhir di perangkat</button><button data-m="tagihan">' + ik('receipt-text', 's') + 'Daftar Bill</button>' +
       '<button data-m="printer">' + ik('printer', 's') + 'Printer perangkat ini</button><button data-m="sinkron">' + ik('refresh-cw', 's') + 'Status sinkron' + (Antrean.menunggu() ? ' (' + Antrean.menunggu() + ')' : '') + '</button>', true);
     Tarik.aktif.addEventListener('click', function (e) {
+      var tl = e.target.closest('[data-tl]'); if (tl) { Tarik.tutup(); modalTutupShift(tl.dataset.tl); return; }
       var m = e.target.closest('[data-m]'); if (!m) return; Tarik.tutup();   // tautan <a> ditangani router
-      ({ kas: modalKas, tutup: modalTutupShift, buka: function () { modalBukaShift(); }, struk: modalStrukTerakhir, tagihan: modalDaftarTagihan, printer: modalPrinter, sinkron: Shell.sinkron })[m.dataset.m]();
+      ({ kas: modalKas, tutup: function () { modalTutupShift(); }, buka: function () { modalBukaShift(); }, struk: modalStrukTerakhir, tagihan: modalDaftarTagihan, printer: modalPrinter, sinkron: Shell.sinkron })[m.dataset.m]();
     });
   }
 
@@ -972,10 +974,10 @@ var Kasir = (function () {
 
   /* ---------- Shift: buka, kas laci, tutup ---------- */
   function modalBukaShift(lanjut) {
-    var lain = K.data.shift && K.data.shift.status === 'buka' ? K.data.shift : null;
+    var lain = K.data.shiftLain || [];
     Modal.buka({
       judul: 'Buka shift kasir',
-      isi: '<p class="redup kecil" style="margin-bottom:12px">Hitung uang kembalian di laci, lalu isi sebagai <b>modal awal</b>. Satu laci dipakai bergantian: satu shift terbuka pada satu waktu.</p>' +
+      isi: '<p class="redup kecil" style="margin-bottom:12px">Hitung uang kembalian di laci, lalu isi sebagai <b>modal awal</b>. Beberapa kasir boleh bertugas bersamaan: setiap kasir punya shift dan hitungan uangnya sendiri. Kalau lacinya dipakai bersama, kasir kedua cukup isi 0.</p>' +
         '<div class="medan"><label>Modal awal laci (Rp)</label><input class="input angka besar" id="bsModal" type="number" min="0" inputmode="numeric" placeholder="0"><div class="galat-medan"></div></div>' +
         '<div class="chip-baris kecil">' + [100000, 200000, 300000, 500000].map(function (v) { return '<button type="button" class="chip-pilih" data-mv="' + v + '">' + Fmt.rp(v) + '</button>'; }).join('') + '</div>' +
         (navigator.onLine === false ? '<div class="panduan kecil" style="margin-top:12px">' + ik('cloud-off', 's') + ' Sedang offline. Shift dibuka di perangkat ini dan dikirim otomatis saat online.</div>' : ''),
@@ -995,7 +997,7 @@ var Kasir = (function () {
             Toast.galat(er.message); if (er.code === 'SHIFT_TERBUKA') { m.tutup(); K.muatData(true).then(function () { gambarTagihan(); }); }
           });
         };
-        if (lain) lp.querySelector('.redup').insertAdjacentHTML('afterend', '<div class="panduan kecil" style="margin-bottom:12px">' + ik('info', 's') + ' Shift ' + esc(lain.kasir) + ' masih terbuka. Tutup dulu (serah terima) lewat Menu › Ringkasan & tutup shift.</div>');
+        if (lain.length) lp.querySelector('.redup').insertAdjacentHTML('afterend', '<div class="panduan kecil" style="margin-bottom:12px"><span class="titik kedip" style="display:inline-block;color:var(--sukses);margin-right:6px"></span>Sedang bertugas: <b>' + lain.map(function (x) { return esc(x.kasir); }).join(', ') + '</b></div>');
       }
     });
   }
@@ -1023,16 +1025,16 @@ var Kasir = (function () {
       }
     });
   }
-  function modalTutupShift() {
-    var sh = K.shift(); if (!sh) return;
+  function modalTutupShift(idLain) {                       // idLain: Owner menutup shift kasir lain yang lupa ditutup
+    var sh = idLain ? { id: idLain } : K.shift(); if (!sh) return;
     var luring = navigator.onLine === false;
     if (luring && !Antrean.bisaAntre()) { Toast.galat('Tutup shift perlu internet.'); return; }
     if (!luring && Antrean.menunggu() && !K._tutupPaksa) {
       Toast.info('Mengirim ' + Antrean.menunggu() + ' data yang belum tersinkron…');
-      Antrean.proses().then(function () { K._tutupPaksa = true; modalTutupShift(); K._tutupPaksa = false; });
+      Antrean.proses().then(function () { K._tutupPaksa = true; modalTutupShift(idLain); K._tutupPaksa = false; });
       return;
     }
-    luring = luring || Antrean.menunggu() > 0;
+    luring = !idLain && (luring || Antrean.menunggu() > 0);
     // Offline: ringkasan dihitung dari data di perangkat (termasuk transaksi yang belum terkirim); server menghitung ulang saat data terkirim
     (luring ? Promise.resolve({ shift: Object.assign({ catatan: '' }, sh) }) : Q('shift.ringkasan', { shift_id: sh.id }, { paksa: true })).then(function (d) {
       var r = d.shift; if (!r) { Toast.info('Shift sudah ditutup.'); K.muatData(true).then(function () { gambarTagihan(); }); return; }
@@ -1052,7 +1054,7 @@ var Kasir = (function () {
           '<div class="medan"><label>Disetor ke kas apotek (Rp)</label><input class="input angka" id="tsSetor" type="number" min="0" inputmode="numeric"><div class="bantu">Uang yang diserahkan ke Owner dan masuk <b>Buku Kas</b>. Bawaan: uang fisik − modal awal ' + Fmt.rp(r.modal) + ' (modal tetap di laci).</div></div>' +
           '<div class="medan"><label>Catatan (opsional)</label><input class="input" id="tsCat" maxlength="300" placeholder="mis. selisih karena uang receh"></div>' +
           (luring ? '<div class="panduan kecil" style="margin-bottom:8px">' + ik('cloud-off', 's') + ' Sedang offline. Angka dihitung dari perangkat ini; penutupan dikirim otomatis saat online dan selisihnya dihitung ulang server bila ada transaksi dari perangkat lain.</div>' : '') +
-          (r.kasir_id !== Sesi.uid ? '<div class="panduan kecil">' + ik('info', 's') + ' Anda menutup shift milik ' + esc(r.kasir) + ' (serah terima). Nama Anda tercatat sebagai penutup.</div>' : ''),
+          (r.kasir_id !== Sesi.uid ? '<div class="panduan kecil">' + ik('info', 's') + ' Anda menutup shift milik ' + esc(r.kasir) + '. Nama Anda tercatat sebagai penutup.</div>' : ''),
         kaki: '<button class="btn" data-tutup>Batal</button><button class="btn" id="tsCetak">' + ik('printer', 's') + 'Cetak ringkasan</button><button class="btn utama" id="tsOk" disabled>' + ik('lock', 's') + 'Konfirmasi tutup shift</button>',
         saatBuka: function (lp, m) {
           var f = lp.querySelector('#tsFisik'), ok = lp.querySelector('#tsOk'), fs = lp.querySelector('#tsSetor'), setorDiubah = false;
@@ -1070,7 +1072,7 @@ var Kasir = (function () {
             var btn = this; Form.sibuk(btn, true);
             var isi2 = { shift_id: r.id, tunai_fisik: Math.round(+f.value || 0), setor_kas: fs.value.trim() === '' ? '' : Math.round(+fs.value), catatan: lp.querySelector('#tsCat').value.trim(), waktu: Fmt.sekarang() };
             (luring ? Antrean.tambah('shift.tutup', isi2, 'Tutup shift ' + r.kasir).then(function () { return { shift: Object.assign({}, r, { selisih: isi2.tunai_fisik - r.tunaiSistem, fisik: isi2.tunai_fisik, catatan: isi2.catatan, tutup: isi2.waktu, status: 'tutup' }) }; }) : T('shift.tutup', isi2)).then(function (d2) {
-              m.tutup(); if (!luring) { K.data.shift = null; IDB.set('kd_' + Sesi.uid, K.data); } gambarTagihan(); gambarBarHp();
+              m.tutup(); if (!luring) { if (idLain) K.data.shiftLain = (K.data.shiftLain || []).filter(function (x) { return x.id !== idLain; }); else K.data.shift = null; IDB.set('kd_' + Sesi.uid, K.data); } gambarTagihan(); gambarBarHp();
               var s2 = d2.shift;
               Modal.buka({
                 judul: 'Shift ditutup', isi: '<div class="sukses-bayar">' + ik('circle-check-big', 'xl') + '<small>Selisih laci</small><b' + (s2.selisih ? ' style="color:var(--bahaya)"' : '') + '>' + (s2.selisih < 0 ? '− ' : s2.selisih > 0 ? '+ ' : '') + Fmt.rp(Math.abs(s2.selisih || 0)) + '</b><span>' + Fmt.angka(s2.trx) + ' transaksi · omzet ' + Fmt.rp(s2.omzet) + '</span></div>',

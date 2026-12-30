@@ -39,7 +39,8 @@ CC.hakTrx_ = function (ctx, t, adaRetur) {
   else if (t.metode === CC.METODE_PIUTANG && !owner) o.void = o.retur = 'Struk piutang hanya bisa dibatalkan atau diretur Owner.';
   else {
     o.void = adaRetur ? 'Sudah ada retur untuk struk ini, jadi tidak bisa dibatalkan seluruhnya.'
-      : owner || (sh && sh.status === 'buka') ? true : 'Shift transaksi ini sudah ditutup. Hanya Owner yang bisa membatalkannya.';
+      : owner || (sh && sh.status === 'buka' && (sh.kasir_id === ctx.user.id || t.kasir_id === ctx.user.id)) ? true
+      : sh && sh.status === 'buka' ? 'Transaksi ini milik kasir lain (' + CC.petaNama_()(t) + '). Minta kasir itu atau Owner yang membatalkan.' : 'Shift transaksi ini sudah ditutup. Hanya Owner yang bisa membatalkannya.';
     var batas = CC.batasReturKasir_();
     o.retur = owner || CC.umurTrx_(t) <= batas ? true : 'Struk lebih dari ' + batas + ' hari. Retur hanya bisa diproses Owner.';
   }
@@ -50,7 +51,7 @@ CC.hakTrx_ = function (ctx, t, adaRetur) {
 CC.strukDari_ = function (t, det, resep) {
   var rc = CC.json(t.rincian, {}) || {}, diskonTrx = rc.dt ? CC.angka(rc.dt[1]) : 0;
   return {
-    no: t.no_struk, waktu: t.waktu, kasir: t.kasir_nama, pelanggan: t.pelanggan_nama, tipe: t.tipe, metode: t.metode,
+    no: t.no_struk, waktu: t.waktu, kasir: CC.petaNama_()(t), pelanggan: t.pelanggan_nama, tipe: t.tipe, metode: t.metode,
     bayar: CC.angka(t.bayar), kembali: CC.angka(t.kembali), ref: t.ref_bayar || '', catatan: t.catatan || '', diskonNama: rc.dt ? rc.dt[0] : '',
     baris: det.map(function (d) { return { nama: d.nama, satuan: d.satuan, qty: CC.angka(d.qty), harga: CC.angka(d.harga), sub: CC.angka(d.subtotal), dsk: CC.angka(d.diskon), aturan: d.aturan_pakai || '' }; }),
     h: { item: CC.angka(t.item), subtotal: CC.angka(t.subtotal), diskonItem: CC.angka(rc.di) || Math.max(0, CC.angka(t.diskon) - diskonTrx), diskonTrx: diskonTrx,
@@ -73,14 +74,14 @@ CC.daftar('riwayat.list', {
     var retur = {};
     CC.env.db.all('Retur').forEach(function (r) { if (r.jenis === 'penjualan' && r.transaksi_id) retur[r.transaksi_id] = (retur[r.transaksi_id] || 0) + CC.angka(r.nilai); });
     rows.sort(function (a, b) { return String(b.waktu).localeCompare(String(a.waktu)) || String(b.no_struk).localeCompare(String(a.no_struk)); });
-    var ring = { n: 0, total: 0, void_n: 0, void_nilai: 0, retur: 0, bertanda: 0, belumDiperiksa: 0 }, kasir = {};
+    var ring = { n: 0, total: 0, void_n: 0, void_nilai: 0, retur: 0, bertanda: 0, belumDiperiksa: 0 }, kasir = {}, nm = CC.petaNama_();
     var baris = rows.map(function (t) {
       var tot = CC.angka(t.total), rt = Math.round(retur[t.id] || 0);
       if (t.status === 'void') { ring.void_n++; ring.void_nilai += tot; } else { ring.n++; ring.total += tot; }
       ring.retur += rt; if (t.tandai) { ring.bertanda++; if (!t.diperiksa) ring.belumDiperiksa++; }
-      kasir[t.kasir_nama] = 1;
+      var kn = nm(t); kasir[kn] = 1;
       // [id, no, waktu, kasir, tipe, pelanggan, metode, total, status, tandai, retur, diperiksa, item]
-      return [t.id, t.no_struk, t.waktu, t.kasir_nama, t.tipe, t.pelanggan_nama || '', t.metode, tot, t.status, t.tandai || '', rt, t.diperiksa ? 1 : 0, CC.angka(t.item)];
+      return [t.id, t.no_struk, t.waktu, kn, t.tipe, t.pelanggan_nama || '', t.metode, tot, t.status, t.tandai || '', rt, t.diperiksa ? 1 : 0, CC.angka(t.item)];
     });
     return { dari: dari, sampai: sampai, baris: baris, ringkas: ring, kasir: Object.keys(kasir).sort(), batasRetur: CC.batasReturKasir_() };
   }
@@ -116,11 +117,11 @@ CC.daftar('riwayat.detail', {
       k.nilai += CC.angka(r.nilai); k.baris.push([r.produk_nama || r.produk_id, CC.angka(r.qty_satuan) || CC.angka(r.qty), r.satuan || '', CC.bool(r.layak_jual)]);
     });
     var o = {
-      id: t.id, no: t.no_struk, waktu: t.waktu, kasir: t.kasir_nama, tipe: t.tipe, pelanggan: t.pelanggan_nama || '', pelanggan_id: t.pelanggan_id || '', metode: t.metode,
+      id: t.id, no: t.no_struk, waktu: t.waktu, kasir: CC.petaNama_()(t), tipe: t.tipe, pelanggan: t.pelanggan_nama || '', pelanggan_id: t.pelanggan_id || '', metode: t.metode,
       subtotal: CC.angka(t.subtotal), diskon: CC.angka(t.diskon), pajak: CC.angka(t.pajak), biaya: CC.angka(t.biaya), total: CC.angka(t.total), bayar: CC.angka(t.bayar), kembali: CC.angka(t.kembali),
       item: CC.angka(t.item), status: t.status, catatan: t.catatan || '', tandai: t.tandai ? String(t.tandai).split(',') : [], diperiksa: t.diperiksa || '',
       alasan_void: t.alasan_void || '', void_oleh: t.void_oleh || '', void_waktu: t.void_waktu || '', ref_bayar: t.ref_bayar || '', split_dari: t.split_dari || '', perangkat: t.perangkat || '',
-      shift: sh ? { id: sh.id, kasir: sh.kasir_nama, buka: sh.buka, status: sh.status } : null,
+      shift: sh ? { id: sh.id, kasir: CC.petaNama_()(sh), buka: sh.buka, status: sh.status } : null,
       baris: baris, faktor: CC.faktorRetur_(t, det), resep: resep ? { pasien: resep.pasien, alamat: resep.alamat, hp: resep.hp, dokter: resep.dokter, no_resep: resep.no_resep, khusus: CC.bool(resep.khusus) } : null,
       retur: Object.keys(kode).map(function (k) { kode[k].nilai = Math.round(kode[k].nilai); return kode[k]; }), returNilai: Math.round(retur.reduce(function (s, r) { return s + CC.angka(r.nilai); }, 0)),
       hak: hak, batasRetur: CC.batasReturKasir_(), struk: CC.strukDari_(t, det, resep)
@@ -196,7 +197,7 @@ CC.daftar('transaksi.void', {
     } else if (met === 'piutang') {
       laci = 'piutang';
     } else if (met === 'tunai' && p.kembali === 'laci') {
-      var ak = CC.shiftAktif_().row;
+      var ak = CC.shiftLaci_(ctx, t);
       if (!ak) throw CC.galat('VALIDATION', 'Tidak ada shift terbuka untuk mengambil uang dari laci. Pilih "di luar laci" atau buka shift dulu.');
       var rc2 = CC.json(ak.rincian, CC.RINCIAN_KOSONG()); rc2.kembali = CC.angka(rc2.kembali) + tot; rc2.n_kembali = CC.angka(rc2.n_kembali) + 1;
       db.update('Shift', ak.id, { rincian: JSON.stringify(rc2), tunai_sistem: CC.angka(ak.tunai_sistem) - tot });
@@ -270,7 +271,7 @@ CC.daftar('retur.jual', {
     });
     if (galat.length) throw CC.galat('VALIDATION', galat[0], { baris: galat.join('\n') });
     var potong = Math.min(total, sisaPiut), uang = total - potong;
-    if (uang > 0 && metode === 'laci') { shAk = CC.shiftAktif_().row; if (!shAk) throw CC.galat('VALIDATION', 'Belum ada shift terbuka. Buka shift dulu agar uang pengembalian tercatat keluar dari laci.'); }
+    if (uang > 0 && metode === 'laci') { shAk = CC.shiftLaci_(ctx, t); if (!shAk) throw CC.galat('VALIDATION', 'Belum ada shift terbuka milik Anda. Buka shift dulu agar uang pengembalian tercatat keluar dari laci.'); }
     rows.forEach(function (r) { delete r._d; r.metode = uang > 0 ? metode : 'piutang'; r.shift_id = shAk ? shAk.id : ''; });
     db.insert('Retur', rows);
     if (piut && potong > 0) { var rtB = CC.angka(piut.retur) + potong, pb = { retur: rtB, diubah: waktu }; pb.status = CC.statusPiutang_({ total: piut.total, dibayar: piut.dibayar, retur: rtB, status: piut.status }); db.update('Piutang', piut.id, pb); }

@@ -6,14 +6,14 @@
  * Naikkan SKEMA_VERSI setiap ada perubahan, lalu jalankan migrasiSkema() di editor.
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
-CC.SKEMA_VERSI = 8;   // v8 (1.7.0): izin per pengguna, Push_Langganan, Sinkron_Masuk · v7 (Tahap 7): harga jenjang & golongan, lokasi Gudang/Etalase + Mutasi_Stok, Piutang, Bayar_Piutang, Buku_Kas · v6 (Tahap 6): Surat_Pesanan + kolom antrean notifikasi · v2 (Tahap 2): Opname & Laporan_Stok · v3 (Tahap 3): Kas_Shift, Tagihan, kolom kasir · v4 (Tahap 4): Bayar_Faktur, void & retur · v5 (1.3.1): foto faktur + Alias_Produk
+CC.SKEMA_VERSI = 9;   // v9 (1.9.0): sebutan & nama panggilan pengguna · v8 (1.7.0): izin per pengguna, Push_Langganan, Sinkron_Masuk · v7 (Tahap 7): harga jenjang & golongan, lokasi Gudang/Etalase + Mutasi_Stok, Piutang, Bayar_Piutang, Buku_Kas · v6 (Tahap 6): Surat_Pesanan + kolom antrean notifikasi · v2 (Tahap 2): Opname & Laporan_Stok · v3 (Tahap 3): Kas_Shift, Tagihan, kolom kasir · v4 (Tahap 4): Bayar_Faktur, void & retur · v5 (1.3.1): foto faktur + Alias_Produk
 
 // teks: kolom yang diformat teks '@' agar nol di depan (HP, kode, barcode) tidak hilang.
 // besar: tab yang terus bertambah (tidak dimuat utuh ke cache; hanya ditambah di ujung).
 CC.SKEMA = {
   Pengaturan: { kolom: ['id', 'nilai', 'keterangan'], teks: ['id', 'nilai'] },
   Pengguna: { kolom: ['id', 'email', 'username', 'nama', 'peran', 'foto_url', 'aktif', 'login_terakhir', 'dibuat',
-    'izin'], teks: ['username', 'izin'] },                                               // v8: akses tambahan kasir, dipisah koma
+    'izin', 'sebutan', 'panggilan'], teks: ['username', 'izin', 'sebutan', 'panggilan'] },                                               // v8: akses tambahan kasir, dipisah koma
   Kategori: { kolom: ['id', 'nama', 'inisial', 'warna', 'urutan', 'aktif'] },
   Produk: {
     kolom: ['id', 'kode', 'barcode', 'nama', 'zat_aktif', 'kategori_id', 'golongan', 'satuan_dasar', 'hpp', 'harga_jual',
@@ -120,6 +120,8 @@ CC.PENGATURAN_BAWAAN = {
   latar_lebar_data: ['', 'Foto latar layar masuk (laptop) versi kecil (data URL) — diisi otomatis'],
   latar_tegak_url: ['', 'Foto latar layar masuk (HP) di Google Drive — diisi otomatis. Kosong = foto bawaan'],
   latar_tegak_data: ['', 'Foto latar layar masuk (HP) versi kecil (data URL) — diisi otomatis'],
+  dash_latar: ['', 'Daftar gambar latar banner dashboard (JSON) — diisi dari aplikasi. Kosong = gambar daun bawaan'],
+  dash_jeda: ['10', 'Jeda pergantian gambar latar dashboard (detik). 0 = tidak bergantian'],
   nama_apotek: ['Apotek Al Amin', 'Nama apotek di struk'],
   alamat: ['Jl. Kesehatan No. 45, Kebayoran Baru, Jakarta Selatan 12120', 'Alamat apotek'],
   telepon: ['0812-0000-4545', 'Nomor telepon/WA apotek'],

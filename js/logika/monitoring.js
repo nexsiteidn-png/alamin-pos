@@ -62,11 +62,11 @@ CC.daftar('data.hapusDemo', {
   roles: ['owner'], tulis: true,
   fn: function (ctx, p) {
     if (p.konfirmasi !== 'HAPUS DATA DEMO') throw CC.galat('VALIDATION', 'Ketik HAPUS DATA DEMO untuk konfirmasi.', { konfirmasi: 'Ketik persis: HAPUS DATA DEMO' });
-    var hasil = {}, kasirDemo = CC.env.db.all('Pengguna').filter(function (u) { return /^d-/.test(String(u.id)) && u.id !== ctx.user.id; }).map(function (u) { return u.id; });
+    var hasil = {}, kasirDemo = CC.env.db.all('Pengguna').filter(function (u) { return CC.akunDemoAsli_(u) && u.id !== ctx.user.id; }).map(function (u) { return u.id; });
     CC.TAB.forEach(function (t) {
       if (t === 'Pengaturan' || t === 'Log_Audit') return;
       if (t === 'Rekap_Harian' || t === 'Rekap_Produk') return;          // dibangun ulang di bawah
-      hasil[t] = CC.env.db.hapusJika(t, function (r) { return /^d-/.test(String(r.id)) && r.id !== ctx.user.id; });   // akun yang sedang dipakai tidak ikut terhapus
+      hasil[t] = CC.env.db.hapusJika(t, function (r) { return /^d-/.test(String(r.id)) && r.id !== ctx.user.id && (t !== 'Pengguna' || CC.akunDemoAsli_(r)); });   // akun yang sedang dipakai tidak ikut terhapus
     });
     var rk = CC.bangunUlangRekap_(); hasil.Rekap_Harian = 'dibangun ulang (' + rk.harian + ' hari)';
     kasirDemo.forEach(function (id) { CC.env.pin.hapus(id); CC.env.sesi.cabut(id); });

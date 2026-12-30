@@ -9,8 +9,8 @@
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
-CC.VERSI = '1.8.0';
-CC.RILIS = '2026 V.0.3';
+CC.VERSI = '1.9.0';
+CC.RILIS = '2026 V.0.4';
 CC.TAHAP = 7;
 CC.OFFSET_MENIT = 420; // WIB (UTC+7). Bisa diubah lewat pengaturan zona_offset.
 
@@ -35,6 +35,7 @@ CC.handle = function (req) {
       if (a.roles && a.roles.indexOf(u.peran) < 0 && !CC.izinAksi_(u, req.action)) {
         return { ok: false, error: { code: 'FORBIDDEN', message: 'Akun Anda tidak punya akses ke fitur ini.' } };
       }
+      if (a.tulis && u.id !== 'darurat') { var rN = CC.env.db.get('Pengguna', u.id); if (rN && rN.nama) u.nama = rN.nama; }        // v1.9.0: nama terbaru dari tab Pengguna, bukan nama saat dulu masuk
       ctx.user = u;
     }
     var p = req.payload || {};

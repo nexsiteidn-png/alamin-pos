@@ -91,7 +91,7 @@
   Router.daftar('dashboard', {
     judul: 'Dashboard', kerangka: 'dashboard',
     muat: function () { return [['dash.data', payloadDash(st())]]; },
-    kembali: function (ctx) { InfoTagihan.jalankan($('.info-tagihan', ctx.el)); },
+    kembali: function (ctx) { InfoTagihan.jalankan($('.info-tagihan', ctx.el)); LatarDash.jalankan($('.banner-latar', ctx.el)); },
     render: function (ctx) {
       var s = st();
       // Hari/rentang baru yang belum tersimpan: tampilkan dulu data terakhir dari awal periode & skala yang sama, lalu diganti begitu server menjawab
@@ -100,7 +100,7 @@
         var R = d.ringkas, me = Sesi.me, b = Tema.b, periode = d.rentang.hari === 1 ? 'kemarin' : 'periode lalu';
         var vs = function (x, kebalik) { return naikTurun(x.persen, kebalik) + '<span>vs ' + periode + '</span>'; };
         var labelSkala = (SKALA.filter(function (x) { return x[0] === d.skalaSeri; })[0] || SKALA[0])[1];
-        var jam = new Date().getHours(), sapa = jam < 11 ? 'Selamat pagi' : jam < 15 ? 'Selamat siang' : jam < 18 ? 'Selamat sore' : 'Selamat malam';
+        var sapa = 'Selamat ' + Sapa.waktu();
         var html =
           '<div class="kepala-hal" style="align-items:center"><div class="rentang">' +
           '<div class="pilih-tgl"><button data-aksi="mundur" aria-label="Periode sebelumnya">' + ik('chevron-left', 's') + '</button>' +
@@ -110,7 +110,7 @@
           '<a class="btn kecil" href="#/laporan/penjualan?dari=' + s.dari + '&sampai=' + s.sampai + '" title="Laporan lengkap, unduh Excel / PDF">' + ik('file-text', 's') + '<span class="sembunyi-hp">Laporan</span></a></div>' +
           '<span class="redup mini">Diperbarui ' + (d.diperbarui.slice(0, 10) !== Fmt.hariIni() ? esc(Fmt.tgl(d.diperbarui)) + ' ' : '') + '<span data-diperbarui>' + esc(d.diperbarui.slice(11)) + '</span> WIB</span></div>' +
           '<div class="dash"><div class="grid" style="gap:var(--gap)">' +
-          '<div class="banner"><img class="logo-app" src="' + esc(b.logo) + '" alt=""><div><h2>' + esc(b.namaApp) + '</h2><p>' + sapa + ', ' + esc(me.nama.split(',')[0]) + '. Pantau penjualan, stok obat, dan aktivitas kasir di sini.</p></div></div>' +
+          '<div class="banner">' + LatarDash.html() + '<img class="logo-app" src="' + esc(b.logo) + '" alt=""><div><h2>' + esc(b.namaApp) + '</h2><p>' + sapa + ', ' + esc(me.panggilan || Sapa.panggilan(me.nama)) + '. Pantau penjualan, stok obat, dan aktivitas kasir di sini.</p></div><button type="button" class="banner-ubah" data-aksi="latar" title="Ganti gambar latar">' + ik('image', 's') + '<span>Ganti latar</span></button></div>' +
           InfoTagihan.html(daftarTagihan(d)) +
           '<div><h3 style="margin-bottom:12px">Ringkasan Penjualan</h3><div class="grid g-3 g-kpi">' +
           kartuKpi('kotor', 'Penjualan Kotor', Fmt.rp(R.kotor.nilai), vs(R.kotor), true) +
@@ -163,10 +163,11 @@
           '</div></div></div>' +
           '</div>' +
           '<aside class="grid" style="gap:var(--gap);position:sticky;top:calc(var(--tinggi-atas) + 20px)">' +
-          '<div class="kartu"><div class="kartu-kepala"><h3>Kasir Aktif</h3><span class="chip sukses"><span class="titik"></span>' + d.kasirAktif.length + ' online</span></div>' +
+          '<div class="kartu"><div class="kartu-kepala"><h3>Kasir Aktif</h3>' + (d.kasirAktif.length ? '<span class="chip sukses"><span class="titik kedip"></span>' + d.kasirAktif.length + ' online</span>' : '<span class="chip">0 online</span>') + '</div>' +
           (d.kasirAktif.length ? '<div class="daftar">' + d.kasirAktif.map(function (k) {
-            return '<div class="daftar-i">' + avatarHtml(k) + '<div class="tengah"><b>' + esc(k.nama) + '</b><small>Shift sejak ' + esc(String(k.buka).slice(11)) + ' · ' + Fmt.angka(k.trx) + ' struk</small></div></div>';
-          }).join('') + '</div><div class="pemisah"></div><div style="display:flex;justify-content:space-between" class="kecil"><span class="redup">Omzet shift berjalan</span><b class="rp">' + Fmt.rp(d.kasirAktif.reduce(function (a, k) { return a + k.omzet; }, 0)) + '</b></div>'
+            var lama = String(k.buka).slice(0, 10) !== Fmt.hariIni();
+            return '<div class="daftar-i"><span class="av-aktif">' + avatarHtml(k) + '<i class="titik kedip"></i></span><div class="tengah"><b>' + esc(k.nama) + '</b><small>' + (k.sebutan ? esc(k.sebutan) + ' · ' : '') + '<span' + (lama ? ' class="ka-lama" title="Shift ini belum ditutup dari hari sebelumnya"' : '') + '>sejak ' + esc(lama ? Fmt.tgl(k.buka).replace(/ \d{4}$/, '') + ' ' + String(k.buka).slice(11, 16) : String(k.buka).slice(11, 16)) + '</span> · ' + Fmt.angka(k.trx) + ' struk</small></div>' + (d.kasirAktif.length > 1 ? '<b class="rp kecil">' + Fmt.rp(k.omzet) + '</b>' : '') + '</div>';
+          }).join('') + '</div><div class="pemisah"></div><div style="display:flex;justify-content:space-between" class="kecil"><span class="redup">' + (d.kasirAktif.length > 1 ? 'Total omzet shift berjalan' : 'Omzet shift berjalan') + '</span><b class="rp">' + Fmt.rp(d.kasirAktif.reduce(function (a, k) { return a + k.omzet; }, 0)) + '</b></div>'
             : '<div class="kosong kecil">' + ik('users') + 'Belum ada shift kasir yang dibuka.</div>') + '</div>' +
           '<div class="kartu"><h4 style="margin-bottom:10px">Pintasan</h4><div class="daftar">' +
           [['kasir', 'shopping-cart', 'Buka layar kasir', 0], ['riwayat', 'history', 'Riwayat, retur & void', 0], ['supplier', 'truck', 'Supplier, faktur & hutang', 0], ['supplier/sp', 'file-signature', 'Surat Pesanan ke PBF (ber-QR)', 0], ['pengeluaran', 'receipt', 'Catat pengeluaran', 0], ['kas', 'wallet', 'Kas & Bank', 0], ['pelanggan/piutang', 'hand-coins', 'Piutang pelanggan', 0], ['inventori', 'package', 'Inventori, batch & opname', 0], ['laporan', 'chart-column', 'Laporan & ekspor Excel/PDF', 0], ['pengaturan/monitoring', 'gauge', 'Monitoring sistem', 0]].map(function (x) {
@@ -174,6 +175,7 @@
           }).join('') + '</div></div>' +
           '</aside></div>';
         ctx.el.innerHTML = html;
+        ctx.aksi('latar', function () { LatarDash.buka(function () { Router.muatUlang(); }); });
         ctx.aksi('mundur', function () { geser(-1); });
         ctx.aksi('maju', function () { geser(1); });
         ctx.aksi('segarkan', function () { var pl = payloadDash(s); Data.ambil('dash.data', Object.assign({ _fresh: true }, pl)).then(function (x) { Data.c[Data.kunci('dash.data', pl)] = { d: x, t: Date.now(), h: hashData(x) }; Router.muatUlang(); Toast.sukses('Data dashboard diperbarui.'); }).catch(function (e) { Toast.galat(e.message); }); });
@@ -183,6 +185,7 @@
           Tarik.aktif.addEventListener('click', function (ev) { var b = ev.target.closest('[data-p]'); if (!b) return; var r = rentangPreset(b.dataset.p); HST.dashboard = { preset: b.dataset.p, dari: r[0], sampai: r[1], skala: s.skala }; Router.muatUlang(); });
         });
         ctx.nanti(function () {
+          LatarDash.jalankan($('.banner-latar', ctx.el));
           InfoTagihan.jalankan($('.info-tagihan', ctx.el));
           var lb = d.seri.map(function (x) { return x.k; }), sk = d.skalaSeri, hari = sk === 'hari', perK = {};
           d.seri.forEach(function (x) { perK[x.k] = x; });
