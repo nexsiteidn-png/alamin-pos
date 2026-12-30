@@ -65,7 +65,7 @@ CC.daftar('data.hapusDemo', {
     var hasil = {}, kasirDemo = CC.env.db.all('Pengguna').filter(function (u) { return CC.akunDemoAsli_(u) && u.id !== ctx.user.id; }).map(function (u) { return u.id; });
     // v1.11.0: kategori & supplier contoh yang sudah dipakai data sungguhan (mis. hasil impor) dipertahankan
     var pakai = {}, demo = function (x) { return /^d-/.test(String(x)); };
-    CC.env.db.all('Produk').forEach(function (r) { if (!demo(r.id)) pakai[r.kategori_id] = 1; });
+    CC.env.db.all('Produk').forEach(function (r) { if (!demo(r.id)) { pakai[r.kategori_id] = 1; if (r.pbf_id) pakai[r.pbf_id] = 1; } });
     ['Batch', 'Faktur_Pembelian'].forEach(function (t) { CC.env.db.all(t).forEach(function (r) { if (!demo(r.id) && !demo(r.produk_id)) pakai[r.supplier_id] = 1; }); });
     CC.TAB.forEach(function (t) {
       if (t === 'Pengaturan' || t === 'Log_Audit') return;

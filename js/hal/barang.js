@@ -56,6 +56,7 @@ var Barang = (function () {
       B.satuanTurun(p).forEach(function (s) { var n = Math.floor(sisa / s[1]); if (n > 0) { out.push(Fmt.angka(n) + ' ' + s[0]); sisa -= n * s[1]; } });
       return out.join(' ');
     },
+    nonObat: function (k) { return !!k && (k.id === 'non-obat' || /^non[\s-]*obat$/i.test(String(k.nama).trim())); },
     tanpaHarga: function (p) { return !p.satuan.some(function (s) { return s[2] > 0; }); },       // v1.11.3: hasil impor yang harganya menyusul
     hargaUtama: function (p) { var s = p.satuan.length > 1 ? p.satuan[1] : p.satuan[0]; if (s && !(s[2] > 0)) s = p.satuan.filter(function (x) { return x[2] > 0; })[0] || s;    // v1.12.0: satuan yang harganya menyusul dilewati
       return s ? { satuan: s[0], harga: s[2] } : { satuan: p.dasar, harga: p.harga }; },
@@ -98,14 +99,14 @@ var Barang = (function () {
     if (!B.online()) return;
     opsiP = opsiP || {};
     var baru = !p, gol = (Katalog.m && Katalog.m.golongan) || [];
-    p = p || { nama: '', zat: '', kat: (Katalog.kategori()[0] || {}).id, gol: 'Bebas', kode: '', barcode: '', rak: '', min: 0, fav: false, aktif: true, resep: false, foto: '', satuan: [['Tablet', 1, 0, ''], ['Strip', 10, 0, '']], hpp: 0 };
+    p = p || { nama: '', zat: '', kat: (Katalog.kategori().filter(function (k) { return k.aktif && !k.otomatis; })[0] || {}).id || '', gol: 'Bebas', kode: '', barcode: '', rak: '', min: 0, fav: false, aktif: true, resep: false, foto: '', satuan: [['Tablet', 1, 0, ''], ['Strip', 10, 0, '']], hpp: 0 };
     if (baru && opsiP.awal) { p.nama = opsiP.awal.nama || ''; p.zat = opsiP.awal.zat || ''; if (opsiP.awal.satuan && opsiP.awal.satuan.length) p.satuan = opsiP.awal.satuan; }   // 1.3.1: dari baris foto faktur
-    var fotoBaru = null;
+    var fotoBaru = null, belumHarga = !baru && B.tanpaHarga(p), pbfP = Katalog.pbf(p), supplier = (Katalog.m && Katalog.m.supplier) || null;
     function barisSatuan(s, i) {
       var jj = s[4] || [], hg = s[5] || {}, buka = jj.length || Object.keys(hg).length;
       return '<div class="baris-sat" data-i="' + i + '"><input class="input" data-f="satuan" value="' + esc(s[0]) + '" placeholder="' + (i ? 'mis. Strip' : 'mis. Tablet') + '" maxlength="20">' +
         '<div class="input-isi">' + (i ? '<input class="input angka" data-f="isi" type="number" min="2" value="' + esc(s[1]) + '"><small data-dasar></small>' : '<span class="redup mini">satuan dasar</span>') + '</div>' +
-        '<input class="input angka" data-f="harga" type="number" min="0" step="50" value="' + esc(s[2] || '') + '" placeholder="Harga jual">' +
+        '<input class="input angka" data-f="harga" type="number" min="0" step="50" value="' + esc(s[2] || '') + '" placeholder="' + (belumHarga ? 'Menyusul' : 'Harga jual') + '">' +
         '<span class="margin mini" data-margin></span>' +
         (i ? '<button type="button" class="btn kecil ikon hantu" data-hapus-sat title="Hapus satuan">' + ik('x', 's') + '</button>' : '<span></span>') +
         // Tahap 7: harga grosir bertingkat & harga khusus golongan pelanggan (opsional)
@@ -127,15 +128,16 @@ var Barang = (function () {
         '<label class="btn kecil" style="cursor:pointer">' + ik('image', 's') + 'Pilih<input type="file" accept="image/png,image/jpeg,image/webp" id="fileFoto" hidden></label></div>' +
         '<div class="medan"><label>Nama dagang *</label><input class="input" name="nama" value="' + esc(p.nama) + '" maxlength="120" placeholder="mis. Paracetamol 500 mg"><div class="galat-medan"></div></div>' +
         '<div class="medan"><label>Zat aktif / kandungan</label><input class="input" name="zat_aktif" value="' + esc(p.zat) + '" maxlength="160" placeholder="mis. Paracetamol"></div>' +
-        '<div class="baris-2"><div class="medan"><label>Kategori *</label><select class="input" name="kategori_id">' + Katalog.kategori().filter(function (k) { return k.aktif || k.id === p.kat; }).map(function (k) { return '<option value="' + esc(k.id) + '"' + (k.id === p.kat ? ' selected' : '') + '>' + esc(k.nama) + '</option>'; }).join('') + '</select><div class="galat-medan"></div></div>' +
-        '<div class="medan"><label>Golongan *</label><select class="input" name="golongan">' + gol.map(function (g) { return '<option value="' + esc(g[0]) + '"' + (g[0] === p.gol ? ' selected' : '') + '>' + esc(g[1]) + '</option>'; }).join('') + '</select><div class="galat-medan"></div></div></div>' +
+        '<div class="baris-2"><div class="medan"><label>Kategori *</label><select class="input" name="kategori_id">' + (p.kat && Katalog.K[p.kat] ? '' : '<option value="">Pilih kategori…</option>') + Katalog.kategori().filter(function (k) { return k.aktif || k.id === p.kat; }).map(function (k) { return '<option value="' + esc(k.id) + '"' + (k.id === p.kat ? ' selected' : '') + '>' + esc(k.nama) + '</option>'; }).join('') + '</select><div class="galat-medan"></div></div>' +
+        '<div class="medan"><label>Golongan *</label><select class="input" name="golongan">' + gol.map(function (g) { return '<option value="' + esc(g[0]) + '"' + (g[0] === p.gol ? ' selected' : '') + '>' + esc(g[1]) + '</option>'; }).join('') + '</select><div class="bantu" id="ketGol" hidden></div><div class="galat-medan"></div></div></div>' +
         '<label class="baris-atur" style="cursor:pointer;padding-top:0"><span class="ket"><b>Wajib resep dokter</b><small id="ketResep">Kasir wajib mengisi data resep saat menjual.</small></span><span class="saklar"><input type="checkbox" name="wajib_resep"' + (p.resep ? ' checked' : '') + '><span></span></span></label>' +
-        '<div class="medan" style="margin-top:12px"><label>Satuan & harga jual (maks. 4 tingkat)</label><div class="bantu">Baris pertama = satuan terkecil. Isi = berapa satuan dasar dalam satu satuan itu.</div>' +
+        '<div class="medan" style="margin-top:12px"><label>Satuan & harga jual (maks. 4 tingkat)</label><div class="bantu">Baris pertama = satuan terkecil. Isi = berapa satuan dasar dalam satu satuan itu.</div>' + (belumHarga ? '<div class="panduan kecil" id="infoHarga">' + ik('info', 's') + ' Harganya boleh menyusul. Kategori, golongan, dan status aktif tetap bisa disimpan sekarang. Selama belum ada harga, produk ini terkunci di Kasir.</div>' : '') +
         '<div class="tabel-sat"><div class="kepala-sat mini redup"><span>Satuan</span><span>Isi</span><span>Harga jual</span><span>Margin</span><span></span></div><div id="daftarSat">' + p.satuan.map(barisSatuan).join('') + '</div></div>' +
         '<button type="button" class="btn kecil hantu" id="tambahSat" style="align-self:flex-start">' + ik('plus', 's') + 'Tambah satuan</button><div class="galat-medan" data-galat="satuan"></div><input type="hidden" name="satuan"></div>' +
-        (baru ? '' : '<div class="panduan kecil" style="margin-bottom:16px">HPP saat ini (harga beli terakhir): <b>' + Fmt.rp(p.hpp) + '</b> per ' + esc(p.dasar) + '. HPP berubah otomatis setiap Input Stok.</div>') +
+        (baru ? '' : '<div class="panduan kecil" style="margin-bottom:16px">HPP saat ini (harga beli terakhir): <b>' + (p.hpp > 0 ? Fmt.rp(p.hpp) + '</b> per ' + esc(p.dasar) : 'belum ada</b>') + '. HPP berubah otomatis setiap Input Stok.</div>') +
         '<div class="baris-2"><div class="medan"><label>Kode produk</label><input class="input" name="kode" value="' + esc(p.kode) + '" placeholder="Otomatis (OBT-0001)"><div class="galat-medan"></div></div>' +
         '<div class="medan"><label>Barcode</label><input class="input" name="barcode" value="' + esc(p.barcode) + '" placeholder="Pindai atau ketik"><div class="galat-medan"></div></div></div>' +
+        (supplier ? '<div class="medan"><label>Sumber PBF <span class="redup">(boleh kosong)</span></label><select class="input" name="pbf_id"><option value="">Belum diisi</option>' + (pbfP.id && !supplier.some(function (x) { return x.id === pbfP.id; }) ? '<option value="' + esc(pbfP.id) + '" selected>' + esc(pbfP.nama) + ' (nonaktif)</option>' : '') + supplier.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === pbfP.id ? ' selected' : '') + '>' + esc(x.nama) + '</option>'; }).join('') + '</select><div class="bantu">Terisi otomatis setiap barang masuk dengan supplier.</div><div class="galat-medan"></div></div>' : '') +
         '<div class="baris-2"><div class="medan"><label>Nomor rak</label><input class="input" name="rak" value="' + esc(p.rak) + '" placeholder="mis. A-01" maxlength="20"></div>' +
         '<div class="medan"><label>Stok minimum (<span data-dasar></span>)</label><input class="input angka" name="stok_min" type="number" min="0" value="' + esc(p.min) + '"><div class="galat-medan"></div></div></div>' +
         '<label class="baris-atur" style="cursor:pointer"><span class="ket"><b>Produk favorit</b><small>Tampil di urutan atas layar kasir.</small></span><span class="saklar"><input type="checkbox" name="favorit"' + (p.fav ? ' checked' : '') + '><span></span></span></label>' +
@@ -178,6 +180,13 @@ var Barang = (function () {
           daftar.insertAdjacentHTML('beforeend', barisSatuan(['', (akhir.isi || 1) * 10, 0], s.length)); segar();
           $$('.baris-sat', daftar).pop().querySelector('input').focus();
         };
+        /* Kategori Non Obat: golongannya ikut menjadi "Bukan obat" (tidak perlu resep, ED boleh kosong). Kembali ke kategori obat → golongan semula. */
+        var golSemula = '';
+        f.kategori_id.onchange = function () {
+          var non = B.nonObat(Katalog.K[f.kategori_id.value]), k = lp.querySelector('#ketGol'), OBAT = ['Bebas', 'Bebas Terbatas', 'Keras', 'Psikotropika', 'Narkotika', 'Prekursor', 'OOT'];
+          if (non && OBAT.indexOf(f.golongan.value) > -1) { golSemula = f.golongan.value; f.golongan.value = 'Lainnya'; f.golongan.onchange(); k.textContent = 'Golongan ikut diganti karena kategorinya Non Obat. Boleh diubah.'; k.hidden = false; }
+          else if (!non && golSemula) { f.golongan.value = golSemula; golSemula = ''; f.golongan.onchange(); k.hidden = true; }
+        };
         f.golongan.onchange = function () { var g = gol.filter(function (x) { return x[0] === f.golongan.value; })[0]; if (g) { f.wajib_resep.checked = g[2]; lp.querySelector('#ketResep').textContent = g[3] ? 'Golongan khusus: wajib resep & tercatat untuk laporan bulanan.' : 'Kasir wajib mengisi data resep saat menjual.'; } };
         lp.querySelector('#fileFoto').onchange = function (e) {
           var file = e.target.files[0]; e.target.value = ''; if (!file) return;
@@ -193,7 +202,7 @@ var Barang = (function () {
           Form.galat(f, {}); var gs = lp.querySelector('[data-galat=satuan]'); gs.style.display = 'none';
           Form.sibuk(btn, true);
           T('produk.simpan', v, { sesudah: B.sesudah(), lengkap: true }).then(function (res) {
-            Katalog.terimaSesudah(res); m.tutup(); Toast.sukses(baru ? 'Produk ditambahkan (' + res.data.kode + ').' : 'Perubahan produk tersimpan.');
+            Katalog.terimaSesudah(res); m.tutup(); Toast.sukses(baru ? 'Produk ditambahkan (' + res.data.kode + ').' : p.aktif && !v.aktif ? v.nama + ' dinonaktifkan. Tidak tampil lagi di Kasir.' : !p.aktif && v.aktif ? v.nama + ' diaktifkan lagi.' : 'Perubahan produk tersimpan.');
             if (opsiP.setelah) opsiP.setelah(res.data);
           }).catch(function (er) {
             Form.sibuk(btn, false); if (er.fields) { Form.galat(f, er.fields); var gsT = er.fields.satuan || er.fields.jenjang || er.fields.harga_gol; if (gsT) { gs.textContent = gsT; gs.style.display = 'block'; } }
@@ -546,7 +555,7 @@ var Barang = (function () {
         '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:8px">HARGA JUAL</div><div class="harga-satuan">' +
         p.satuan.map(function (s) { var mg = owner && p.hpp > 0 && s[2] > 0 ? (s[2] - p.hpp * s[1]) / s[2] * 100 : null; return '<div><small>' + esc(s[0]) + (s[1] > 1 ? ' (' + Fmt.angka(s[1]) + ' ' + esc(p.dasar) + ')' : '') + '</small><b class="angka">' + (s[2] > 0 ? Fmt.rp(s[2]) : '<span class="redup kecil">Belum ada harga</span>') + '</b>' + (mg != null ? '<span class="mini ' + (mg < 0 ? 'rugi' : 'redup') + '">margin ' + Fmt.angka(mg, 0) + '%</span>' : '') +
           ((s[4] || []).length ? '<span class="mini grosir-info">' + ik('layers', 's') + (s[4] || []).map(function (j) { return '≥' + j[0] + ' ' + Fmt.rp(j[1]); }).join(' · ') + '</span>' : '') + '</div>'; }).join('') + '</div>' +
-        (owner ? '<div class="mini redup" style="margin-top:8px">HPP (harga beli terakhir): <b>' + (p.hpp > 0 ? Fmt.rp(p.hpp) + '</b> per ' + esc(p.dasar) : 'belum ada</b>') + ' · stok minimum ' + Fmt.angka(p.min) + ' ' + esc(p.dasar) + '</div>' : '') +
+        (owner ? '<div class="mini redup" style="margin-top:8px">HPP (harga beli terakhir): <b>' + (p.hpp > 0 ? Fmt.rp(p.hpp) + '</b> per ' + esc(p.dasar) : 'belum ada</b>') + ' · stok minimum ' + Fmt.angka(p.min) + ' ' + esc(p.dasar) + '</div><div class="mini redup" style="margin-top:4px">Sumber PBF: <b>' + esc(Katalog.pbf(p).nama || 'belum diisi') + '</b></div>' : '') +
         '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:8px">BATCH (FEFO — keluar lebih dulu dari atas)</div>' +
         (bs.length ? '<div class="daftar">' + bs.map(function (b, i) { return '<div class="daftar-i"><span class="redup tebal" style="width:16px">' + (i + 1) + '</span><div class="tengah"><b class="kecil">' + esc(b.no) + '</b><small>' + esc(B.rincian(p, b.sisa)) + (owner && b.hpp ? ' · HPP ' + Fmt.rp(b.hpp) + ' · masuk ' + Fmt.tgl(b.masuk) : '') + '</small></div>' + B.chipLokasi(b.lok) + B.chipED(b) + '</div>'; }).join('') + '</div>'
           : '<div class="kosong kecil">Belum ada batch. ' + (owner ? 'Tambahkan lewat Input Stok.' : '') + '</div>'),
@@ -561,6 +570,32 @@ var Barang = (function () {
             else if (x === 'kartu') Router.ke('#/inventori/kartu?p=' + encodeURIComponent(p.id)); else if (x === 'lapor') B.formLapor(p);
           }, 240);
         });
+      }
+    });
+  };
+
+  /* ---------- Sumber PBF satu produk (v1.13.0) ---------- */
+  B.pilihPbf = function (pid) {
+    var p = Katalog.produk(pid), sup = (Katalog.m && Katalog.m.supplier) || []; if (!p || !B.online()) return;
+    var kini = Katalog.pbf(p), bisaBaru = Sesi.bisa('pembelian'), awal = kini.id || (sup.some(function (x) { return x.id === HST.pbfAkhir; }) ? HST.pbfAkhir : ''), lama = kini.id && !sup.some(function (x) { return x.id === kini.id; });
+    Modal.buka({
+      judul: 'Sumber PBF', isi: '<p style="margin-bottom:12px"><b>' + esc(p.nama) + '</b><br><span class="redup kecil">Dari PBF mana barang ini biasa dibeli?</span></p>' +
+        '<div class="medan"><label for="pbfPilih">PBF</label><select class="input" id="pbfPilih"><option value="">' + (kini.id ? 'Kosongkan' : 'Pilih PBF…') + '</option>' + (lama ? '<option value="' + esc(kini.id) + '">' + esc(kini.nama) + ' (nonaktif)</option>' : '') +
+        sup.slice().sort(function (a, b) { return a.nama.localeCompare(b.nama); }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.nama) + '</option>'; }).join('') + (bisaBaru ? '<option value="+">+ Tambah PBF baru…</option>' : '') + '</select></div>' +
+        '<div class="medan" id="pbfBaru" hidden><label for="pbfNama">Nama PBF baru</label><input class="input" id="pbfNama" maxlength="100" placeholder="mis. PT Anugrah Argon Medica"><div class="bantu">Alamat dan nomor teleponnya bisa dilengkapi di menu Supplier.</div></div>' +
+        '<p class="mini redup">Terisi otomatis setiap kali barang ini masuk dengan supplier.</p>',
+      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="pbfSimpan">' + ik('check', 's') + 'Simpan</button>',
+      saatBuka: function (lp, m) {
+        var s = lp.querySelector('#pbfPilih'), nb = lp.querySelector('#pbfNama'), btn = lp.querySelector('#pbfSimpan');
+        s.value = !sup.length && !lama && bisaBaru ? '+' : awal;
+        function atur() { var b = s.value === '+'; lp.querySelector('#pbfBaru').hidden = !b; btn.disabled = b ? !nb.value.trim() : s.value === kini.id; }
+        s.onchange = function () { atur(); if (s.value === '+') nb.focus(); }; nb.oninput = atur; nb.onkeydown = function (e) { if (e.key === 'Enter' && !btn.disabled) btn.click(); }; atur();
+        btn.onclick = function () {
+          Form.sibuk(btn, true);
+          T('produk.pbf', s.value === '+' ? { produk_id: p.id, nama_baru: nb.value.trim() } : { produk_id: p.id, supplier_id: s.value }, { sesudah: B.sesudah(), lengkap: true }).then(function (res) {
+            if (res.data.supplier_id) HST.pbfAkhir = res.data.supplier_id; Katalog.terimaSesudah(res); m.tutup(); Toast.sukses(res.data.nama ? 'Sumber PBF ' + p.nama + ': ' + res.data.nama + '.' : 'Sumber PBF dikosongkan.');
+          }).catch(function (er) { Form.sibuk(btn, false); Toast.galat(/Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.8. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message); });
+        };
       }
     });
   };

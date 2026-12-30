@@ -213,7 +213,7 @@ var Kasir = (function () {
       '<div class="ks-alat-hp"><button class="btn ikon" data-k="fav" title="Favorit">' + ik('star') + '</button><button class="btn ikon" data-k="library" title="Library">' + ik('book-open') + '</button>' +
       '<button class="btn ikon" data-k="custom" title="Custom">' + ik('calculator') + '</button><button class="btn ikon" data-k="menu" title="Menu">' + ik('menu') + '</button></div></div>' +
       '<div class="ubin-baris ks-kat">' + ubin('', 'AI', 'Semua Item', '#1F2937') + ubin('_diskon', 'Rp', 'Diskon', '#F97316') + ubin('_fav', '★', 'Favorit', '#D97706') +
-      kat.map(function (k) { return ubin(k.id, k.inisial, k.nama, k.warna); }).join('') + '</div>' +
+      kat.filter(function (k) { return k.aktif && !k.otomatis; }).map(function (k) { return ubin(k.id, k.inisial, k.nama, k.warna); }).join('') + '</div>' +
       '<div class="ks-grid-wadah" id="ksGridW"><div id="ksGrid"></div></div>' +
       '<nav class="ks-navbawah"><button data-k="menu">' + ik('menu') + '<span>Menu</span><i class="lencana-titik" id="ksLencana"></i></button><button data-k="fav">' + ik('star') + '<span>Favorit</span></button>' +
       '<button data-k="library">' + ik('book-open') + '<span>Library</span></button><button data-k="custom">' + ik('calculator') + '<span>Custom</span></button></nav>' +

@@ -6,7 +6,7 @@
  * Naikkan SKEMA_VERSI setiap ada perubahan, lalu jalankan migrasiSkema() di editor.
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
-CC.SKEMA_VERSI = 10;   // v10 (1.10.0): batas perangkat per akun · v9 (1.9.0): sebutan & nama panggilan pengguna · v8 (1.7.0): izin per pengguna, Push_Langganan, Sinkron_Masuk · v7 (Tahap 7): harga jenjang & golongan, lokasi Gudang/Etalase + Mutasi_Stok, Piutang, Bayar_Piutang, Buku_Kas · v6 (Tahap 6): Surat_Pesanan + kolom antrean notifikasi · v2 (Tahap 2): Opname & Laporan_Stok · v3 (Tahap 3): Kas_Shift, Tagihan, kolom kasir · v4 (Tahap 4): Bayar_Faktur, void & retur · v5 (1.3.1): foto faktur + Alias_Produk
+CC.SKEMA_VERSI = 11;   // v11 (1.13.0): sumber PBF per produk · v10 (1.10.0): batas perangkat per akun · v9 (1.9.0): sebutan & nama panggilan pengguna · v8 (1.7.0): izin per pengguna, Push_Langganan, Sinkron_Masuk · v7 (Tahap 7): harga jenjang & golongan, lokasi Gudang/Etalase + Mutasi_Stok, Piutang, Bayar_Piutang, Buku_Kas · v6 (Tahap 6): Surat_Pesanan + kolom antrean notifikasi · v2 (Tahap 2): Opname & Laporan_Stok · v3 (Tahap 3): Kas_Shift, Tagihan, kolom kasir · v4 (Tahap 4): Bayar_Faktur, void & retur · v5 (1.3.1): foto faktur + Alias_Produk
 
 // teks: kolom yang diformat teks '@' agar nol di depan (HP, kode, barcode) tidak hilang.
 // besar: tab yang terus bertambah (tidak dimuat utuh ke cache; hanya ditambah di ujung).
@@ -17,7 +17,8 @@ CC.SKEMA = {
   Kategori: { kolom: ['id', 'nama', 'inisial', 'warna', 'urutan', 'aktif'] },
   Produk: {
     kolom: ['id', 'kode', 'barcode', 'nama', 'zat_aktif', 'kategori_id', 'golongan', 'satuan_dasar', 'hpp', 'harga_jual',
-      'stok', 'rak', 'stok_min', 'foto_url', 'favorit', 'wajib_resep', 'aktif', 'dibuat', 'diubah'],
+      'stok', 'rak', 'stok_min', 'foto_url', 'favorit', 'wajib_resep', 'aktif', 'dibuat', 'diubah',
+      'pbf_id'],                                                                        // v11: sumber PBF (supplier terakhir tempat membeli)
     teks: ['kode', 'barcode', 'rak']
   },
   Satuan_Konversi: { kolom: ['id', 'produk_id', 'satuan', 'isi', 'harga_jual', 'barcode', 'urutan',

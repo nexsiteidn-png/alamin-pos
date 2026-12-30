@@ -79,7 +79,7 @@ CC.daftar('supplier.hapus', {
   roles: ['owner'], tulis: true,
   fn: function (ctx, p) {
     var db = CC.env.db, s = db.get('Supplier', p.id); if (!s) throw CC.galat('NOT_FOUND', 'Supplier tidak ditemukan.');
-    var dipakai = db.all('Faktur_Pembelian').some(function (f) { return f.supplier_id === s.id; }) || db.all('Batch').some(function (b) { return b.supplier_id === s.id; });
+    var dipakai = db.all('Faktur_Pembelian').some(function (f) { return f.supplier_id === s.id; }) || db.all('Batch').some(function (b) { return b.supplier_id === s.id; }) || db.all('Produk').some(function (x) { return x.pbf_id === s.id; });
     if (dipakai) { db.update('Supplier', s.id, { aktif: false }); CC.audit(ctx, 'supplier.nonaktif', s.nama); return { id: s.id, nonaktif: true }; }
     db.hapusJika('Supplier', function (r) { return r.id === s.id; }); CC.audit(ctx, 'supplier.hapus', s.nama);
     return { id: s.id, dihapus: true };

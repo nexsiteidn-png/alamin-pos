@@ -9,8 +9,8 @@
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
-CC.VERSI = '1.12.0';
-CC.RILIS = '2026 V.0.7';
+CC.VERSI = '1.13.0';
+CC.RILIS = '2026 V.0.8';
 CC.TAHAP = 7;
 CC.OFFSET_MENIT = 420; // WIB (UTC+7). Bisa diubah lewat pengaturan zona_offset.
 
@@ -70,11 +70,11 @@ CC.sekali_ = function (ctx, a, aksi, p) {
  * modal: pemegang izin ikut melihat harga modal (HPP), karena layarnya tidak bisa dipakai tanpanya. */
 CC.IZIN = [
   { id: 'stok', judul: 'Kelola stok barang', ket: 'Input barang masuk, koreksi stok, stok opname, kartu stok, dan menindaklanjuti laporan stok', ikon: 'package', menu: ['inventori'], modal: true,
-    aksi: ['stok.masuk', 'stok.opname', 'stok.koreksi', 'opname.riwayat', 'stok.kartu', 'stok.laporList', 'stok.laporSelesai'] },
+    aksi: ['stok.masuk', 'stok.opname', 'stok.koreksi', 'opname.riwayat', 'stok.kartu', 'stok.laporList', 'stok.laporSelesai', 'produk.pbf'] },
   { id: 'produk', judul: 'Kelola produk & harga', ket: 'Tambah dan ubah produk, harga jual, foto, serta kategori', ikon: 'book-open', menu: ['library'], modal: true,
-    aksi: ['produk.simpan', 'produk.satuan', 'produk.aktif', 'kategori.simpan'] },
+    aksi: ['produk.simpan', 'produk.pbf', 'produk.satuan', 'produk.aktif', 'kategori.simpan'] },
   { id: 'pembelian', judul: 'Supplier, faktur & retur PBF', ket: 'Terima barang dengan faktur, catat pembayaran hutang, retur ke PBF, dan buat draf Surat Pesanan', ikon: 'truck', menu: ['supplier'], modal: true,
-    aksi: ['stok.masuk', 'supplier.list', 'supplier.simpan', 'faktur.list', 'faktur.detail', 'faktur.ubah', 'faktur.bayar', 'faktur.foto', 'faktur.baca', 'ai.info', 'retur.beli', 'retur.list',
+    aksi: ['stok.masuk', 'produk.pbf', 'supplier.list', 'supplier.simpan', 'faktur.list', 'faktur.detail', 'faktur.ubah', 'faktur.bayar', 'faktur.foto', 'faktur.baca', 'ai.info', 'retur.beli', 'retur.list',
       'sp.opsi', 'sp.list', 'sp.detail', 'sp.simpan', 'sp.ajukan', 'sp.salin'] },
   { id: 'piutang', judul: 'Piutang pelanggan', ket: 'Jual dengan tempo (bon), lihat daftar piutang, dan catat pelunasan', ikon: 'hand-coins', menu: ['pelanggan'],
     aksi: ['piutang.list', 'piutang.detail', 'piutang.bayar'] },

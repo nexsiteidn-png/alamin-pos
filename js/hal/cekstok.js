@@ -16,7 +16,7 @@
       ctx.el.innerHTML =
         '<div class="cek-kepala cs-kepala"><div class="cek-judul"><h1>Cek Stok & Harga</h1><button class="btn kecil' + ((Sesi.boot.badge || {}).perluPindah ? ' garis-p' : '') + '" data-aksi="mutasi">' + ik('move', 's') + 'Gudang ⇄ Etalase' + ((Sesi.boot.badge || {}).perluPindah ? ' <span class="lencana statis">' + Sesi.boot.badge.perluPindah + '</span>' : '') + '</button><button class="btn kecil" data-aksi="lembar">' + ik('printer', 's') + 'Lembar opname</button></div><p class="redup kecil">' + ik(offline ? 'cloud-off' : 'cloud', 's') + ' Katalog di perangkat · diperbarui ' + esc((Katalog.waktu || '').slice(11) || '-') + (offline ? ' · <b>sedang offline</b>, pencarian tetap jalan' : '') + '</p>' +
         '<div class="input-ikon cari-besar">' + ik('search') + '<input class="input" id="cariCek" placeholder="Nama obat, zat aktif, barcode, atau rak…" value="' + esc(s.q) + '" autocomplete="off" enterkeyhint="search"></div>' +
-        '<div class="chip-baris"><button class="chip-pilih' + (!s.kat ? ' aktif' : '') + '" data-kat="">Semua</button>' + Katalog.kategori().map(function (k) {
+        '<div class="chip-baris"><button class="chip-pilih' + (!s.kat ? ' aktif' : '') + '" data-kat="">Semua</button>' + Katalog.kategori().filter(function (k) { return k.aktif && !k.otomatis; }).map(function (k) {
           return '<button class="chip-pilih' + (s.kat === k.id ? ' aktif' : '') + '" data-kat="' + esc(k.id) + '"><i class="titik" style="color:' + esc(k.warna) + '"></i>' + esc(k.nama) + '</button>';
         }).join('') + '</div></div><div id="hasilCek"></div>';
       var cari = $('#cariCek', ctx.el), w = $('#hasilCek', ctx.el);

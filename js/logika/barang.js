@@ -14,8 +14,17 @@ CC.GOLONGAN = [
   ['Bebas', 'Obat Bebas', false, false], ['Bebas Terbatas', 'Obat Bebas Terbatas', false, false], ['Keras', 'Obat Keras', true, false],
   ['Psikotropika', 'Psikotropika', true, true], ['Narkotika', 'Narkotika', true, true], ['Prekursor', 'Prekursor', true, true],
   ['OOT', 'Obat-Obat Tertentu', true, true], ['Alkes', 'Alat Kesehatan', false, false], ['Suplemen', 'Suplemen & Vitamin', false, false],
-  ['Herbal', 'Herbal / Jamu', false, false], ['Lainnya', 'Lainnya', false, false]
+  ['Herbal', 'Herbal / Jamu', false, false], ['Lainnya', 'Bukan obat / lainnya', false, false]
 ];
+/* v1.13.0: kategori "Non Obat" selalu tersedia di Library. Barisnya baru ditulis ke database saat pertama kali dipakai. */
+CC.NON_OBAT = { id: 'non-obat', nama: 'Non Obat', inisial: 'NO', warna: '#64748B' };
+CC.kategoriNonObat_ = function () { return CC.env.db.all('Kategori').filter(function (k) { return k.id === CC.NON_OBAT.id || /^non[\s-]*obat$/i.test(String(k.nama).trim()); })[0] || null; };
+CC.siapkanKategori_ = function (id) {
+  if (id !== CC.NON_OBAT.id) return id;
+  var ada = CC.kategoriNonObat_(); if (ada) return ada.id;
+  var urut = CC.env.db.all('Kategori').reduce(function (m, k) { return Math.max(m, CC.angka(k.urutan)); }, 0) + 1;
+  CC.env.db.insert('Kategori', [Object.assign({}, CC.NON_OBAT, { urutan: urut, aktif: true })]); return id;
+};
 CC.JENIS_LAPOR = { habis: 'Stok di rak habis', selisih: 'Jumlah berbeda dengan sistem', rusak: 'Kemasan rusak', kedaluwarsa: 'Ditemukan kedaluwarsa', lainnya: 'Lainnya' };
 
 CC.peta = function (rows, kunci) { var o = {}; rows.forEach(function (r) { o[r[kunci || 'id']] = r; }); return o; };
@@ -32,18 +41,28 @@ CC.katalogMaster_ = function (peran) {
   var kategori = CC.env.db.all('Kategori').filter(function (k) { return owner || CC.bool(k.aktif); })
     .map(function (k) { return { id: k.id, nama: k.nama, inisial: k.inisial, warna: k.warna, urutan: CC.angka(k.urutan), aktif: CC.bool(k.aktif) }; })
     .sort(function (a, b) { return a.urutan - b.urutan; });
+  if (owner && !CC.kategoriNonObat_()) kategori.push(Object.assign({}, CC.NON_OBAT, { urutan: 9999, aktif: true, otomatis: true }));
+  // Sumber PBF: yang tercatat di produk; bila belum ada, supplier dari batch yang terakhir masuk (juga batch yang sudah habis)
+  var sup = {}, dariBatch = {};
+  if (owner) {
+    CC.env.db.all('Supplier').forEach(function (s) { sup[s.id] = s; });
+    CC.env.db.all('Batch').forEach(function (b) { if (!sup[b.supplier_id]) return; var t = String(b.tgl_masuk || ''), x = dariBatch[b.produk_id]; if (!x || t >= x[0]) dariBatch[b.produk_id] = [t, b.supplier_id]; });
+  }
   var produk = CC.env.db.all('Produk').filter(function (p) { return owner || CC.bool(p.aktif); }).map(function (p) {
     var o = { id: p.id, kode: String(p.kode || ''), barcode: String(p.barcode || ''), nama: p.nama, zat: p.zat_aktif || '', kat: p.kategori_id, gol: p.golongan,
       dasar: p.satuan_dasar, harga: CC.angka(p.harga_jual), rak: String(p.rak || ''), min: CC.angka(p.stok_min), foto: p.foto_url || '', fav: CC.bool(p.favorit),
       resep: CC.bool(p.wajib_resep), aktif: CC.bool(p.aktif),
       satuan: (satPer[p.id] || []).sort(function (a, b) { return CC.angka(a.isi) - CC.angka(b.isi); })
         .map(function (s) { var h = CC.angka(s.harga_jual); return [s.satuan, CC.angka(s.isi), h, String(s.barcode || ''), CC.jenjangValid(s.jenjang, h), CC.hargaGolValid_(s.harga_gol, h)]; }) };
-    if (owner) { o.hpp = CC.angka(p.hpp); o.diubah = p.diubah || ''; }
+    if (owner) { o.hpp = CC.angka(p.hpp); o.diubah = p.diubah || ''; o.pbf = sup[p.pbf_id] ? p.pbf_id : (dariBatch[p.id] || [])[1] || ''; }
     return o;
   });
   var hasil = { kategori: kategori, produk: produk, golongan: CC.GOLONGAN.map(function (g) { return [g[0], g[1], g[2], g[3]]; }), hargaGol: CC.persenGolongan_() };
   if (owner) hasil.lokasiMasuk = CC.lokasiDari(CC.setelan().lokasi_masuk);        // v7: bawaan pilihan lokasi di form barang masuk
   if (owner) hasil.supplier = CC.env.db.all('Supplier').filter(function (s) { return CC.bool(s.aktif); }).map(function (s) { return { id: s.id, nama: s.nama, tempo: CC.angka(s.tempo_hari) }; });
+  if (owner) {                                                                    // nama PBF nonaktif yang masih menjadi sumber produk (hanya untuk ditampilkan)
+    var lama = {}; produk.forEach(function (p) { if (p.pbf && !CC.bool(sup[p.pbf].aktif)) lama[p.pbf] = sup[p.pbf].nama; }); hasil.supplierLama = lama;
+  }
   return hasil;
 };
 /* Tahap 7: potongan % per golongan pelanggan (pengaturan) & harga khusus per satuan */
@@ -98,7 +117,8 @@ CC.daftar('produk.simpan', {
     if (!nama) f.nama = 'Nama dagang wajib diisi.';
     var kembar = nama && semua.filter(function (x) { return x.id !== p.id && String(x.nama).trim().toLowerCase() === nama.toLowerCase(); })[0];
     if (kembar) f.nama = 'Nama ini sudah dipakai ' + (kembar.kode || 'produk lain') + '. Bila memang berbeda, tambahkan merek/pabrik, mis. "' + nama + ' (Hexpharm)".';
-    if (!CC.env.db.get('Kategori', p.kategori_id)) f.kategori_id = 'Pilih kategori.';
+    if (p.kategori_id !== CC.NON_OBAT.id && !CC.env.db.get('Kategori', p.kategori_id)) f.kategori_id = 'Pilih kategori.';
+    if (p.pbf_id && !CC.env.db.get('Supplier', p.pbf_id)) f.pbf_id = 'PBF tidak ditemukan. Muat ulang data lalu pilih lagi.';
     if (!gol) f.golongan = 'Pilih golongan obat.';
     var min = Math.floor(CC.angka(p.stok_min)); if (min < 0) f.stok_min = 'Tidak boleh negatif.';
     // satuan bertingkat (maks. 4): baris pertama = satuan dasar, isi 1
@@ -108,12 +128,17 @@ CC.daftar('produk.simpan', {
         gol: s.harga_gol && typeof s.harga_gol === 'object' ? s.harga_gol : {} };
     });
     if (!sat.length) f.satuan = 'Minimal satu satuan (satuan dasar).';
+    // v1.13.0: produk lama yang memang belum berharga boleh disimpan (kategori, golongan, nonaktif, …); harganya menyusul dan Kasir tetap menguncinya.
+    // Harga yang SUDAH ada tidak boleh menjadi kosong, supaya tidak terhapus tanpa sengaja.
+    var satLama = lama ? CC.satuanDari(lama.id) : [], belumHarga = !!lama && !satLama.some(function (s) { return CC.angka(s.harga_jual) > 0; });
     var nm = {};
     sat.forEach(function (s, i) {
       var k = s.satuan.toLowerCase();
       if (nm[k]) f.satuan = 'Nama satuan "' + s.satuan + '" dipakai dua kali.'; nm[k] = 1;
       if (i > 0 && !(s.isi > sat[i - 1].isi)) f.satuan = 'Isi ' + s.satuan + ' harus lebih besar dari ' + sat[i - 1].satuan + ' (dalam ' + sat[0].satuan + ').';
-      if (!(s.harga_jual > 0)) f.satuan = 'Harga jual ' + s.satuan + ' wajib diisi.';
+      if (s.harga_jual < 0) f.satuan = 'Harga jual ' + s.satuan + ' tidak boleh minus.';
+      else if (!s.harga_jual && !belumHarga && !(satLama[i] && !(CC.angka(satLama[i].harga_jual) > 0))) f.satuan = satLama[i] ? 'Harga jual ' + s.satuan + ' sebelumnya Rp ' + CC.angka(satLama[i].harga_jual) + ', tidak boleh dikosongkan.' : 'Harga jual ' + s.satuan + ' wajib diisi.';
+      if (!s.harga_jual && (s.jenjang.length || Object.keys(s.gol).some(function (k) { return CC.angka(s.gol[k]); }))) f.satuan = 'Isi dulu harga jual ' + s.satuan + ' sebelum harga grosir atau golongan.';
       // Tahap 7: harga grosir bertingkat — jumlah minimal naik, harga turun, di bawah harga umum
       s.jenjang.forEach(function (j, k) {
         if (!(j[0] >= 2)) f.jenjang = s.satuan + ': jumlah minimal harga grosir paling sedikit 2.';
@@ -141,10 +166,11 @@ CC.daftar('produk.simpan', {
     if (semua.some(function (x) { return x.id !== p.id && String(x.kode) === kode; })) f.kode = 'Kode sudah dipakai produk lain.';
     if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa kembali data produk.', f);
 
-    var now = CC.waktuStr(), id = lama ? lama.id : 'p-' + CC.env.uuid().slice(0, 8);
+    var now = CC.waktuStr(), id = lama ? lama.id : 'p-' + CC.env.uuid().slice(0, 8); p.kategori_id = CC.siapkanKategori_(p.kategori_id);
     var data = { kode: kode, barcode: barcode, nama: nama, zat_aktif: CC.teks(p.zat_aktif, 160), kategori_id: p.kategori_id, golongan: gol[0],
       satuan_dasar: sat[0].satuan, harga_jual: sat[0].harga_jual, rak: CC.teks(p.rak, 20), stok_min: min, favorit: CC.bool(p.favorit),
       wajib_resep: p.wajib_resep === undefined ? gol[2] : CC.bool(p.wajib_resep) || gol[3], aktif: p.aktif === undefined ? true : CC.bool(p.aktif), diubah: now };
+    if (p.pbf_id !== undefined) data.pbf_id = p.pbf_id || '';
     if (p.foto === '__HAPUS__') data.foto_url = '';
     else if (p.foto) {
       if (!/^data:image\/(png|jpeg|webp);base64,/.test(p.foto)) throw CC.galat('VALIDATION', 'Foto harus PNG, JPG, atau WEBP.', { foto: 'Format tidak didukung.' });
@@ -181,6 +207,24 @@ CC.daftar('produk.aktif', {
     return { id: p.id, aktif: CC.bool(p.aktif) };
   }
 });
+/* Sumber PBF satu produk (v1.13.0). Barang masuk dengan supplier mengisinya otomatis; aksi ini untuk mengisi / membetulkan sendiri. */
+CC.daftar('produk.pbf', {
+  roles: ['owner'], tulis: true,
+  fn: function (ctx, p) {
+    var db = CC.env.db, pr = db.get('Produk', p.produk_id), sid = String(p.supplier_id || ''), baru = CC.teks(p.nama_baru, 100);
+    if (!pr) throw CC.galat('NOT_FOUND', 'Produk tidak ditemukan. Muat ulang data lalu coba lagi.');
+    if (baru) {
+      var ada = db.all('Supplier').filter(function (s) { return String(s.nama).trim().toLowerCase() === baru.toLowerCase(); })[0];
+      if (ada && !CC.bool(ada.aktif)) throw CC.galat('VALIDATION', ada.nama + ' sudah ada, tetapi nonaktif. Aktifkan dulu di menu Supplier.', { nama_baru: 'Nonaktif.' });
+      if (!ada && !CC.punyaIzin_(ctx.user, 'pembelian')) throw CC.galat('FORBIDDEN', 'Akun Anda belum diberi izin menambah supplier. Pilih PBF yang sudah ada.');
+      sid = ada ? ada.id : CC.A['supplier.simpan'].fn(ctx, { nama: baru }).id;
+    } else if (sid && !db.get('Supplier', sid)) throw CC.galat('VALIDATION', 'PBF tidak ditemukan. Muat ulang data lalu pilih lagi.', { supplier_id: 'Tidak ditemukan.' });
+    db.update('Produk', pr.id, { pbf_id: sid, diubah: CC.waktuStr() });
+    var nama = sid ? db.get('Supplier', sid).nama : '';
+    CC.audit(ctx, 'produk.pbf', pr.nama + ' (' + pr.kode + '): ' + (nama || 'dikosongkan'));
+    return { produk_id: pr.id, supplier_id: sid, nama: nama };
+  }
+});
 CC.inisialKategori = function (nama) {
   var k = String(nama || '').trim().split(/[\s&\/-]+/).filter(Boolean);
   return ((k[0] || '?')[0] + (k[1] ? k[1][0] : (k[0] || '')[1] || '')).toUpperCase();
@@ -195,6 +239,7 @@ CC.daftar('kategori.simpan', {
     var inisial = (CC.teks(p.inisial, 2) || CC.inisialKategori(nama)).toUpperCase();
     if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa kembali kategori.', f);
     if (p.id) {
+      p.id = CC.siapkanKategori_(p.id);
       if (!CC.env.db.get('Kategori', p.id)) throw CC.galat('NOT_FOUND', 'Kategori tidak ditemukan.');
       var aktif = p.aktif === undefined ? true : CC.bool(p.aktif);
       if (!aktif && CC.env.db.all('Produk').some(function (x) { return x.kategori_id === p.id && CC.bool(x.aktif); })) throw CC.galat('VALIDATION', 'Masih ada produk aktif di kategori ini. Pindahkan dulu produknya.');
@@ -276,7 +321,7 @@ CC.daftar('stok.masuk', {
         CC.env.db.insert('Batch', [b]); batchAll.push(b);
       }
       var stokBaru = CC.angka(x.pr.stok) + x.qtyDasar;
-      CC.env.db.update('Produk', x.pr.id, { stok: stokBaru, hpp: x.hppDasar, diubah: CC.waktuStr() });    // HPP = harga beli terakhir
+      CC.env.db.update('Produk', x.pr.id, p.supplier_id ? { stok: stokBaru, hpp: x.hppDasar, diubah: CC.waktuStr(), pbf_id: p.supplier_id } : { stok: stokBaru, hpp: x.hppDasar, diubah: CC.waktuStr() });    // HPP = harga beli terakhir
       CC.logStok_(ctx, { produk_id: x.pr.id, batch_id: b.id, jenis: 'masuk', qty: x.qtyDasar, saldo: stokBaru, referensi: ref,
         catatan: x.qty + ' ' + x.satuan + ' @ Rp ' + Math.round(x.hppDasar * x.isi) + ' · ' + CC.LOKASI[lokasi] + (fk ? ' · Faktur ' + noF : '') + (p.catatan ? ' · ' + CC.teks(p.catatan, 120) : '') + luring });
       total += x.qtyDasar * x.hppDasar; x.batchId = b.id;

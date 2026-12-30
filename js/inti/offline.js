@@ -192,6 +192,12 @@ var Katalog = {
   batch: function (id) { return this.B[id] || []; },
   semua: function () { return this.m ? this.m.produk : []; },
   kategori: function () { return this.m ? this.m.kategori : []; },
+  /* Sumber PBF (v1.13.0): { id, nama, lain } — lain = banyaknya PBF lain dari batch yang masih ada */
+  pbf: function (p) {
+    var S = this._sup; if (!S || this._supDari !== this.m) { S = this._sup = {}; this._supDari = this.m; ((this.m || {}).supplier || []).forEach(function (x) { S[x.id] = x.nama; }); var l = (this.m || {}).supplierLama || {}; Object.keys(l).forEach(function (id) { S[id] = l[id]; }); }
+    var o = {}; this.batch(p.id).forEach(function (b) { if (b.sup && b.sup !== p.pbf && S[b.sup]) o[b.sup] = 1; });
+    return { id: S[p.pbf] ? p.pbf : '', nama: S[p.pbf] || '', lain: Object.keys(o).length };
+  },
   hargaGol: function () { return (this.m && this.m.hargaGol) || {}; },              // v7: potongan % per golongan pelanggan
   cari: function (q, opsi) {
     opsi = opsi || {}; q = String(q || '').trim().toLowerCase();
