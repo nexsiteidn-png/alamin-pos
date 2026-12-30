@@ -9,8 +9,8 @@
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
-CC.VERSI = '1.11.3';
-CC.RILIS = '2026 V.0.6';
+CC.VERSI = '1.12.0';
+CC.RILIS = '2026 V.0.7';
 CC.TAHAP = 7;
 CC.OFFSET_MENIT = 420; // WIB (UTC+7). Bisa diubah lewat pengaturan zona_offset.
 
@@ -69,10 +69,10 @@ CC.sekali_ = function (ctx, a, aksi, p) {
  * Izin hanya membuka aksi yang terdaftar di sini; semua aksi Owner lain tetap tertutup.
  * modal: pemegang izin ikut melihat harga modal (HPP), karena layarnya tidak bisa dipakai tanpanya. */
 CC.IZIN = [
-  { id: 'stok', judul: 'Kelola stok barang', ket: 'Input barang masuk, stok opname, kartu stok, dan menindaklanjuti laporan stok', ikon: 'package', menu: ['inventori'], modal: true,
-    aksi: ['stok.masuk', 'stok.opname', 'opname.riwayat', 'stok.kartu', 'stok.laporList', 'stok.laporSelesai'] },
+  { id: 'stok', judul: 'Kelola stok barang', ket: 'Input barang masuk, koreksi stok, stok opname, kartu stok, dan menindaklanjuti laporan stok', ikon: 'package', menu: ['inventori'], modal: true,
+    aksi: ['stok.masuk', 'stok.opname', 'stok.koreksi', 'opname.riwayat', 'stok.kartu', 'stok.laporList', 'stok.laporSelesai'] },
   { id: 'produk', judul: 'Kelola produk & harga', ket: 'Tambah dan ubah produk, harga jual, foto, serta kategori', ikon: 'book-open', menu: ['library'], modal: true,
-    aksi: ['produk.simpan', 'produk.aktif', 'kategori.simpan'] },
+    aksi: ['produk.simpan', 'produk.satuan', 'produk.aktif', 'kategori.simpan'] },
   { id: 'pembelian', judul: 'Supplier, faktur & retur PBF', ket: 'Terima barang dengan faktur, catat pembayaran hutang, retur ke PBF, dan buat draf Surat Pesanan', ikon: 'truck', menu: ['supplier'], modal: true,
     aksi: ['stok.masuk', 'supplier.list', 'supplier.simpan', 'faktur.list', 'faktur.detail', 'faktur.ubah', 'faktur.bayar', 'faktur.foto', 'faktur.baca', 'ai.info', 'retur.beli', 'retur.list',
       'sp.opsi', 'sp.list', 'sp.detail', 'sp.simpan', 'sp.ajukan', 'sp.salin'] },

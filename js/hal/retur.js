@@ -154,7 +154,7 @@
   R.tabRiwayat = function (ctx, w) {
     var s = HST.retur = HST.retur || { jenis: 'semua', dari: Fmt.tambahHari(Fmt.hariIni(), -29), sampai: Fmt.hariIni() };
     w.innerHTML = '<div class="alat-baris"><div class="chip-baris" style="margin:0" id="rtJenis">' + [['semua', 'Semua'], ['penjualan', 'Dari pelanggan'], ['pembelian', 'Ke PBF']].map(function (j) { return '<button class="chip-pilih' + (s.jenis === j[0] ? ' aktif' : '') + '" data-j="' + j[0] + '">' + j[1] + '</button>'; }).join('') + '</div>' +
-      '<div style="display:flex;gap:6px;align-items:center;margin-left:auto"><input class="input" type="date" id="rtDari" value="' + s.dari + '" style="width:auto"><span class="redup">–</span><input class="input" type="date" id="rtSampai" value="' + s.sampai + '" style="width:auto"></div>' +
+      '<div class="rt-tgl"><input class="input" type="date" id="rtDari" value="' + s.dari + '" style="width:auto"><span class="redup">–</span><input class="input" type="date" id="rtSampai" value="' + s.sampai + '" style="width:auto"></div>' +
       '<button class="btn garis-p" id="rtBaru">' + ik('truck', 's') + 'Retur ke PBF</button></div><div id="rtIsi"><div class="kerangka" style="height:200px"></div></div>';
     function muat() {
       var isi = $('#rtIsi', w);

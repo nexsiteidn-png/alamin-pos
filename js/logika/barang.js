@@ -301,8 +301,9 @@ CC.daftar('stok.masuk', {
 CC.daftar('stok.opname', {
   roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
-    var item = (p.item || []).slice(0, 400), ubah = [], nilai = 0, P = {};
+    var item = p.item || [], ubah = [], nilai = 0, P = {};
     if (!item.length) throw CC.galat('VALIDATION', 'Belum ada batch yang dihitung.');
+    if (item.length > 400) throw CC.galat('VALIDATION', 'Maksimal 400 batch sekali simpan. Muat ulang aplikasi (versi baru mengirimnya bertahap), lalu simpan lagi.');   // v1.12.0: dulu sisanya terbuang diam-diam
     item.forEach(function (it) {
       var b = CC.env.db.get('Batch', it.batch_id), fisik = Math.floor(CC.angka(it.fisik));
       if (!b) throw CC.galat('VALIDATION', 'Batch ' + it.batch_id + ' tidak ditemukan. Muat ulang data lalu coba lagi.');
@@ -326,6 +327,85 @@ CC.daftar('stok.opname', {
     CC.env.db.insert('Opname', [row]);
     CC.audit(ctx, 'stok.opname', ref + ': ' + item.length + ' dihitung, ' + ubah.length + ' selisih');
     return row;
+  }
+});
+
+/* ---------- Koreksi stok satu produk (v1.12.0) ----------
+ * Untuk membetulkan stok yang salah tanpa opname penuh. Jumlah diisi dalam satuan apa pun milik produk (terkecil s.d. terbesar)
+ * dan dihitung server ke satuan dasar. Selalu mengenai SATU batch; produk yang belum punya batch dibuatkan batch baru.
+ * p: { produk_id, batch_id | '' (batch baru: no_batch, ed, lokasi), cara: jadikan|tambah|kurangi, jumlah: [[satuan, n], …], sistem, alasan, catatan } */
+CC.KOREKSI_ALASAN = ['Salah input / salah hitung', 'Barang rusak / pecah', 'Barang hilang', 'Barang ditemukan / lebih', 'Dipakai sendiri', 'Lainnya'];
+CC.daftar('stok.koreksi', {
+  roles: ['owner'], tulis: true, sekali: true,
+  fn: function (ctx, p) {
+    var db = CC.env.db, pr = db.get('Produk', p.produk_id), hari = CC.tglStr(), cara = String(p.cara || ''), alasan = CC.teks(p.alasan, 60), cat = CC.teks(p.catatan, 160);
+    if (!pr) throw CC.galat('NOT_FOUND', 'Produk tidak ditemukan. Muat ulang data lalu coba lagi.');
+    if (['jadikan', 'tambah', 'kurangi'].indexOf(cara) < 0) throw CC.galat('VALIDATION', 'Pilih cara koreksinya.');
+    if (CC.KOREKSI_ALASAN.indexOf(alasan) < 0) throw CC.galat('VALIDATION', 'Pilih alasan koreksi.', { alasan: 'Wajib dipilih.' });
+    if (alasan === 'Lainnya' && cat.length < 3) throw CC.galat('VALIDATION', 'Tulis keterangan untuk alasan "Lainnya".', { catatan: 'Wajib diisi.' });
+    var isi = {}, total = 0, ket = [], terisi = 0, dasar = String(pr.satuan_dasar || '');
+    CC.satuanDari(pr.id).forEach(function (s) { isi[s.satuan] = CC.angka(s.isi); });
+    (Array.isArray(p.jumlah) ? p.jumlah : []).slice(0, 8).forEach(function (j) {
+      if (!j || j[1] === '' || j[1] === null || j[1] === undefined) return;
+      var n = Number(j[1]);
+      if (!(isi[j[0]] > 0)) throw CC.galat('VALIDATION', 'Satuan "' + CC.teks(j[0], 20) + '" tidak dikenal untuk ' + pr.nama + '.');
+      if (!(n >= 0) || n !== Math.floor(n) || n > 1e7) throw CC.galat('VALIDATION', 'Jumlah harus angka bulat, tidak boleh minus.');
+      terisi++; total += n * isi[j[0]]; if (n) ket.push(n + ' ' + j[0]);
+    });
+    if (!terisi) throw CC.galat('VALIDATION', 'Isi jumlahnya dulu.');
+    if (cara !== 'jadikan' && !(total > 0)) throw CC.galat('VALIDATION', 'Jumlah harus lebih dari 0.');
+    if (total > 1e7) throw CC.galat('VALIDATION', 'Jumlahnya terlalu besar. Periksa lagi satuannya.');
+    var b = p.batch_id ? db.get('Batch', p.batch_id) : null, baru = false;
+    if (p.batch_id && (!b || b.produk_id !== pr.id)) throw CC.galat('VALIDATION', 'Batch tidak ditemukan. Muat ulang data lalu coba lagi.');
+    if (!b) {
+      var nb = CC.teks(p.no_batch, 40).toUpperCase() || 'KOREKSI', ed = String(p.ed || '').slice(0, 10), lok = p.lokasi === 'gudang' ? 'gudang' : 'etalase';
+      if (cara === 'kurangi') throw CC.galat('VALIDATION', 'Stoknya masih kosong, tidak ada yang bisa dikurangi.');
+      if (!(total > 0)) throw CC.galat('VALIDATION', 'Jumlah harus lebih dari 0.');
+      if (ed && !/^\d{4}-\d{2}-\d{2}$/.test(ed)) throw CC.galat('VALIDATION', 'Format tanggal kedaluwarsa salah.', { ed: 'Format salah.' });
+      if (ed && ed <= hari) throw CC.galat('VALIDATION', 'Tanggal kedaluwarsa sudah lewat / hari ini. Barang ini tidak boleh dijual.', { ed: 'Sudah lewat.' });
+      b = db.all('Batch').filter(function (x) { return x.produk_id === pr.id && String(x.no_batch || '').toUpperCase() === nb && String(x.ed || '').slice(0, 10) === ed && CC.lokasiDari(x.lokasi) === lok; })[0] || null;
+      if (!b) { baru = true; b = { id: 'b-' + CC.env.uuid().slice(0, 8), produk_id: pr.id, no_batch: nb, ed: ed, jumlah_awal: 0, sisa: 0, tgl_masuk: hari, supplier_id: '', faktur_id: '', hpp: CC.angka(pr.hpp), outlet: 'PUSAT', lokasi: lok }; }
+      cara = 'tambah';                                                        // batch baru / batch lama yang sudah habis: selalu menambah
+    }
+    // Yang dikirim adalah selisih terhadap stok yang DILIHAT saat mengoreksi. Bila sudah berubah: online diminta memeriksa lagi,
+    // offline selisihnya diterapkan ke stok terkini supaya penjualan di antaranya tidak terhapus (sama dengan opname).
+    var kini = CC.angka(b.sisa), adaAcuan = p.sistem !== undefined && p.sistem !== null && p.sistem !== '', acuan = adaAcuan ? CC.angka(p.sistem) : kini, sel;
+    if (cara === 'jadikan') {
+      if (!p.luring && acuan !== kini) throw CC.galat('VALIDATION', 'Stok batch ini baru saja berubah dari ' + acuan + ' menjadi ' + kini + ' ' + dasar + ' (mungkin baru terjual). Periksa lagi angkanya, lalu simpan.', { sistem: String(kini) });
+      sel = total - acuan;
+    } else sel = cara === 'tambah' ? total : -total;
+    if (!p.luring && sel < -kini) throw CC.galat('VALIDATION', 'Stok batch ini hanya ' + kini + ' ' + dasar + ', tidak bisa dikurangi ' + total + '.');
+    sel = Math.max(-kini, sel);
+    if (sel === 0) { if (p.luring) return { selisih: 0, stok: CC.angka(pr.stok), sisa: kini }; throw CC.galat('VALIDATION', 'Jumlahnya sama dengan stok di sistem, tidak ada yang perlu dikoreksi.'); }
+    var stokLama = CC.angka(pr.stok), stokBaru = stokLama + sel, w = CC.waktuStr(), ref = 'KOR-' + hari.replace(/-/g, '') + '-' + w.slice(11).replace(':', '');
+    if (baru) { b.jumlah_awal = sel; b.sisa = sel; db.insert('Batch', [b]); }
+    else db.update('Batch', b.id, { sisa: kini + sel });
+    db.update('Produk', pr.id, { stok: stokBaru, diubah: w });
+    CC.logStok_(ctx, { produk_id: pr.id, batch_id: b.id, jenis: 'koreksi', qty: sel, saldo: stokBaru, referensi: ref,
+      catatan: alasan + ' · ' + (cara === 'jadikan' ? 'dijadikan ' : cara === 'tambah' ? 'ditambah ' : 'dikurangi ') + (ket.join(' ') || '0 ' + dasar) + ' · batch ' + kini + ' → ' + (kini + sel) + ' ' + dasar + (cat ? ' · ' + cat : '') + CC.ketLuring_(p) });
+    CC.audit(ctx, 'stok.koreksi', ref + ': ' + pr.nama + ' ' + stokLama + ' → ' + stokBaru + ' ' + dasar + ' (' + alasan + ')');
+    return { referensi: ref, produk_id: pr.id, batch_id: b.id, selisih: sel, stok_lama: stokLama, stok: stokBaru, sisa: kini + sel };
+  }
+});
+/* Tambah satu satuan yang lebih besar (mis. Strip isi 10) tanpa membuka formulir produk. Produk yang belum berharga boleh menyusul harganya. */
+CC.daftar('produk.satuan', {
+  roles: ['owner'], tulis: true, sekali: true,
+  fn: function (ctx, p) {
+    var pr = CC.env.db.get('Produk', p.produk_id), nama = CC.teks(p.satuan, 20), isi = Number(p.isi), harga = Math.round(CC.angka(p.harga_jual));
+    if (!pr) throw CC.galat('NOT_FOUND', 'Produk tidak ditemukan. Muat ulang data lalu coba lagi.');
+    var sat = CC.satuanDari(pr.id), dasar = sat.filter(function (s) { return CC.angka(s.isi) === 1; })[0];
+    if (!nama) throw CC.galat('VALIDATION', 'Tulis nama satuannya, mis. Strip.', { satuan: 'Wajib diisi.' });
+    if (sat.length >= 4) throw CC.galat('VALIDATION', 'Produk ini sudah punya 4 satuan (batas maksimal).');
+    if (sat.some(function (s) { return String(s.satuan).trim().toLowerCase() === nama.toLowerCase(); })) throw CC.galat('VALIDATION', 'Satuan ' + nama + ' sudah ada.', { satuan: 'Sudah ada.' });
+    if (!(isi >= 2) || isi !== Math.floor(isi) || isi > 100000) throw CC.galat('VALIDATION', 'Isi harus angka bulat mulai dari 2.', { isi: 'Minimal 2.' });
+    var sama = sat.filter(function (s) { return CC.angka(s.isi) === isi; })[0];
+    if (sama) throw CC.galat('VALIDATION', 'Isi ' + isi + ' sudah dipakai satuan ' + sama.satuan + '.', { isi: 'Sudah dipakai.' });
+    if (harga < 0) throw CC.galat('VALIDATION', 'Harga jual tidak boleh minus.');
+    if (!harga && dasar) harga = Math.round(CC.angka(dasar.harga_jual) * isi);      // tidak diisi: kelipatan harga satuan terkecil (0 bila belum ada harga)
+    CC.env.db.insert('Satuan_Konversi', [{ id: 'sk-' + CC.env.uuid().slice(0, 8), produk_id: pr.id, satuan: nama, isi: isi, harga_jual: harga, barcode: '', urutan: sat.length + 1, jenjang: '', harga_gol: '' }]);
+    CC.env.db.update('Produk', pr.id, { diubah: CC.waktuStr() });
+    CC.audit(ctx, 'produk.satuan', pr.nama + ' (' + pr.kode + '): ' + nama + ' isi ' + isi + (harga ? ' · Rp ' + harga : ' · harga menyusul'));
+    return { satuan: nama, isi: isi, harga_jual: harga };
   }
 });
 CC.daftar('opname.riwayat', {

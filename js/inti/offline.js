@@ -147,6 +147,14 @@ var Katalog = {
       var peta = {}; Object.keys(k.B).forEach(function (pid) { k.B[pid].forEach(function (b) { peta[b.id] = b; }); });
       (p.item || []).forEach(function (x) { var b = peta[x.batch_id]; if (!b) return; var sel = Math.max(-b.sisa, x.fisik - x.sistem); b.sisa += sel; if (k.P[b.pid]) k.P[b.pid].stok += sel; });
     },
+    'stok.koreksi': function (k, p) {                       // v1.12.0
+      var pr = k.P[p.produk_id]; if (!pr) return; var L = k.B[pr.id] = k.B[pr.id] || [], n = 0;
+      (p.jumlah || []).forEach(function (j) { var s = pr.satuan.filter(function (z) { return z[0] === j[0]; })[0]; n += (+j[1] || 0) * (s ? s[1] : 0); });
+      var b = p.batch_id ? L.filter(function (z) { return z.id === p.batch_id; })[0] : null; if (p.batch_id && !b) return;
+      if (!b) { b = { id: 'lokal-' + p.client_id, pid: pr.id, no: String(p.no_batch || 'KOREKSI').toUpperCase(), ed: p.ed || '', sisa: 0, hpp: pr.hpp || 0, masuk: String(p.waktu || '').slice(0, 10), sup: '', awal: n, faktur: '', lok: p.lokasi === 'gudang' ? 'gudang' : 'etalase' }; L.push(b); }
+      var sel = Math.max(-b.sisa, !p.batch_id || p.cara === 'tambah' ? n : p.cara === 'kurangi' ? -n : n - p.sistem);
+      b.sisa += sel; pr.stok += sel; k.B[pr.id] = L.filter(function (z) { return z.sisa > 0; }); k.urut_(pr.id);
+    },
     'stok.mutasi': function (k, p) {
       (p.item || []).forEach(function (x) {
         var pr = k.P[x.produk_id]; if (!pr) return; var s = pr.satuan.filter(function (z) { return z[0] === x.satuan; })[0], q = Math.round((+x.qty || 0) * (s ? s[1] : 1));
@@ -272,7 +280,7 @@ Antrean.SELESAI['penjualan.simpan'] = function (d, it) { if (d && d.stok) Katalo
 
 /* v1.7.0: sesudah kiriman stok diterima server, ambil katalog terbaru (batch sementara diganti batch asli) */
 var segarStok = debounce(function () { Katalog.sinkron(true).then(function (x) { if (!x) { Katalog.bangun(); Katalog.kabari(); } Shell.segarkanLencana(); }); }, 400);
-['stok.masuk', 'stok.opname', 'stok.mutasi'].forEach(function (a) { Antrean.SELESAI[a] = segarStok; });
+['stok.masuk', 'stok.opname', 'stok.koreksi', 'stok.mutasi'].forEach(function (a) { Antrean.SELESAI[a] = segarStok; });
 ['pengeluaran.simpan', 'pelanggan.simpan', 'stok.laporSelesai'].forEach(function (a) { Antrean.SELESAI[a] = function () { Router.segarkanDiam(); }; });
 Antrean.SELESAI['shift.tutup'] = function (d, it) { if (window.Kasir) Kasir.setelahSinkron(d, it); };
 

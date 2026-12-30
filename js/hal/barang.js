@@ -57,7 +57,8 @@ var Barang = (function () {
       return out.join(' ');
     },
     tanpaHarga: function (p) { return !p.satuan.some(function (s) { return s[2] > 0; }); },       // v1.11.3: hasil impor yang harganya menyusul
-    hargaUtama: function (p) { var s = p.satuan.length > 1 ? p.satuan[1] : p.satuan[0]; return s ? { satuan: s[0], harga: s[2] } : { satuan: p.dasar, harga: p.harga }; },
+    hargaUtama: function (p) { var s = p.satuan.length > 1 ? p.satuan[1] : p.satuan[0]; if (s && !(s[2] > 0)) s = p.satuan.filter(function (x) { return x[2] > 0; })[0] || s;    // v1.12.0: satuan yang harganya menyusul dilewati
+      return s ? { satuan: s[0], harga: s[2] } : { satuan: p.dasar, harga: p.harga }; },
     golBadge: function (gol, kecil) {
       var g = GOL[gol] || GOL.Lainnya, adaLogo = ['Bebas', 'Bebas Terbatas', 'Keras', 'Psikotropika', 'Narkotika', 'Prekursor', 'OOT'].indexOf(gol) > -1;
       return '<span class="gol' + (kecil ? ' kecil' : '') + '" title="' + esc(gol) + '">' + (adaLogo ? '<i style="background:' + g[0] + '">' + g[1] + '</i>' : '') + esc(gol) + '</span>';
@@ -543,26 +544,29 @@ var Barang = (function () {
         (kunci ? '<div class="mini" style="color:var(--bahaya);margin-top:6px">' + ik('lock', 's') + ' ' + esc(B.rincian(p, kunci)) + ' kedaluwarsa — terkunci, tidak bisa dijual</div>' : '') +
         (function () { var L = B.stokLokasi(p); return L.gudang ? '<div class="stok-lokasi mini">' + B.chipLokasi('etalase') + ' <b>' + esc(B.rincian(p, L.etalaseJual)) + '</b> &nbsp; ' + B.chipLokasi('gudang') + ' <b>' + esc(B.rincian(p, L.gudangJual)) + '</b></div>' : ''; })() + '</div></div></div>' +
         '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:8px">HARGA JUAL</div><div class="harga-satuan">' +
-        p.satuan.map(function (s) { var mg = owner && p.hpp > 0 ? (s[2] - p.hpp * s[1]) / s[2] * 100 : null; return '<div><small>' + esc(s[0]) + (s[1] > 1 ? ' (' + Fmt.angka(s[1]) + ' ' + esc(p.dasar) + ')' : '') + '</small><b class="angka">' + Fmt.rp(s[2]) + '</b>' + (mg != null ? '<span class="mini ' + (mg < 0 ? 'rugi' : 'redup') + '">margin ' + Fmt.angka(mg, 0) + '%</span>' : '') +
+        p.satuan.map(function (s) { var mg = owner && p.hpp > 0 && s[2] > 0 ? (s[2] - p.hpp * s[1]) / s[2] * 100 : null; return '<div><small>' + esc(s[0]) + (s[1] > 1 ? ' (' + Fmt.angka(s[1]) + ' ' + esc(p.dasar) + ')' : '') + '</small><b class="angka">' + (s[2] > 0 ? Fmt.rp(s[2]) : '<span class="redup kecil">Belum ada harga</span>') + '</b>' + (mg != null ? '<span class="mini ' + (mg < 0 ? 'rugi' : 'redup') + '">margin ' + Fmt.angka(mg, 0) + '%</span>' : '') +
           ((s[4] || []).length ? '<span class="mini grosir-info">' + ik('layers', 's') + (s[4] || []).map(function (j) { return '≥' + j[0] + ' ' + Fmt.rp(j[1]); }).join(' · ') + '</span>' : '') + '</div>'; }).join('') + '</div>' +
-        (owner ? '<div class="mini redup" style="margin-top:8px">HPP (harga beli terakhir): <b>' + Fmt.rp(p.hpp) + '</b> per ' + esc(p.dasar) + ' · stok minimum ' + Fmt.angka(p.min) + ' ' + esc(p.dasar) + '</div>' : '') +
+        (owner ? '<div class="mini redup" style="margin-top:8px">HPP (harga beli terakhir): <b>' + (p.hpp > 0 ? Fmt.rp(p.hpp) + '</b> per ' + esc(p.dasar) : 'belum ada</b>') + ' · stok minimum ' + Fmt.angka(p.min) + ' ' + esc(p.dasar) + '</div>' : '') +
         '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:8px">BATCH (FEFO — keluar lebih dulu dari atas)</div>' +
         (bs.length ? '<div class="daftar">' + bs.map(function (b, i) { return '<div class="daftar-i"><span class="redup tebal" style="width:16px">' + (i + 1) + '</span><div class="tengah"><b class="kecil">' + esc(b.no) + '</b><small>' + esc(B.rincian(p, b.sisa)) + (owner && b.hpp ? ' · HPP ' + Fmt.rp(b.hpp) + ' · masuk ' + Fmt.tgl(b.masuk) : '') + '</small></div>' + B.chipLokasi(b.lok) + B.chipED(b) + '</div>'; }).join('') + '</div>'
           : '<div class="kosong kecil">Belum ada batch. ' + (owner ? 'Tambahkan lewat Input Stok.' : '') + '</div>'),
-      kaki: bStok || bProduk ? (Sesi.bisa('stok') ? '<button class="btn" data-a="kartu">' + ik('scroll-text', 's') + 'Kartu stok</button>' : '') + (bStok ? '<button class="btn' + (bProduk ? '' : ' utama') + '" data-a="masuk">' + ik('package', 's') + 'Input stok</button>' : '') + (bProduk ? '<button class="btn utama" data-a="ubah">' + ik('pencil', 's') + 'Ubah produk</button>' : '')
+      kaki: bStok || bProduk ? (Sesi.bisa('stok') ? '<button class="btn" data-a="kartu">' + ik('scroll-text', 's') + 'Kartu stok</button>' : '') + (Sesi.bisa('stok') ? '<button class="btn" data-a="koreksi">' + ik('sliders-horizontal', 's') + 'Koreksi stok</button>' : '') + (bStok ? '<button class="btn' + (bProduk ? '' : ' utama') + '" data-a="masuk">' + ik('package', 's') + 'Input stok</button>' : '') + (bProduk ? '<button class="btn utama" data-a="ubah">' + ik('pencil', 's') + 'Ubah produk</button>' : '')
         : '<button class="btn" data-tutup>Tutup</button><button class="btn garis-p" data-a="lapor">' + ik('message-circle', 's') + 'Laporkan ke Owner</button>',
       saatBuka: function (lp, m) {
         lp.addEventListener('click', function (e) {
           var a = e.target.closest('[data-a]'); if (!a) return;
           var x = a.dataset.a; m.tutup();
           setTimeout(function () {
-            if (x === 'ubah') B.formProduk(p); else if (x === 'masuk') B.formInputStok(p.id);
+            if (x === 'ubah') B.formProduk(p); else if (x === 'masuk') B.formInputStok(p.id); else if (x === 'koreksi') B.koreksi(p.id);
             else if (x === 'kartu') Router.ke('#/inventori/kartu?p=' + encodeURIComponent(p.id)); else if (x === 'lapor') B.formLapor(p);
           }, 240);
         });
       }
     });
   };
+
+  /* ---------- Koreksi stok (v1.12.0): jendelanya dimuat saat dibutuhkan ---------- */
+  B.koreksi = function (pid) { return Skrip.muat('js/hal/koreksi.js').then(function () { KoreksiStok.buka(pid); }).catch(function (er) { Toast.galat(er.message); }); };
 
   /* ---------- Laporan stok dari kasir (antrean offline) ---------- */
   B.formLapor = function (p) {
