@@ -44,11 +44,13 @@
       ctx.aksi('fotoFaktur', function () { Skrip.muat('js/hal/fotofaktur.js').then(function () { FotoFaktur.buka({ setelah: function () { Router.muatUlang(); } }); }).catch(function (er) { Toast.galat(er.message); }); });
       ctx.aksi('tambah', function () { Barang.formProduk(null); });
       ctx.aksi('menuStok', function (e, t) {
-        Tarik.buka(t, '<a href="#/inventori/opname">' + ik('clipboard-list', 's') + 'Stok opname</a><a href="#/inventori/kartu">' + ik('scroll-text', 's') + 'Kartu stok</a>' + (bProduk ? '<a href="#/library">' + ik('book-open', 's') + 'Library produk</a>' +
+        Tarik.buka(t, '<a href="#/inventori/opname">' + ik('clipboard-list', 's') + 'Stok opname</a><button data-x="lembar">' + ik('printer', 's') + 'Cetak lembar opname</button><a href="#/inventori/kartu">' + ik('scroll-text', 's') + 'Kartu stok</a>' + (bProduk ? '<a href="#/library">' + ik('book-open', 's') + 'Library produk</a>' +
           '<button data-x="kat">' + ik('layers', 's') + 'Kelola kategori</button>' : '') + (bBeli ? '<button data-x="retur">' + ik('truck', 's') + 'Retur ke PBF</button><a href="#/inventori/retur">' + ik('rotate-ccw', 's') + 'Riwayat retur</a>' : ''));
         var xk = Tarik.aktif.querySelector('[data-x=kat]'), xr = Tarik.aktif.querySelector('[data-x=retur]');
+        Tarik.aktif.querySelector('[data-x=lembar]').onclick = LembarOpname.buka;
         if (xk) xk.onclick = Barang.kelolaKategori; if (xr) xr.onclick = function () { Retur.formBeli({}); };
       });
+      ctx.aksi('lembar', LembarOpname.buka);
       ctx.on('click', '[data-detail]', function (e, t) { Barang.detail(t.dataset.detail); });
     }
   });
@@ -187,6 +189,7 @@
     var d = draft(), raks = {};
     Katalog.semua().forEach(function (p) { if (p.aktif && p.rak) raks[p.rak.split('-')[0]] = 1; });
     w.innerHTML = '<div class="panduan kecil" style="margin:4px 0 14px">' + ik('info', 's') + ' Hitung barang di rak, isi jumlah fisik per batch (boleh dalam Box/Strip/Tablet). Hitungan tersimpan otomatis di perangkat ini sampai Anda menekan <b>Simpan opname</b>. Hanya batch yang diisi yang dikirim.</div>' +
+      '<div class="lo-ajak">' + ik('printer') + '<span><b>Hitung manual di kertas dulu?</b><small>Cetak daftar semua obat dan alkes per kategori dan rak, lalu isi hasilnya di sini.</small></span><button class="btn garis-p" data-aksi="lembar">' + ik('printer', 's') + 'Cetak lembar</button></div>' +
       '<div class="alat-baris"><div class="input-ikon" style="flex:1;min-width:200px">' + ik('search', 's') + '<input class="input" id="cariOpn" placeholder="Cari produk…" value="' + esc(s.oq) + '"></div>' +
       '<select class="input" id="katOpn" style="width:auto"><option value="">Semua kategori</option>' + Katalog.kategori().map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.nama) + '</option>'; }).join('') + '</select>' +
       '<select class="input" id="rakOpn" style="width:auto"><option value="">Semua rak</option>' + Object.keys(raks).sort().map(function (r) { return '<option value="' + esc(r) + '">Rak ' + esc(r) + '</option>'; }).join('') + '</select></div>' +

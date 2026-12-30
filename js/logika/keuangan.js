@@ -27,9 +27,14 @@ CC.statusPiutang_ = function (r) {
   var sisa = CC.sisaPiutang_(r);
   return sisa <= 0 ? 'Lunas' : CC.angka(r.dibayar) > 0 || CC.angka(r.retur) > 0 ? 'Sebagian' : 'Belum Lunas';
 };
-CC.ringkasPiutang_ = function (r, hari) {
+/* v1.10.0: pembayaran terakhir tiap piutang { id: 'YYYY-MM-DD' } → tanggal pelunasan */
+CC.bayarTerakhir_ = function () {
+  var o = {}; CC.env.db.all('Bayar_Piutang').forEach(function (b) { var t = String(b.tanggal).slice(0, 10); if (!o[b.piutang_id] || t > o[b.piutang_id]) o[b.piutang_id] = t; }); return o;
+};
+CC.ringkasPiutang_ = function (r, hari, BT) {
   var sisa = CC.sisaPiutang_(r), st = CC.statusPiutang_(r), jt = String(r.jatuh_tempo || '').slice(0, 10), h = jt ? CC.selisihHari(hari, jt) : null;
-  return { id: r.id, no: r.no_struk, trx_id: r.transaksi_id, pelanggan_id: r.pelanggan_id, pelanggan: r.pelanggan_nama || '-', tanggal: String(r.tanggal).slice(0, 10), jatuh_tempo: jt,
+  var bt = (BT || {})[r.id] || '';
+  return { bayar_terakhir: bt, lunas_pada: st === 'Lunas' ? bt || String(r.diubah || '').slice(0, 10) : '', id: r.id, no: r.no_struk, trx_id: r.transaksi_id, pelanggan_id: r.pelanggan_id, pelanggan: r.pelanggan_nama || '-', tanggal: String(r.tanggal).slice(0, 10), jatuh_tempo: jt,
     total: CC.angka(r.total), dibayar: CC.angka(r.dibayar), retur: CC.angka(r.retur), sisa: Math.max(0, sisa), status: st, hari: h, catatan: r.catatan || '', oleh: r.dibuat_oleh || '',
     level: st === 'Batal' ? 'batal' : sisa <= 0 ? 'lunas' : h === null ? 'biasa' : h < 0 ? 'lewat' : h <= 7 ? 'dekat' : 'biasa' };
 };
@@ -47,8 +52,8 @@ CC.piutang_ = function () {
 CC.daftar('piutang.list', {
   roles: ['owner'],
   fn: function (ctx, p) {
-    var hari = CC.tglStr(), st = p.status || 'terbuka';
-    var rows = CC.env.db.all('Piutang').map(function (r) { return CC.ringkasPiutang_(r, hari); }).filter(function (x) {
+    var hari = CC.tglStr(), st = p.status || 'terbuka', BT = CC.bayarTerakhir_();
+    var rows = CC.env.db.all('Piutang').map(function (r) { return CC.ringkasPiutang_(r, hari, BT); }).filter(function (x) {
       if (p.pelanggan_id && x.pelanggan_id !== p.pelanggan_id) return false;
       if (st === 'terbuka') return x.sisa > 0 && x.status !== 'Batal';
       if (st === 'lewat') return x.level === 'lewat';
@@ -56,7 +61,7 @@ CC.daftar('piutang.list', {
       if (st === 'batal') return x.status === 'Batal';
       return true;
     });
-    rows.sort(function (a, b) { return st === 'terbuka' || st === 'lewat' ? String(a.jatuh_tempo).localeCompare(String(b.jatuh_tempo)) : String(b.tanggal).localeCompare(String(a.tanggal)); });
+    rows.sort(function (a, b) { return st === 'terbuka' || st === 'lewat' ? String(a.jatuh_tempo).localeCompare(String(b.jatuh_tempo)) : st === 'lunas' ? b.lunas_pada.localeCompare(a.lunas_pada) : String(b.tanggal).localeCompare(String(a.tanggal)); });
     var ring = CC.piutang_(), P = CC.peta(CC.env.db.all('Pelanggan'));
     var perPel = Object.keys(ring.per).map(function (id) { var x = ring.per[id], pl = P[id] || {}; return { id: id, nama: pl.nama || '-', hp: String(pl.hp || ''), kategori: pl.kategori || '', sisa: x.sisa, n: x.n, lewat: x.lewat }; })
       .sort(function (a, b) { return b.sisa - a.sisa; });
@@ -67,7 +72,7 @@ CC.daftar('piutang.detail', {
   roles: ['owner'],
   fn: function (ctx, p) {
     var db = CC.env.db, r = db.get('Piutang', p.id); if (!r) throw CC.galat('NOT_FOUND', 'Piutang tidak ditemukan.');
-    var o = CC.ringkasPiutang_(r, CC.tglStr()), pl = r.pelanggan_id ? db.get('Pelanggan', r.pelanggan_id) : null;
+    var o = CC.ringkasPiutang_(r, CC.tglStr(), CC.bayarTerakhir_()), pl = r.pelanggan_id ? db.get('Pelanggan', r.pelanggan_id) : null;
     o.bayar = db.all('Bayar_Piutang').filter(function (b) { return b.piutang_id === r.id; }).sort(function (a, b) { return String(a.tanggal).localeCompare(String(b.tanggal)); })
       .map(function (b) { return { id: b.id, tanggal: String(b.tanggal).slice(0, 10), nominal: CC.angka(b.nominal), metode: b.metode, catatan: b.catatan || '', pencatat: b.pencatat || '' }; });
     o.barang = db.cari('Detail_Transaksi', 'transaksi_id', r.transaksi_id, 100).map(function (d) { return [d.nama, CC.angka(d.qty), d.satuan, CC.angka(d.subtotal) - CC.angka(d.diskon)]; });

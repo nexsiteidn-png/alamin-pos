@@ -142,8 +142,13 @@
     var t = x.level === 'lewat' ? 'Lewat ' + Math.abs(x.hari) + ' hari' : x.level === 'dekat' ? (x.hari === 0 ? 'Jatuh tempo hari ini' : x.hari + ' hari lagi') : x.status;
     return '<span class="chip ' + k + '" style="height:22px">' + esc(t) + '</span>';
   }
+  /* v1.10.0: kapan dilunasi, atau kapan terakhir mencicil */
+  function teksLunas(x) {
+    if (x.status === 'Lunas' && x.lunas_pada) return '<b style="color:var(--sukses)">' + esc(Fmt.tgl(x.lunas_pada)) + '</b><div class="mini redup">' + (!x.bayar_terakhir ? 'lunas lewat retur' : x.lunas_pada > x.jatuh_tempo ? 'lewat jatuh tempo' : 'tepat waktu') + '</div>';
+    return x.bayar_terakhir && x.status !== 'Batal' ? '<span class="redup">Belum lunas</span><div class="mini redup">cicilan terakhir ' + esc(Fmt.tgl(x.bayar_terakhir)) + '</div>' : '<span class="redup">' + (x.status === 'Batal' ? '—' : 'Belum lunas') + '</span>';
+  }
   function barisPiutang(x) {
-    return '<a class="daftar-i" href="#" data-piu="' + esc(x.id) + '"><div class="tengah"><b class="kecil">' + esc(x.no) + '</b><small>' + esc(Fmt.tgl(x.tanggal)) + ' · jatuh tempo ' + esc(Fmt.tgl(x.jatuh_tempo)) + ' · total ' + Fmt.rp(x.total) + '</small></div>' +
+    return '<a class="daftar-i" href="#" data-piu="' + esc(x.id) + '"><div class="tengah"><b class="kecil">' + esc(x.no) + '</b><small>' + esc(Fmt.tgl(x.tanggal)) + ' · jatuh tempo ' + esc(Fmt.tgl(x.jatuh_tempo)) + (x.lunas_pada ? ' · lunas ' + esc(Fmt.tgl(x.lunas_pada)) : '') + ' · total ' + Fmt.rp(x.total) + '</small></div>' +
       chipPiutang(x) + '<b class="kecil" style="min-width:86px;text-align:right">' + (x.sisa > 0 ? Fmt.rp(x.sisa) : '<span class="redup">Rp 0</span>') + '</b></a>';
   }
   function tabPiutang(ctx) {
@@ -175,12 +180,12 @@
           return;
         }
         var L = d.piutang;
-        w.innerHTML = L.length ? '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel"><thead><tr><th>Struk</th><th>Pelanggan</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Dibayar</th><th class="num">Sisa</th><th></th></tr></thead><tbody>' + L.map(function (x) {
+        w.innerHTML = L.length ? '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel tabel-rapat"><thead><tr><th>Struk</th><th>Pelanggan</th><th>Tanggal piutang</th><th>Jatuh tempo</th><th>Tanggal lunas</th><th class="num">Total</th><th class="num">Sisa</th><th></th></tr></thead><tbody>' + L.map(function (x) {
           return '<tr data-piu="' + esc(x.id) + '" style="cursor:pointer' + (x.level === 'batal' ? ';opacity:.55' : '') + '"><td><b class="kecil">' + esc(x.no) + '</b>' + (x.catatan ? '<div class="mini redup">' + esc(x.catatan) + '</div>' : '') + '</td><td class="kecil">' + esc(x.pelanggan) + '</td><td class="kecil">' + esc(Fmt.tgl(x.tanggal)) + '</td>' +
-            '<td class="kecil">' + esc(Fmt.tgl(x.jatuh_tempo)) + '<div>' + chipPiutang(x) + '</div></td><td class="num kecil">' + Fmt.rp(x.total) + '</td><td class="num kecil">' + Fmt.rp(x.dibayar) + (x.retur ? '<div class="mini redup">retur ' + Fmt.rp(x.retur) + '</div>' : '') + '</td>' +
+            '<td class="kecil">' + esc(Fmt.tgl(x.jatuh_tempo)) + '<div>' + chipPiutang(x) + '</div></td><td class="kecil">' + teksLunas(x) + '</td><td class="num kecil">' + Fmt.rp(x.total) + (x.dibayar ? '<div class="mini redup">dibayar ' + Fmt.rp(x.dibayar) + '</div>' : '') + (x.retur ? '<div class="mini redup">retur ' + Fmt.rp(x.retur) + '</div>' : '') + '</td>' +
             '<td class="num"><b>' + Fmt.rp(x.sisa) + '</b></td><td class="num">' + (x.sisa > 0 && x.status !== 'Batal' ? '<button class="btn kecil" data-bayar="' + esc(x.id) + '">' + ik('banknote', 's') + 'Bayar</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div><div class="kartu-hp">' + L.map(function (x) {
-          return '<div class="kp-hp" data-piu="' + esc(x.id) + '"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b class="kecil">' + esc(x.pelanggan) + '</b><div class="mini redup">' + esc(x.no) + ' · tempo ' + esc(Fmt.tgl(x.jatuh_tempo)) + '</div><div style="margin-top:4px">' + chipPiutang(x) + '</div></div>' +
+          return '<div class="kp-hp" data-piu="' + esc(x.id) + '"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b class="kecil">' + esc(x.pelanggan) + '</b><div class="mini redup">' + esc(x.no) + ' · tempo ' + esc(Fmt.tgl(x.jatuh_tempo)) + '</div>' + (x.lunas_pada ? '<div class="mini" style="color:var(--sukses)">Lunas ' + esc(Fmt.tgl(x.lunas_pada)) + '</div>' : x.bayar_terakhir ? '<div class="mini redup">Cicilan terakhir ' + esc(Fmt.tgl(x.bayar_terakhir)) + '</div>' : '') + '<div style="margin-top:4px">' + chipPiutang(x) + '</div></div>' +
             '<div style="text-align:right"><b>' + Fmt.rp(x.sisa) + '</b><div class="mini redup">dari ' + Fmt.rp(x.total) + '</div>' + (x.sisa > 0 && x.status !== 'Batal' ? '<button class="btn kecil" data-bayar="' + esc(x.id) + '" style="margin-top:6px">Bayar</button>' : '') + '</div></div></div>';
         }).join('') + '</div>' : '<div class="kosong">' + ik('circle-check') + (s.ps === 'terbuka' ? 'Tidak ada piutang yang belum lunas.' : 'Tidak ada data pada filter ini.') + '</div>';
       }
@@ -229,7 +234,7 @@
       Modal.buka({
         judul: 'Piutang ' + x.no, laci: true,
         isi: '<div class="chip-sel" style="margin-bottom:10px">' + chipPiutang(x) + (pl.kategori ? chipKat(pl.kategori) : '') + '</div>' +
-          '<div class="rw-meta"><div><small>Pelanggan</small><b>' + esc(x.pelanggan) + '</b></div><div><small>Tanggal</small><b>' + esc(Fmt.tgl(x.tanggal)) + '</b></div><div><small>Jatuh tempo</small><b>' + esc(Fmt.tgl(x.jatuh_tempo)) + '</b></div><div><small>Dicatat oleh</small><b>' + esc(x.oleh || '-') + '</b></div></div>' +
+          '<div class="rw-meta"><div><small>Pelanggan</small><b>' + esc(x.pelanggan) + '</b></div><div><small>Tanggal</small><b>' + esc(Fmt.tgl(x.tanggal)) + '</b></div><div><small>Jatuh tempo</small><b>' + esc(Fmt.tgl(x.jatuh_tempo)) + '</b></div><div><small>Tanggal lunas</small><b>' + (x.lunas_pada ? esc(Fmt.tgl(x.lunas_pada)) : 'Belum lunas') + '</b></div><div><small>Dicatat oleh</small><b>' + esc(x.oleh || '-') + '</b></div></div>' +
           '<div class="rw-total" style="margin-top:12px"><div><span>Total</span><b>' + Fmt.rp(x.total) + '</b></div>' + (x.retur ? '<div><span>Dipotong retur</span><b>−' + Fmt.rp(x.retur) + '</b></div>' : '') + '<div><span>Sudah dibayar</span><b>−' + Fmt.rp(x.dibayar) + '</b></div><div class="rt-besar"><span>Sisa</span><b>' + Fmt.rp(x.sisa) + '</b></div></div>' +
           '<h4 style="margin:14px 0 6px">Barang</h4><div class="mini">' + x.barang.map(function (b) { return esc(b[0]) + ' · ' + Fmt.angka(b[1]) + ' ' + esc(b[2]) + ' · <b>' + Fmt.rp(b[3]) + '</b>'; }).join('<br>') + '</div>' +
           '<h4 style="margin:14px 0 6px">Pembayaran</h4>' + (x.bayar.length ? '<div class="daftar">' + x.bayar.map(function (b) {

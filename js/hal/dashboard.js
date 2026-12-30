@@ -110,7 +110,7 @@
           '<a class="btn kecil" href="#/laporan/penjualan?dari=' + s.dari + '&sampai=' + s.sampai + '" title="Laporan lengkap, unduh Excel / PDF">' + ik('file-text', 's') + '<span class="sembunyi-hp">Laporan</span></a></div>' +
           '<span class="redup mini">Diperbarui ' + (d.diperbarui.slice(0, 10) !== Fmt.hariIni() ? esc(Fmt.tgl(d.diperbarui)) + ' ' : '') + '<span data-diperbarui>' + esc(d.diperbarui.slice(11)) + '</span> WIB</span></div>' +
           '<div class="dash"><div class="grid" style="gap:var(--gap)">' +
-          '<div class="banner">' + LatarDash.html() + '<img class="logo-app" src="' + esc(b.logo) + '" alt=""><div><h2>' + esc(b.namaApp) + '</h2><p>' + sapa + ', ' + esc(me.panggilan || Sapa.panggilan(me.nama)) + '. Pantau penjualan, stok obat, dan aktivitas kasir di sini.</p></div><button type="button" class="banner-ubah" data-aksi="latar" title="Ganti gambar latar">' + ik('image', 's') + '<span>Ganti latar</span></button></div>' +
+          '<div class="banner">' + LatarDash.html() + '<img class="logo-app" src="' + esc(b.logo) + '" alt=""><div><h2>' + esc(b.namaApp) + '</h2><p>' + sapa + ', ' + esc(me.panggilan || Sapa.panggilan(me.nama)) + '. Pantau penjualan, stok obat, dan aktivitas kasir di sini.</p></div></div>' +
           InfoTagihan.html(daftarTagihan(d)) +
           '<div><h3 style="margin-bottom:12px">Ringkasan Penjualan</h3><div class="grid g-3 g-kpi">' +
           kartuKpi('kotor', 'Penjualan Kotor', Fmt.rp(R.kotor.nilai), vs(R.kotor), true) +
@@ -126,6 +126,15 @@
             return '<button type="button" data-skala="' + x[0] + '"' + (d.skalaSeri === x[0] ? ' class="aktif" aria-pressed="true"' : ' aria-pressed="false"') + (mati ? ' disabled title="Harian hanya untuk rentang ≤ 92 hari"' : '') + '>' + x[1].replace('an', '') + '</button>'; }).join('') + '</div></div><div id="gTren"></div></div>' +
           '<div class="kartu"><div class="kartu-kepala"><div><h3>Periode Sebelumnya vs Sekarang</h3><div class="sub">Penjualan bersih per ' + (d.kelompokBanding === 1 ? 'hari' : d.kelompokBanding === 7 ? 'minggu' : 'bulan') + '</div></div></div>' +
           '<div class="legenda"><span><i style="background:' + Grafik.abu() + '"></i>Sebelumnya</span><span><i style="background:' + Grafik.warna(0) + '"></i>Sekarang</span></div><div id="gBanding"></div></div>' +
+          '</div>' +
+          '<div class="grid g-2">' +
+          '<div class="kartu"><div class="kartu-kepala"><div><h3>Performa Keuangan</h3><div class="sub">Penjualan bersih dan laba kotor pada satu skala Rupiah</div></div></div>' +
+          '<div class="stat-mini" style="margin-bottom:14px"><div><small>Pengeluaran operasional</small><b>' + Fmt.rp(R.pengeluaran.nilai) + '</b></div><div><small>Estimasi laba bersih</small><b style="color:' + (R.labaBersih.nilai < 0 ? 'var(--bahaya)' : 'inherit') + '">' + Fmt.rp(R.labaBersih.nilai) + '</b></div>' +
+          (R.retur ? '<div><small>Retur · void</small><b style="font-size:1rem">' + Fmt.rp(R.retur.nilai) + ' · ' + Fmt.angka(R.voidN || 0) + ' trx</b></div>' : '') + '</div>' +
+          '<div class="legenda"><span><i style="background:' + Grafik.warna(0) + '"></i>Penjualan bersih</span><span><i style="background:' + Grafik.warna(1) + '"></i>Laba kotor</span></div><div id="gKeuangan"></div></div>' +
+          '<div class="kartu"><div class="kartu-kepala"><div><h3>Metode Pembayaran</h3><div class="sub">' + Fmt.angka(R.trx.nilai) + ' transaksi</div></div></div><div class="donat-wadah"><div id="gMetode"></div><div class="daftar" id="lMetode"></div></div>' +
+          '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:8px">TIPE PENJUALAN</div><div class="stat-mini">' +
+          d.tipe.map(function (t) { return '<div><small>' + esc(t.label) + '</small><b>' + Fmt.angka(t.n) + '</b></div>'; }).join('') + '</div></div>' +
           '</div>' +
           '<div class="grid g-2">' +
           '<div class="kartu"><div class="kartu-kepala"><div><h3>Produk Terlaris</h3><div class="sub">Berdasarkan omzet · ' + esc(Fmt.tgl(d.bulanProduk.slice(0, 7)) + (d.bulanProduk.length > 7 ? ' – ' + Fmt.tgl(d.bulanProduk.slice(-7)) : '')) + '</div></div></div>' +
@@ -145,15 +154,6 @@
           }).join('') + '</div>' : '<div class="kosong kecil">' + ik('circle-check') + 'Tidak ada batch yang mendekati kedaluwarsa.</div>') + '</div>' +
           '</div></div>' +
           '<div class="grid g-2">' +
-          '<div class="kartu"><div class="kartu-kepala"><div><h3>Performa Keuangan</h3><div class="sub">Penjualan bersih dan laba kotor pada satu skala Rupiah</div></div></div>' +
-          '<div class="stat-mini" style="margin-bottom:14px"><div><small>Pengeluaran operasional</small><b>' + Fmt.rp(R.pengeluaran.nilai) + '</b></div><div><small>Estimasi laba bersih</small><b style="color:' + (R.labaBersih.nilai < 0 ? 'var(--bahaya)' : 'inherit') + '">' + Fmt.rp(R.labaBersih.nilai) + '</b></div>' +
-          (R.retur ? '<div><small>Retur · void</small><b style="font-size:1rem">' + Fmt.rp(R.retur.nilai) + ' · ' + Fmt.angka(R.voidN || 0) + ' trx</b></div>' : '') + '</div>' +
-          '<div class="legenda"><span><i style="background:' + Grafik.warna(0) + '"></i>Penjualan bersih</span><span><i style="background:' + Grafik.warna(1) + '"></i>Laba kotor</span></div><div id="gKeuangan"></div></div>' +
-          '<div class="kartu"><div class="kartu-kepala"><div><h3>Metode Pembayaran</h3><div class="sub">' + Fmt.angka(R.trx.nilai) + ' transaksi</div></div></div><div class="donat-wadah"><div id="gMetode"></div><div class="daftar" id="lMetode"></div></div>' +
-          '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:8px">TIPE PENJUALAN</div><div class="stat-mini">' +
-          d.tipe.map(function (t) { return '<div><small>' + esc(t.label) + '</small><b>' + Fmt.angka(t.n) + '</b></div>'; }).join('') + '</div></div>' +
-          '</div>' +
-          '<div class="grid g-2">' +
           '<div class="kartu"><div class="kartu-kepala"><div><h3>Peringkat Kategori</h3><div class="sub">Omzet per kategori produk</div></div></div><div class="daftar">' +
           (function () { var maks = Math.max.apply(null, d.kategori.map(function (k) { return k.omzet; }).concat([1])); return d.kategori.map(function (k) {
             return '<div class="daftar-i" style="flex-wrap:wrap;gap:6px 12px"><div class="tengah"><b>' + esc(k.label) + '</b></div><b class="rp kecil">' + Fmt.rp(k.omzet) + '</b><div class="bar" style="flex-basis:100%"><i style="width:' + (k.omzet / maks * 100).toFixed(1) + '%"></i></div></div>';
@@ -163,7 +163,7 @@
           '</div></div></div>' +
           '</div>' +
           '<aside class="grid" style="gap:var(--gap);position:sticky;top:calc(var(--tinggi-atas) + 20px)">' +
-          '<div class="kartu"><div class="kartu-kepala"><h3>Kasir Aktif</h3>' + (d.kasirAktif.length ? '<span class="chip sukses"><span class="titik kedip"></span>' + d.kasirAktif.length + ' online</span>' : '<span class="chip">0 online</span>') + '</div>' +
+          '<div class="kartu"><div class="kartu-kepala"><h3>Kasir Aktif</h3>' + (d.kasirAktif.length ? '<span class="chip sukses"><span class="titik"></span>' + d.kasirAktif.length + ' online</span>' : '<span class="chip">0 online</span>') + '</div>' +
           (d.kasirAktif.length ? '<div class="daftar">' + d.kasirAktif.map(function (k) {
             var lama = String(k.buka).slice(0, 10) !== Fmt.hariIni();
             return '<div class="daftar-i"><span class="av-aktif">' + avatarHtml(k) + '<i class="titik kedip"></i></span><div class="tengah"><b>' + esc(k.nama) + '</b><small>' + (k.sebutan ? esc(k.sebutan) + ' · ' : '') + '<span' + (lama ? ' class="ka-lama" title="Shift ini belum ditutup dari hari sebelumnya"' : '') + '>sejak ' + esc(lama ? Fmt.tgl(k.buka).replace(/ \d{4}$/, '') + ' ' + String(k.buka).slice(11, 16) : String(k.buka).slice(11, 16)) + '</span> · ' + Fmt.angka(k.trx) + ' struk</small></div>' + (d.kasirAktif.length > 1 ? '<b class="rp kecil">' + Fmt.rp(k.omzet) + '</b>' : '') + '</div>';
@@ -175,7 +175,6 @@
           }).join('') + '</div></div>' +
           '</aside></div>';
         ctx.el.innerHTML = html;
-        ctx.aksi('latar', function () { LatarDash.buka(function () { Router.muatUlang(); }); });
         ctx.aksi('mundur', function () { geser(-1); });
         ctx.aksi('maju', function () { geser(1); });
         ctx.aksi('segarkan', function () { var pl = payloadDash(s); Data.ambil('dash.data', Object.assign({ _fresh: true }, pl)).then(function (x) { Data.c[Data.kunci('dash.data', pl)] = { d: x, t: Date.now(), h: hashData(x) }; Router.muatUlang(); Toast.sukses('Data dashboard diperbarui.'); }).catch(function (e) { Toast.galat(e.message); }); });

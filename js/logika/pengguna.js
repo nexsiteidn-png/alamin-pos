@@ -14,7 +14,7 @@ CC.publikPengguna = function (u) {
   return {
     id: u.id, nama: u.nama, email: u.email || '', username: u.username || '', peran: u.peran,
     peranLabel: u.sebutan || CC.PERAN_LABEL[u.peran] || u.peran, sebutan: u.sebutan || '', panggilan: u.panggilan || '', foto: u.foto_url || '', inisial: CC.inisial(u.nama),
-    aktif: CC.bool(u.aktif), loginTerakhir: u.login_terakhir || '', izin: u.peran === 'kasir' ? CC.izinRapi_(u.izin) : []
+    aktif: CC.bool(u.aktif), batasPerangkat: CC.batasPerangkat_(u), loginTerakhir: u.login_terakhir || '', izin: u.peran === 'kasir' ? CC.izinRapi_(u.izin) : []
   };
 };
 /* v1.9.0: nama akun TERBARU menurut id. Catatan lama (shift, transaksi) menyimpan nama saat itu; di layar dipakai nama akun sekarang
@@ -25,11 +25,46 @@ CC.cariPengguna = function (fn) {
   for (var i = 0; i < rows.length; i++) if (fn(rows[i])) return rows[i];
   return null;
 };
-CC.sesiUntuk_ = function (u, cara) {
+CC.sesiUntuk_ = function (u, cara, p) {
+  var prk = CC.catatPerangkat_(u, p || {});                      // v1.10.0: melempar PERANGKAT_PENUH bila batas akun tercapai
   CC.env.db.update('Pengguna', u.id, { login_terakhir: CC.waktuStr() });
   CC.audit({ user: { nama: u.nama } }, 'auth.masuk', 'Masuk lewat ' + cara);
-  return { token: CC.buatToken({ id: u.id, peran: u.peran, nama: u.nama, email: u.email }), me: CC.publikPengguna(u) };
+  return { token: CC.buatToken({ id: u.id, peran: u.peran, nama: u.nama, email: u.email, prk: prk }), me: CC.publikPengguna(u) };
 };
+CC.idPerangkat_ = function (x) { var id = String((x && x.id) || '').toLowerCase(); return /^[a-z0-9]{8,40}$/.test(id) ? id : 'x' + CC.env.uuid().replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 20); };
+/* Daftarkan perangkat yang masuk. Batas penuh → login ditahan sampai pengguna memilih perangkat mana yang dikeluarkan (p.keluarkan: [id]). */
+CC.catatPerangkat_ = function (u, p) {
+  var per = CC.env.perangkat; if (!per) return '';
+  if (per.muat) per.muat();                                      // di dalam kunci tulis: baca catatan terbaru, bukan salinan awal eksekusi
+  var id = CC.idPerangkat_(p.perangkat), nama = CC.teks((p.perangkat || {}).nama, 60) || 'Perangkat', kini = CC.env.now().getTime();
+  var aktif = CC.perangkatAktif_(u.id), lain = aktif.filter(function (x) { return x.id !== id; }), batas = CC.batasPerangkat_(u);
+  if (batas && lain.length >= batas) {
+    if (!p.keluarkan) throw CC.galat('PERANGKAT_PENUH', 'Akun ini sudah dipakai di ' + lain.length + ' perangkat (batasnya ' + batas + ').', { batas: batas, perangkat: lain.map(function (x) { return CC.perangkatPublik_(x); }) });
+    var pilih = [].concat(p.keluarkan).map(String), keluar = lain.filter(function (x) { return pilih.indexOf(x.id) > -1; });
+    lain = lain.filter(function (x) { return keluar.indexOf(x) < 0; });
+    while (lain.length >= batas) keluar.push(lain.pop());        // masih lebih: yang paling lama masuk ikut dikeluarkan
+    keluar.forEach(function (x) { per.hapus(u.id, x.id); });
+    CC.audit({ user: { nama: u.nama } }, 'auth.perangkat', 'Dikeluarkan dari ' + keluar.map(function (x) { return x.n; }).join(', ') + ' karena masuk di ' + nama);
+  }
+  per.daftar(u.id).forEach(function (x) { if (aktif.every(function (y) { return y.id !== x.id; })) per.hapus(u.id, x.id); });      // buang catatan yang sudah kedaluwarsa
+  per.simpan(u.id, id, { n: nama, m: kini, t: kini });
+  return id;
+};
+CC.daftar('auth.keluar', {                                       // tombol Keluar: lepaskan jatah perangkat ini
+  roles: ['owner', 'kasir'],
+  fn: function (ctx) { if (ctx.user.prk && CC.env.perangkat) CC.env.perangkat.hapus(ctx.user.id, ctx.user.prk); delete ctx.sesi.tokenBaru; return { ok: true }; }
+});
+CC.daftar('pengguna.perangkatKeluar', {
+  roles: ['owner'], tulis: true,
+  fn: function (ctx, p) {
+    var u = CC.env.db.get('Pengguna', p.id); if (!u) throw CC.galat('NOT_FOUND', 'Pengguna tidak ditemukan.');
+    if (u.id === ctx.user.id && p.perangkat === ctx.user.prk) throw CC.galat('VALIDATION', 'Ini perangkat yang sedang Anda pakai. Gunakan tombol Keluar.');
+    var x = CC.perangkatAktif_(u.id).filter(function (y) { return y.id === p.perangkat; })[0]; if (!x) return { id: p.perangkat, ganda: true };
+    CC.env.perangkat.hapus(u.id, x.id); CC.env.db.update('Pengguna', u.id, { login_terakhir: u.login_terakhir });      // versi tab naik → perangkat itu langsung mendapat kabar
+    CC.audit(ctx, 'pengguna.perangkat', u.nama + ': dikeluarkan dari ' + x.n);
+    return { id: x.id };
+  }
+});
 
 /* ---------- Masuk dengan Google ---------- */
 CC.daftar('auth.google', {
@@ -44,7 +79,7 @@ CC.daftar('auth.google', {
     if (!u) throw CC.galat('NOT_REGISTERED', 'Email ' + email + ' belum terdaftar. Minta Owner menambahkannya di Pengaturan › Pengguna.');
     if (!CC.bool(u.aktif)) throw CC.galat('NONAKTIF', 'Akun ini sedang dinonaktifkan. Hubungi Owner apotek.');
     if (!u.foto_url && g.foto) CC.env.db.update('Pengguna', u.id, { foto_url: g.foto });
-    return CC.sesiUntuk_(u, 'Google');
+    return CC.sesiUntuk_(u, 'Google', p);
   }
 });
 
@@ -64,7 +99,7 @@ CC.daftar('auth.pin', {
       throw CC.galat('AUTH', 'Username atau PIN salah.' + (sisa > 0 ? ' Sisa ' + sisa + ' kali percobaan.' : ''));
     }
     CC.env.percobaan.reset(kunci);
-    return CC.sesiUntuk_(u, 'PIN');
+    return CC.sesiUntuk_(u, 'PIN', p);
   }
 });
 
@@ -143,9 +178,9 @@ CC.daftar('auth.boot', {
 /* ---------- Owner: kelola pengguna ---------- */
 CC.daftar('pengguna.list', {
   roles: ['owner'],
-  fn: function () {
+  fn: function (ctx) {
     return CC.env.db.all('Pengguna').map(function (r) {
-      var o = CC.publikPengguna(r); o.punyaPin = CC.env.pin.ada(r.id); return o;
+      var o = CC.publikPengguna(r); o.punyaPin = CC.env.pin.ada(r.id); o.perangkat = CC.perangkatAktif_(r.id).map(function (x) { return CC.perangkatPublik_(x, ctx.user.id === r.id ? ctx.user.prk : ''); }); return o;
     }).sort(function (a, b) { return (b.aktif - a.aktif) || (a.peran === b.peran ? a.nama.localeCompare(b.nama) : a.peran === 'owner' ? -1 : 1); });
   }
 });
@@ -159,6 +194,7 @@ CC.daftar('pengguna.simpan', {
       peran: p.peran, sebutan: p.sebutan === undefined ? undefined : CC.teks(p.sebutan, 40), panggilan: p.panggilan === undefined ? undefined : CC.teks(p.panggilan, 30), aktif: p.aktif === undefined ? true : CC.bool(p.aktif)
     };
     ['sebutan', 'panggilan'].forEach(function (k) { if (data[k] === undefined) delete data[k]; });
+    if (p.batas_perangkat !== undefined) { data.batas_perangkat = Math.floor(CC.angka(p.batas_perangkat)); if (CC.BATAS_PERANGKAT.indexOf(data.batas_perangkat) < 0) f.batas_perangkat = 'Pilih 1 perangkat, 2 perangkat, atau tidak dibatasi.'; }
     var izin = p.izin === undefined ? null : data.peran === 'kasir' ? CC.izinRapi_(p.izin) : [];       // v1.7.0: akses tambahan (hanya kasir)
     if (izin) data.izin = izin.join(',');
     else if (data.peran === 'owner') data.izin = '';
@@ -180,9 +216,10 @@ CC.daftar('pengguna.simpan', {
       if (p.id === ctx.user.id && (data.peran !== 'owner' || !data.aktif)) throw CC.galat('VALIDATION', 'Anda tidak bisa menonaktifkan atau menurunkan peran akun sendiri.');
       var ownerAktif = semua.filter(function (r) { return r.peran === 'owner' && CC.bool(r.aktif) && r.id !== p.id; }).length;
       if (lama.peran === 'owner' && (data.peran !== 'owner' || !data.aktif) && ownerAktif === 0) throw CC.galat('VALIDATION', 'Minimal harus ada satu Owner aktif.');
-      var izinLama = lama.izin;
+      var izinLama = lama.izin, batasLama = lama.batas_perangkat;
       CC.env.db.update('Pengguna', p.id, data);
       if (lama.peran !== data.peran || (CC.bool(lama.aktif) && !data.aktif)) CC.env.sesi.cabut(p.id);   // keluarkan dari semua perangkat
+      if (data.batas_perangkat !== undefined && data.batas_perangkat !== CC.batasPerangkat_({ batas_perangkat: batasLama })) CC.terapkanBatas_(ctx, p, data);
       CC.audit(ctx, 'pengguna.ubah', data.nama + ' (' + data.peran + (data.aktif ? '' : ', nonaktif') + ')');
       if (izin && izin.join(',') !== CC.izinRapi_(izinLama).join(',')) CC.audit(ctx, 'pengguna.izin', data.nama + ': akses tambahan ' + (izin.join(', ') || 'dikosongkan'));
       return CC.publikPengguna(CC.env.db.get('Pengguna', p.id));
@@ -195,6 +232,19 @@ CC.daftar('pengguna.simpan', {
   }
 });
 
+/* Batas baru langsung berlaku: perangkat terbaru dipertahankan, sisanya keluar. Perangkat yang sedang dipakai Owner tidak pernah ikut keluar. */
+CC.terapkanBatas_ = function (ctx, p, data) {
+  var per = CC.env.perangkat; if (!per) return;
+  var sendiri = p.id === ctx.user.id, n = data.batas_perangkat;
+  if (sendiri && !ctx.user.prk) {                                // sesi Owner ini dibuat sebelum v1.10.0: beri tanda perangkat agar tidak ikut terputus
+    var id = CC.idPerangkat_(p.perangkat), t = CC.env.now().getTime(); per.simpan(p.id, id, { n: CC.teks((p.perangkat || {}).nama, 60) || 'Perangkat', m: t, t: t });
+    ctx.user.prk = id; ctx.sesi.tokenBaru = CC.buatToken(ctx.user);
+  }
+  CC.audit(ctx, 'pengguna.batas', data.nama + ': ' + (n ? 'maksimal ' + n + ' perangkat' : 'perangkat tidak dibatasi'));
+  if (!n) return;
+  var L = CC.perangkatAktif_(p.id); if (sendiri) L.sort(function (a, b) { return (b.id === ctx.user.prk) - (a.id === ctx.user.prk) || b.t - a.t; });
+  L.slice(n).forEach(function (x) { per.hapus(p.id, x.id); });
+};
 /* v1.9.0: hapus akun. Riwayat transaksi, shift, dan log tidak ikut terhapus (nama tersimpan di catatannya). */
 CC.daftar('pengguna.hapus', {
   roles: ['owner'], tulis: true,

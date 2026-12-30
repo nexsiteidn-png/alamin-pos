@@ -11,7 +11,7 @@
   var hariIni = (function () { var d = new Date(Date.now() + 7 * 3600e3); return d.toISOString().slice(0, 10); })();
   if (simpanan.hari && simpanan.hari !== hariIni) {     // data contoh dibangkitkan ulang per tanggal: buang transaksi uji hari sebelumnya
     var tetap = {}; SIMPAN_TAB.forEach(function (t) { if (simpanan.tab && simpanan.tab[t]) tetap[t] = simpanan.tab[t]; });
-    simpanan = { tab: tetap, rahasia: simpanan.rahasia, pin: simpanan.pin, rev: simpanan.rev, hapusDemo: simpanan.hapusDemo };
+    simpanan = { tab: tetap, rahasia: simpanan.rahasia, pin: simpanan.pin, rev: simpanan.rev, prk: simpanan.prk, hapusDemo: simpanan.hapusDemo };
   }
   var T = CC.demoData(hariIni, { denganOwner: true });
   CC.TAB.forEach(function (t) { if (!T[t]) T[t] = []; });
@@ -39,7 +39,7 @@
   var fotoDemo = {}, aiu = null;      // foto faktur & pemakaian AI di mode demo: sessionStorage tab ini (foto bisa ±500 KB, tidak ke localStorage)
   try { fotoDemo = JSON.parse(sessionStorage.getItem('alamin_demo_foto') || '{}'); } catch (e) { }
   function simpanFotoDemo() { try { var k = Object.keys(fotoDemo); while (k.length > 6) delete fotoDemo[k.shift()]; sessionStorage.setItem('alamin_demo_foto', JSON.stringify(fotoDemo)); } catch (e) { } }
-  var rahasia = simpanan.rahasia || {}, pin = simpanan.pin || { 'd-u1': '123456', 'd-u2': '123456', 'd-u3': '123456', 'd-u4': '123456', 'SP_d-u1': '123456' }, rev = simpanan.rev || {};
+  var rahasia = simpanan.rahasia || {}, pin = simpanan.pin || { 'd-u1': '123456', 'd-u2': '123456', 'd-u3': '123456', 'd-u4': '123456', 'SP_d-u1': '123456' }, rev = simpanan.rev || {}, prk = simpanan.prk || {};
   // v1.5.3: Admin juga masuk dengan username + PIN → Owner contoh = rofifah / 123456 (juga untuk data demo yang tersimpan sebelum v1.5.3)
   if (!pin['d-u1']) pin['d-u1'] = '123456';
   T.Pengguna.forEach(function (u) { if (u.id === 'd-u1' && !u.username && !T.Pengguna.some(function (x) { return String(x.username || '').toLowerCase() === 'rofifah'; })) u.username = 'rofifah'; });
@@ -52,7 +52,7 @@
         else if (besar(t)) bsr[t] = T[t].filter(function (r) { return !/^d-/.test(String(r.id)) || (ubahBesar[t] || {})[r.id]; });
         else tab[t] = T[t];
       });
-      localStorage.setItem(KUNCI, JSON.stringify({ hari: hariIni, tab: tab, besar: bsr, rahasia: rahasia, pin: pin, rev: rev, hapusDemo: simpanan.hapusDemo }));
+      localStorage.setItem(KUNCI, JSON.stringify({ hari: hariIni, tab: tab, besar: bsr, rahasia: rahasia, pin: pin, rev: rev, prk: prk, hapusDemo: simpanan.hapusDemo }));
     } catch (e) { console.warn('Demo: gagal menyimpan ke localStorage', e); }
   }
   // Salinan sebelum tulis (agar gagal validasi tidak meninggalkan perubahan setengah jadi)
@@ -100,6 +100,11 @@
       reset: function (k) { delete coba[k]; }
     },
     darurat: { cek: function (u, s) { return u === 'darurat' && s === 'demo1234'; } },
+    perangkat: {
+      ambil: function (u, d) { return (prk[u] || {})[d] || null; }, hapus: function (u, d) { if (prk[u]) delete prk[u][d]; simpan(); },
+      daftar: function (u) { return Object.keys(prk[u] || {}).map(function (d) { return Object.assign({ id: d }, prk[u][d]); }); },
+      simpan: function (u, d, o) { prk[u] = prk[u] || {}; prk[u][d] = o; simpan(); }, segar: function (u, d, t) { if ((prk[u] || {})[d]) { prk[u][d].t = t; simpan(); } }
+    },
     sesi: { revAt: function (uid) { return rev[uid] || 0; }, cabut: function (uid) { rev[uid] = Date.now(); } },
     rahasia: {
       get: function (k) { return CC.RAHASIA_DASHBOARD[k] && CC.RAHASIA_DASHBOARD[k].publik ? (rahasia[k] || '') : ''; },
@@ -195,7 +200,7 @@
   // Masuk cepat dengan akun contoh — HANYA ada di mode demo, tidak pernah di server
   CC.daftar('auth.demo', {
     publik: true, tulis: true,
-    fn: function (ctx, p) { var u = db.get('Pengguna', p.id); if (!u || !CC.bool(u.aktif)) throw CC.galat('AUTH', 'Akun demo tidak aktif.'); return CC.sesiUntuk_(u, 'akun demo'); }
+    fn: function (ctx, p) { var u = db.get('Pengguna', p.id); if (!u || !CC.bool(u.aktif)) throw CC.galat('AUTH', 'Akun demo tidak aktif.'); return CC.sesiUntuk_(u, 'akun demo', p); }
   });
   function jalankan(req) { return CC.handle(req); }
   window.DemoServer = {

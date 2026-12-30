@@ -80,14 +80,20 @@ var Toast = {
 var Modal = {
   tumpuk: [],
   buka: function (o) {
-    // o: { judul, isi (html), kaki (html), lebar, laci, tengah (popup di tengah, juga di HP), kelas, saatBuka(el), saatTutup() }
-    var lapis = el('<div class="lapis' + (o.laci ? ' laci' : '') + (o.tengah ? ' tengah' : '') + '" role="dialog" aria-modal="true"><div class="modal' + (o.lebar ? ' lebar' : '') + (o.kelas ? ' ' + o.kelas : '') + '">' +
+    // o: { judul, isi (html), kaki (html), lebar, laci, tengah (popup di tengah, juga di HP), jangkar (elemen: popup tepat di bawahnya), kelas, saatBuka(el), saatTutup() }
+    var lapis = el('<div class="lapis' + (o.laci ? ' laci' : '') + (o.tengah ? ' tengah' : '') + (o.jangkar ? ' jangkar' : '') + '" role="dialog" aria-modal="true"><div class="modal' + (o.lebar ? ' lebar' : '') + (o.kelas ? ' ' + o.kelas : '') + '">' +
       '<div class="modal-kepala"><h3>' + esc(o.judul || '') + '</h3><button class="tombol-ikon" data-tutup aria-label="Tutup">' + ik('x') + '</button></div>' +
       '<div class="modal-isi">' + (o.isi || '') + '</div>' + (o.kaki ? '<div class="modal-kaki">' + o.kaki + '</div>' : '') + '</div></div>');
     document.body.appendChild(lapis);
+    var letak = o.jangkar && function () {                        // v1.10.0: menempel di bawah tombolnya, panah menunjuk tombol
+      var r = o.jangkar.getBoundingClientRect(), md = lapis.firstElementChild, W = document.documentElement.clientWidth, w = Math.min(380, W - 20), x = Math.max(10, Math.min(W - w - 10, r.left + r.width / 2 - w * .72));
+      md.style.width = w + 'px'; md.style.left = x + 'px'; md.style.top = (r.bottom + 10) + 'px'; md.style.maxHeight = Math.max(180, window.innerHeight - r.bottom - 26) + 'px'; md.style.setProperty('--panah', (r.left + r.width / 2 - x) + 'px');
+    };
+    if (letak) { letak(); window.addEventListener('resize', letak); }
     var fokusLama = document.activeElement;
     var tutup = function () {
       if (!lapis.parentNode) return;
+      if (letak) window.removeEventListener('resize', letak);
       lapis.classList.remove('buka'); Modal.tumpuk = Modal.tumpuk.filter(function (x) { return x !== api; });
       setTimeout(function () { lapis.remove(); }, 230);
       if (o.saatTutup) o.saatTutup();

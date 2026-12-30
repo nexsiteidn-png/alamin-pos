@@ -1,7 +1,7 @@
 /* =====================================================================
  * ALAMIN POS — Pengeluaran Operasional (Owner) · Tahap 4
  * Biaya harian/bulanan (gaji, sewa, listrik, kantong obat, …) untuk menghitung laba bersih.
- * Belanja stok ke PBF TIDAK dicatat di sini (sudah masuk HPP; bayar faktur di menu Supplier).
+ * v1.10.0: pembayaran faktur PBF ikut tampil & dijumlah (dari Bayar_Faktur), tanpa mengurangi laba lagi karena modalnya sudah masuk HPP.
  * Biaya dari kas laci kasir otomatis tercatat & terkunci (dikelola lewat shift).
  * ===================================================================== */
 (function () {
@@ -20,17 +20,18 @@
         if (ctx.basi()) return;
         var bln = hari.slice(0, 8) + '01', blnLaluAwal = Fmt.tambahHari(bln, -1).slice(0, 8) + '01';
         var PRESET = [['ini', 'Bulan ini', bln, hari], ['lalu', 'Bulan lalu', blnLaluAwal, akhirBulan(blnLaluAwal)], ['30', '30 hari', Fmt.tambahHari(hari, -29), hari], ['tahun', 'Tahun ini', hari.slice(0, 5) + '01-01', hari]];
-        var warna = {}; d.kategori.forEach(function (k, i) { warna[k] = WARNA[i % WARNA.length]; });
-        var laci = d.pengeluaran.filter(function (x) { return x.laci; }).reduce(function (a, x) { return a + x.nominal; }, 0), terbesar = d.perKategori[0];
-        ctx.el.innerHTML = '<div class="kepala-hal"><div><h1>Pengeluaran Operasional</h1><p>Biaya menjalankan apotek, mengurangi laba kotor menjadi laba bersih di Dashboard.</p></div>' +
+        var warna = { 'Pembayaran Faktur PBF': '#0F766E' }; d.kategori.forEach(function (k, i) { warna[k] = WARNA[i % WARNA.length]; });
+        var laci = d.pengeluaran.filter(function (x) { return x.laci; }).reduce(function (a, x) { return a + x.nominal; }, 0), terbesar = d.perKategori[0], ops = d.operasional === undefined ? d.total : d.operasional;
+        ctx.el.innerHTML = '<div class="kepala-hal"><div><h1>Pengeluaran</h1><p>Biaya operasional apotek dan pembayaran faktur ke PBF.</p></div>' +
           '<div class="aksi"><div class="rentang-tgl"><div class="chip-baris" style="margin:0">' + PRESET.map(function (x) { return '<button class="chip-pilih' + (s.dari === x[2] && s.sampai === x[3] ? ' aktif' : '') + '" data-pre="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
           '<input class="input" type="date" id="pgDari" value="' + s.dari + '" max="' + hari + '"><span class="redup">–</span><input class="input" type="date" id="pgSampai" value="' + s.sampai + '" max="' + hari + '"></div>' +
           '<button class="btn utama" data-aksi="baru">' + ik('plus', 's') + 'Catat pengeluaran</button></div></div>' +
-          '<div class="panduan kecil" style="margin-bottom:var(--gap)">' + ik('info', 's') + ' Pembayaran faktur ke PBF (belanja stok) dicatat di menu <a href="#/supplier">Supplier</a>, bukan di sini, karena modal obat sudah dihitung lewat HPP saat obat terjual.</div>' +
+          (d.faktur ? '<div class="panduan kecil" style="margin-bottom:var(--gap)">' + ik('info', 's') + ' Pembayaran faktur ke PBF masuk otomatis dari menu <a href="#/supplier">Supplier</a> dan ikut dihitung di total. Laba bersih tidak dipotong lagi, karena modal obat sudah dihitung saat obat terjual.</div>' : '') +
           '<div class="grid g-4 g-kpi" style="margin-bottom:var(--gap)">' +
           '<div class="kartu kpi sorot"><div class="kpi-kepala"><span>Total pengeluaran</span><span class="kpi-ikon">' + ik('receipt', 's') + '</span></div><div class="kpi-nilai">' + Fmt.rp(d.total) + '</div><div class="kpi-banding">' + naikTurun(d.persen, true) + '<span>vs periode sebelumnya (' + Fmt.rpRingkas(d.totalLalu) + ')</span></div></div>' +
-          '<div class="kartu kpi"><div class="kpi-kepala"><span>Rata-rata per hari</span><span class="kpi-ikon">' + ik('calendar', 's') + '</span></div><div class="kpi-nilai">' + Fmt.rp(d.total / Math.max(1, d.rentang.hari)) + '</div><div class="kpi-banding"><span>' + d.rentang.hari + ' hari</span></div></div>' +
-          '<div class="kartu kpi"><div class="kpi-kepala"><span>Kategori terbesar</span><span class="kpi-ikon">' + ik('chart-pie', 's') + '</span></div><div class="kpi-nilai" style="font-size:1.2rem">' + esc(terbesar ? terbesar.kategori : '—') + '</div><div class="kpi-banding"><span>' + (terbesar ? Fmt.rp(terbesar.nominal) + ' · ' + Math.round(terbesar.nominal / Math.max(1, d.total) * 100) + '%' : 'Belum ada data') + '</span></div></div>' +
+          '<div class="kartu kpi"><div class="kpi-kepala"><span>Operasional</span><span class="kpi-ikon">' + ik('wallet', 's') + '</span></div><div class="kpi-nilai">' + Fmt.rp(ops) + '</div><div class="kpi-banding"><span>Mengurangi laba · ' + Fmt.rpRingkas(ops / Math.max(1, d.rentang.hari)) + ' per hari</span></div></div>' +
+          (d.faktur !== undefined && Sesi.bisa('pembelian') ? '<div class="kartu kpi"><div class="kpi-kepala"><span>Pembayaran faktur PBF</span><span class="kpi-ikon">' + ik('truck', 's') + '</span></div><div class="kpi-nilai">' + Fmt.rp(d.faktur) + '</div><div class="kpi-banding"><span>Belanja stok, tidak memotong laba lagi</span></div></div>' :
+          '<div class="kartu kpi"><div class="kpi-kepala"><span>Kategori terbesar</span><span class="kpi-ikon">' + ik('chart-pie', 's') + '</span></div><div class="kpi-nilai" style="font-size:1.2rem">' + esc(terbesar ? terbesar.kategori : '—') + '</div><div class="kpi-banding"><span>' + (terbesar ? Fmt.rp(terbesar.nominal) : 'Belum ada data') + '</span></div></div>') +
           '<div class="kartu kpi"><div class="kpi-kepala"><span>Dari kas laci kasir</span><span class="kpi-ikon">' + ik('wallet', 's') + '</span></div><div class="kpi-nilai">' + Fmt.rp(laci) + '</div><div class="kpi-banding"><span>Tercatat otomatis dari shift</span></div></div></div>' +
           '<div class="grid g-pengeluaran"><div class="kartu"><h3 class="judul-kartu">Per kategori</h3>' + (d.perKategori.length ? '<div class="batang-kat">' + d.perKategori.map(function (x) {
             var pr = Math.round(x.nominal / Math.max(1, d.total) * 1000) / 10;
@@ -40,13 +41,13 @@
         var rows = d.pengeluaran.filter(function (x) { return !s.kat || x.kategori === s.kat; }), w = $('#pgDaftar', ctx.el);
         var tunda = Antrean.daftar.filter(function (i) { return i.aksi === 'pengeluaran.simpan'; }).map(function (i) { return '<div class="daftar-i"><span class="chip ' + (i.status === 'gagal' ? 'bahaya">Ditolak' : 'waspada">Menunggu') + '</span><div class="tengah"><b class="kecil">' + esc(i.payload.kategori) + '</b><small>' + esc(i.payload.keterangan || Fmt.tgl(i.payload.tanggal)) + '</small></div><b class="kecil">' + Fmt.rp(i.payload.nominal) + '</b></div>'; }).join('');   // v1.7.0: dicatat offline
         w.innerHTML = tunda + (rows.length ? '<div class="daftar">' + rows.map(function (x) {
-          return '<div class="daftar-i pg-i" data-id="' + esc(x.id) + '"' + (x.laci ? '' : ' style="cursor:pointer"') + '><span class="pg-titik" style="background:' + (warna[x.kategori] || '#999') + '"></span><div class="tengah"><b class="kecil">' + esc(x.kategori) + '</b><small>' + esc(Fmt.tgl(x.tanggal)) + ' · ' + esc(x.keterangan || '-') + '</small><small class="redup">' + esc(x.metode) + ' · ' + esc(x.pencatat) + (x.laci ? ' · ' + ik('lock', 's') + ' dari kas laci' : '') + '</small></div><b class="kecil">' + Fmt.rp(x.nominal) + '</b></div>';
+          return '<div class="daftar-i pg-i" data-id="' + esc(x.id) + '"' + (x.laci ? '' : ' style="cursor:pointer"') + '><span class="pg-titik" style="background:' + (warna[x.kategori] || '#999') + '"></span><div class="tengah"><b class="kecil">' + esc(x.kategori) + '</b><small>' + esc(Fmt.tgl(x.tanggal)) + ' · ' + esc(x.keterangan || '-') + '</small><small class="redup">' + esc(x.metode) + ' · ' + esc(x.pencatat) + (x.laci ? ' · ' + ik('lock', 's') + ' dari kas laci' : x.faktur ? ' · ' + ik('truck', 's') + ' dari menu Supplier' : '') + '</small></div><b class="kecil">' + Fmt.rp(x.nominal) + '</b></div>';
         }).join('') + '</div>' : '<div class="kosong">' + ik('receipt') + 'Tidak ada pengeluaran pada periode ini.</div>');
         ctx.on('click', '[data-pre]', function (e, t) { var x = PRESET.filter(function (y) { return y[0] === t.dataset.pre; })[0]; s.dari = x[2]; s.sampai = x[3]; Router.tampilkan(); });
         ctx.on('change', '#pgDari', function (e, t) { s.dari = t.value; if (s.sampai < s.dari) s.sampai = s.dari; Router.tampilkan(); });
         ctx.on('change', '#pgSampai', function (e, t) { s.sampai = t.value; Router.tampilkan(); });
         ctx.on('click', '[data-kat]', function (e, t) { s.kat = s.kat === t.dataset.kat ? '' : t.dataset.kat; Router.tampilkan(); });
-        ctx.on('click', '.pg-i', function (e, t) { var x = d.pengeluaran.filter(function (y) { return y.id === t.dataset.id; })[0]; if (x && x.laci) { Toast.info('Pengeluaran dari kas laci diatur lewat ringkasan shift di layar Kasir.'); return; } if (x) form(x, d); });
+        ctx.on('click', '.pg-i', function (e, t) { var x = d.pengeluaran.filter(function (y) { return y.id === t.dataset.id; })[0]; if (x && x.faktur) { location.hash = '#/supplier?id=' + encodeURIComponent(x.faktur); return; } if (x && x.laci) { Toast.info('Pengeluaran dari kas laci diatur lewat ringkasan shift di layar Kasir.'); return; } if (x) form(x, d); });
         ctx.aksi('baru', function () { form(null, d); });
       });
     }

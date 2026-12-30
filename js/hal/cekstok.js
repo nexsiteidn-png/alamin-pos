@@ -14,7 +14,7 @@
       if (!Katalog.siap) { Barang.menungguKatalog(ctx.el); return; }
       var offline = navigator.onLine === false;
       ctx.el.innerHTML =
-        '<div class="cek-kepala cs-kepala"><div class="cek-judul"><h1>Cek Stok & Harga</h1><button class="btn kecil' + ((Sesi.boot.badge || {}).perluPindah ? ' garis-p' : '') + '" data-aksi="mutasi">' + ik('move', 's') + 'Gudang ⇄ Etalase' + ((Sesi.boot.badge || {}).perluPindah ? ' <span class="lencana statis">' + Sesi.boot.badge.perluPindah + '</span>' : '') + '</button></div><p class="redup kecil">' + ik(offline ? 'cloud-off' : 'cloud', 's') + ' Katalog di perangkat · diperbarui ' + esc((Katalog.waktu || '').slice(11) || '-') + (offline ? ' · <b>sedang offline</b>, pencarian tetap jalan' : '') + '</p>' +
+        '<div class="cek-kepala cs-kepala"><div class="cek-judul"><h1>Cek Stok & Harga</h1><button class="btn kecil' + ((Sesi.boot.badge || {}).perluPindah ? ' garis-p' : '') + '" data-aksi="mutasi">' + ik('move', 's') + 'Gudang ⇄ Etalase' + ((Sesi.boot.badge || {}).perluPindah ? ' <span class="lencana statis">' + Sesi.boot.badge.perluPindah + '</span>' : '') + '</button><button class="btn kecil" data-aksi="lembar">' + ik('printer', 's') + 'Lembar opname</button></div><p class="redup kecil">' + ik(offline ? 'cloud-off' : 'cloud', 's') + ' Katalog di perangkat · diperbarui ' + esc((Katalog.waktu || '').slice(11) || '-') + (offline ? ' · <b>sedang offline</b>, pencarian tetap jalan' : '') + '</p>' +
         '<div class="input-ikon cari-besar">' + ik('search') + '<input class="input" id="cariCek" placeholder="Nama obat, zat aktif, barcode, atau rak…" value="' + esc(s.q) + '" autocomplete="off" enterkeyhint="search"></div>' +
         '<div class="chip-baris"><button class="chip-pilih' + (!s.kat ? ' aktif' : '') + '" data-kat="">Semua</button>' + Katalog.kategori().map(function (k) {
           return '<button class="chip-pilih' + (s.kat === k.id ? ' aktif' : '') + '" data-kat="' + esc(k.id) + '"><i class="titik" style="color:' + esc(k.warna) + '"></i>' + esc(k.nama) + '</button>';
@@ -46,6 +46,7 @@
       ctx.on('click', '[data-kat]', function (e, t) { s.kat = t.dataset.kat; s.n = PER; $$('[data-kat]', ctx.el).forEach(function (x) { x.classList.toggle('aktif', x === t); }); gambar(); });
       ctx.on('click', '[data-pid]', function (e, t) { Barang.detail(t.dataset.pid); });
       ctx.aksi('lagi', function () { s.n += PER; gambar(); });
+      ctx.aksi('lembar', LembarOpname.buka);
       ctx.aksi('mutasi', function () { Mutasi.buka(); });
       if (ctx.q.pindah) ctx.nanti(function () { Mutasi.buka(); });
       ctx.nanti(function () { if (window.matchMedia('(min-width: 768px)').matches) cari.focus(); });

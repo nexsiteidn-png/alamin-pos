@@ -100,13 +100,14 @@ var Grafik = {
     var sk = Grafik.skalaRapi(maks * 1.05, 4), y = function (v) { return c.h - B - (v / sk.maks) * (c.h - T - B); };
     var lebarK = (c.w - L - R) / n, lebarB = Math.min(26, (lebarK * 0.62 - (m - 1) * 2) / m);
     var s = Grafik.sumbuY(null, L, c.w - R, T, c.h - B, sk, o.fmtY || Fmt.rpRingkas);
+    var lbl = o.kelompok.map(function (g) { return String(o.fmtX ? o.fmtX(g.k) : g.k); }), tiap = Math.max(1, Math.ceil((Math.max.apply(null, lbl.map(function (t) { return t.length; }).concat([1])) * 6 + 8) / lebarK));      // label rapat: tampilkan sebagian
     o.kelompok.forEach(function (g, i) {
       var tengah = L + lebarK * (i + .5), awal = tengah - (m * lebarB + (m - 1) * 2) / 2;
       g.nilai.forEach(function (v, j) {
         var bx = awal + j * (lebarB + 2), by = y(v), bh = Math.max(0, y(0) - by), r = Math.min(4, bh, lebarB / 2);
         s += '<path d="M' + bx + ',' + y(0) + 'V' + (by + r) + 'Q' + bx + ',' + by + ' ' + (bx + r) + ',' + by + 'H' + (bx + lebarB - r) + 'Q' + (bx + lebarB) + ',' + by + ' ' + (bx + lebarB) + ',' + (by + r) + 'V' + y(0) + 'Z" fill="' + o.seri[j].warna + '"/>';
       });
-      s += '<text x="' + tengah + '" y="' + (c.h - 8) + '" text-anchor="middle" font-size="11" fill="var(--teks-2)">' + esc(o.fmtX ? o.fmtX(g.k) : g.k) + '</text>' +
+      s += (i % tiap ? '' : '<text x="' + tengah + '" y="' + (c.h - 8) + '" text-anchor="middle" font-size="11" fill="var(--teks-2)">' + esc(lbl[i]) + '</text>') +
         '<rect x="' + (L + lebarK * i) + '" y="' + T + '" width="' + lebarK + '" height="' + (c.h - T - B) + '" fill="transparent" data-k="' + i + '"/>';
     });
     c.svg.innerHTML = Grafik.isiVar(s);

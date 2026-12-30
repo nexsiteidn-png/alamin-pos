@@ -122,7 +122,7 @@ var Shell = {
     t.querySelector('[data-gelap]').onclick = function () { Tema.gantiModePerangkat(!Tema.gelap()); var sw = $('#swGelap'); if (sw) sw.checked = Tema.gelap(); };
     var p = t.querySelector('[data-pasang]'); if (p) p.onclick = App.pasang;
   },
-  /* v1.7.0: popup di tengah layar. Tiap baris mengarah ke halaman terkait. */
+  /* v1.10.0: popup tepat di bawah ikon lonceng. Tiap baris mengarah ke halaman terkait. */
   notif: function () {
     var b = (Sesi.boot && Sesi.boot.badge) || {}, L = [], M = Router.menuIzin;
     if (b.lewatTempo || b.jatuhTempo) L.push(['#/supplier', 'wallet', b.lewatTempo ? 'bahaya' : 'waspada', b.jatuhTempo + ' faktur PBF', b.lewatTempo ? b.lewatTempo + ' sudah lewat jatuh tempo' : 'Jatuh tempo dalam 7 hari']);
@@ -134,7 +134,7 @@ var Shell = {
     if (b.perluPindah) L.push(['#/' + (M('inventori') ? 'inventori/mutasi' : 'cekstok?pindah=1'), 'move', '', b.perluPindah + ' obat perlu dipindah', 'Dari Gudang ke Etalase']);
     var ps = window.Push ? Push.status() : 'demo';
     Modal.buka({
-      judul: 'Notifikasi', tengah: true, kelas: 'modal-notif',
+      judul: 'Notifikasi', jangkar: $('#btnNotif'), kelas: 'modal-notif',
       isi: (L.length ? L.map(function (x) { return '<a class="nt-i" href="' + x[0] + '"><span class="nt-ikon ' + x[2] + '">' + ik(x[1], 's') + '</span><span class="nt-teks"><b>' + esc(x[3]) + '</b><small>' + esc(x[4]) + '</small></span>' + ik('chevron-right', 's') + '</a>'; }).join('') : '') +
         (Status.antre ? '<button class="nt-i" data-sinkron><span class="nt-ikon info">' + ik('refresh-cw', 's') + '</span><span class="nt-teks"><b>' + Status.antre + ' data menunggu dikirim</b><small>Terkirim otomatis saat online</small></span>' + ik('chevron-right', 's') + '</button>' : '') +
         (!L.length && !Status.antre ? '<div class="kosong kecil" style="padding:26px 14px">' + ik('circle-check') + '<b>Semua beres</b><br>Belum ada yang perlu ditindaklanjuti.</div>' : '') +
@@ -171,7 +171,7 @@ var Shell = {
       isi: '<div class="daftar">' +
         [['/', 'Fokus ke kolom cari'], ['Esc', 'Tutup jendela / menu'], ['Alt + 1…9', 'Pindah ke menu ke-1 sampai ke-9'], ['Ketik / scan', 'Di layar kasir, langsung masuk ke kolom cari']]
           .map(function (x) { return '<div class="daftar-i"><code class="kode" style="min-width:86px;text-align:center">' + x[0] + '</code><span class="tengah">' + x[1] + '</span></div>'; }).join('') +
-        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.4</b></div>'
+        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.5</b></div>'
     });
   },
   keluar: function () {

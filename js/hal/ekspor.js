@@ -40,8 +40,8 @@
     return (Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) - Date.UTC(1899, 11, 30)) / 864e5;
   }
   function namaBerkas(lap, ext) {
-    var p = lap.periode || {}, rentang = lap.jenis === 'stok' || lap.jenis === 'kedaluwarsa' ? (p.dari || '') : (p.dari === p.sampai ? p.dari : p.dari + '_sd_' + p.sampai);
-    return ('Laporan ' + lap.judul + ' ' + (rentang || '')).replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim() + '.' + ext;
+    var p = lap.periode || {}, rentang = lap.jenis === 'stok' || lap.jenis === 'kedaluwarsa' || lap.jenis === 'opname' ? (p.dari || '') : (p.dari === p.sampai ? p.dari : p.dari + '_sd_' + p.sampai);
+    return ((lap.jenis === 'opname' ? '' : 'Laporan ') + lap.judul + ' ' + (rentang || '')).replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim() + '.' + ext;
   }
   function unduh(blob, nama) {
     var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -207,7 +207,7 @@
     var lebarTot = lap.tabel.reduce(function (m, t) { return Math.max(m, t.kolom.reduce(function (s, k) { return s + (k[2] || 12); }, 0)); }, 0);
     var mendatar = lebarTot > 125 || lap.tabel.some(function (t) { return t.kolom.length > 8; });
     var PW = mendatar ? 841.89 : 595.28, PH = mendatar ? 595.28 : 841.89, M = 32, CW = PW - 2 * M;
-    var UK = mendatar && lebarTot > 190 ? 6.8 : 7.6, BT = UK * 1.95;
+    var UK = mendatar && lebarTot > 190 ? 6.8 : 7.6, BT = UK * (lap.garisIsi ? 2.7 : 1.95);      // garisIsi: lembar yang ditulisi tangan, baris lebih tinggi & bergaris
     var halaman = [], isi = null, y = 0;
     function halBaru() { isi = []; halaman.push(isi); y = PH - M; kop(); }
     function teks(x, yy, s, uk, tebal, rgb, kanan, miring) {
@@ -224,7 +224,7 @@
       teks(x, y - 21, potong([toko.alamat, toko.telepon ? 'Telp ' + toko.telepon : ''].filter(Boolean).join(' · '), CW * 0.55, 7.2), 7.2, false, '#4B5563');
       teks(x, y - 29.5, potong([toko.sia, toko.apoteker].filter(Boolean).join(' · '), CW * 0.55, 7.2), 7.2, false, '#4B5563');
       teks(PW - M, y - 12, lap.judul, 12, true, '#111827', true);
-      teks(PW - M, y - 23, 'Periode: ' + lap.periode.label, 8, false, '#374151', true);
+      teks(PW - M, y - 23, (lap.garisIsi ? '' : 'Periode: ') + lap.periode.label, 8, false, '#374151', true);
       y -= 36; garis(M, y, PW - M, '#F97316', 1.2); y -= 12;
     }
     function ruang(h) { if (y - h < M + 22) halBaru(); }
@@ -267,13 +267,14 @@
       t.baris.forEach(function (b, bi) {
         if (y - BT < M + 22) { halBaru(); teks(M, y - 9, t.judul + ' (lanjutan)', 9, true, '#374151'); y -= 15; kepala(); }
         var g = t.gaya ? t.gaya[bi] : '', tebal = g === 'tebal' || g === 'utama';
-        if (g === 'utama') kotak(M, y - BT, CW, BT, '#FED7AA'); else if (bi % 2 === 1) kotak(M, y - BT, CW, BT, '#F9FAFB');
+        if (g === 'utama') kotak(M, y - BT, CW, BT, '#FED7AA'); else if (bi % 2 === 1 && !lap.garisIsi) kotak(M, y - BT, CW, BT, '#F9FAFB');
         if (g === 'tebal') garis(M, y, PW - M, '#9CA3AF', 0.5);
         b.forEach(function (v, i) {
           var s = teksNilai(v, t.kolom[i][1]), ind = i === 0 && g === 'sub' ? 10 : 0;
-          teks(kanan(i) ? X[i + 1] - 3 : kiri(i) + ind, y - BT + UK * 0.62, potong(s, W[i] - 6 - ind, UK, tebal), UK, tebal, v < 0 && kanan(i) ? '#B91C1C' : '#1F2937', kanan(i));
+          teks(kanan(i) ? X[i + 1] - 3 : kiri(i) + ind, y - BT + UK * (lap.garisIsi ? 1 : 0.62), potong(s, W[i] - 6 - ind, UK, tebal), UK, tebal, v < 0 && kanan(i) ? '#B91C1C' : '#1F2937', kanan(i));
         });
         y -= BT;
+        if (lap.garisIsi) { garis(M, y, PW - M, '#9CA3AF', 0.5); X.forEach(function (x) { isi.push(warna('#9CA3AF') + ' RG 0.5 w ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' m ' + x.toFixed(2) + ' ' + (y + BT).toFixed(2) + ' l S'); }); }
       });
       if (t.total) {
         ruang(BT + 2); kotak(M, y - BT - 1, CW, BT + 1, '#F3F4F6'); garis(M, y, PW - M, '#6B7280', 0.7);

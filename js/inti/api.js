@@ -209,6 +209,21 @@ function Q(a, p, o) { return Data.ambil(a, p, o); }   // baca
 function T(a, p, o) { return API.panggil(a, p, o); }  // tulis
 
 /* ---------- Sesi: token (localStorage, agar PWA kasir tetap masuk setelah ditutup) ---------- */
+/* Tanda perangkat ini (v1.10.0): dipakai server untuk membatasi jumlah perangkat per akun. Bukan rahasia dan tidak memuat data pribadi. */
+var Perangkat = {
+  K: 'alamin_prk', _id: '',
+  id: function () {
+    if (this._id) return this._id; var v = ''; try { v = localStorage.getItem(this.K) || ''; } catch (e) { }
+    if (!/^[a-z0-9]{8,40}$/.test(v)) { var a = new Uint32Array(4); crypto.getRandomValues(a); v = 'p' + Array.prototype.map.call(a, function (n) { return n.toString(36); }).join('').slice(0, 24); try { localStorage.setItem(this.K, v); } catch (e) { } }
+    return (this._id = v);
+  },
+  nama: function () {
+    var u = navigator.userAgent, sis = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? (/Mobile/.test(u) ? 'HP Android' : 'Tablet Android') : /Windows/.test(u) ? 'Laptop/PC Windows' : /Macintosh/.test(u) ? 'Mac' : /CrOS/.test(u) ? 'Chromebook' : /Linux/.test(u) ? 'Komputer Linux' : 'Perangkat';
+    var app = /Edg\w*\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'Browser';
+    return sis + ' · ' + app;
+  },
+  data: function () { return { id: this.id(), nama: this.nama() }; }
+};
 var Sesi = {
   uid: 'anon', me: null, boot: null,
   K_TOKEN: 'alamin_token', K_ME: 'alamin_me',
@@ -264,7 +279,7 @@ var Sesi = {
     // tebakan salah atau belum ada → keduanya diminta, dan server menolak yang bukan haknya.
     var un = payload && payload.username ? String(payload.username).trim().toLowerCase() : '', tebak = ''; try { tebak = (JSON.parse(localStorage.getItem('alamin_kira') || '{}'))[un || aksi] || ''; } catch (e) { }
     var h = Fmt.hariIni(), awalK = Katalog.SESUDAH.concat([['kasir.data', {}]]), awalO = [['dash.data', { dari: h.slice(0, 8) + '01', sampai: h }]], awal = tebak === 'owner' || aksi === 'auth.darurat' ? awalO : tebak === 'kasir' ? awalK : awalO.concat(awalK);
-    return T(aksi, payload, { lengkap: true, sesudah: [['auth.boot', {}]].concat(awal) }).then(function (res) {
+    return T(aksi, Object.assign({ perangkat: Perangkat.data() }, payload), { lengkap: true, sesudah: [['auth.boot', {}]].concat(awal) }).then(function (res) {
       Sesi.simpan(res.data.token, res.data.me);
       try { var kira = JSON.parse(localStorage.getItem('alamin_kira') || '{}'); kira[un || aksi] = res.data.me.peran; localStorage.setItem('alamin_kira', JSON.stringify(kira)); } catch (e) { }
       var boot = res.sesudah && res.sesudah[0];
@@ -276,7 +291,7 @@ var Sesi = {
       return API.panggil('auth.boot', {}).then(function (b) { Sesi.terapkanBoot(b); return b; });
     });
   },
-  keluar: function () { if (window.Push) Push.lepas(); this.hapus(); try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch (e) { } App.keLogin(); }
+  keluar: function () { if (window.Push) Push.lepas(); if (API.token && navigator.onLine !== false) API.panggil('auth.keluar', {}, { diam: true, baca: true, ulang: false }).catch(function () { }); this.hapus(); try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch (e) { } App.keLogin(); }
 };
 
 /* ---------- Status koneksi & sinkronisasi (Offline / Menyinkronkan / Tersinkron) ---------- */

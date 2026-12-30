@@ -27,7 +27,7 @@ var Router = {
     return Object.keys(x.pakai).every(function (k) { return Data.c[k] && x.pakai[k] === Data.c[k].h && !(Data.c[k].tulis && !Data.luring()); }) ? x : null;
   },
   SKRIP: { dashboard: ['js/hal/grafik.js', 'js/hal/dashboard.js'], pengaturan: ['js/hal/pengaturan.js'], profil: ['js/hal/pengaturan.js'],
-    library: ['js/hal/barang.js', 'js/hal/library.js'], kasir: ['js/logika/hitung.js', 'js/hal/barang.js', 'js/hal/struk.js', 'js/hal/kasir.js'], inventori: ['js/hal/barang.js', 'js/hal/retur.js', 'js/hal/mutasi.js', 'js/hal/inventori.js'], cekstok: ['js/hal/barang.js', 'js/hal/mutasi.js', 'js/hal/cekstok.js'],
+    library: ['js/hal/barang.js', 'js/hal/library.js'], kasir: ['js/logika/hitung.js', 'js/hal/barang.js', 'js/hal/struk.js', 'js/hal/kasir.js'], inventori: ['js/hal/barang.js', 'js/hal/retur.js', 'js/hal/mutasi.js', 'js/hal/lembar-opname.js', 'js/hal/inventori.js'], cekstok: ['js/hal/barang.js', 'js/hal/mutasi.js', 'js/hal/lembar-opname.js', 'js/hal/cekstok.js'],
     riwayat: ['js/logika/hitung.js', 'js/hal/struk.js', 'js/hal/retur.js', 'js/hal/riwayat.js'], supplier: ['js/hal/barang.js', 'js/hal/retur.js', 'js/hal/suratpesanan.js', 'js/hal/supplier.js'],
     pelanggan: ['js/hal/pelanggan.js'], pengeluaran: ['js/hal/pengeluaran.js'], kas: ['js/hal/kas.js'], laporan: ['js/hal/grafik.js', 'js/hal/ekspor.js', 'js/hal/laporan.js'] },
   daftar: function (id, def) { Halaman[id] = def; },

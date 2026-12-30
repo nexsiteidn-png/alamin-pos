@@ -9,8 +9,8 @@
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
-CC.VERSI = '1.9.0';
-CC.RILIS = '2026 V.0.4';
+CC.VERSI = '1.10.0';
+CC.RILIS = '2026 V.0.5';
 CC.TAHAP = 7;
 CC.OFFSET_MENIT = 420; // WIB (UTC+7). Bisa diubah lewat pengaturan zona_offset.
 
@@ -30,7 +30,7 @@ CC.handle = function (req) {
   try {
     if (!a.publik) {
       var u = CC.verifikasiToken(req.token, ctx.sesi);
-      if (!u) return { ok: false, error: { code: 'AUTH_REQUIRED', message: 'Sesi Anda berakhir. Silakan masuk lagi.' } };
+      if (!u) return { ok: false, error: { code: 'AUTH_REQUIRED', message: CC.PESAN_SESI[ctx.sesi.sebab] || 'Sesi Anda berakhir. Silakan masuk lagi.' } };
       if (u.peran === 'kasir') u.izin = CC.izinPengguna_(u.id);                  // v1.7.0: akses tambahan dibaca dari tab Pengguna tiap permintaan (langsung berlaku)
       if (a.roles && a.roles.indexOf(u.peran) < 0 && !CC.izinAksi_(u, req.action)) {
         return { ok: false, error: { code: 'FORBIDDEN', message: 'Akun Anda tidak punya akses ke fitur ini.' } };
@@ -146,11 +146,26 @@ CC.samaAman = function (a, b) {
   var r = 0; for (var i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
 };
+CC.PESAN_SESI = {
+  perangkat: 'Akun ini dikeluarkan dari perangkat ini, karena dipakai masuk di perangkat lain atau dikeluarkan Owner. Data yang belum terkirim tetap aman di sini.',
+  batas: 'Batas perangkat untuk akun ini baru diaktifkan. Silakan masuk sekali lagi.'
+};
 CC.buatToken = function (u) {
   var now = CC.env.now().getTime();
-  var body = CC.b64url(JSON.stringify({ u: u.id, r: u.peran, n: u.nama || '', e: u.email || '', i: now, x: now + CC.SESI_JAM * 3600e3 }));
+  var body = CC.b64url(JSON.stringify({ u: u.id, r: u.peran, n: u.nama || '', e: u.email || '', i: now, x: now + CC.SESI_JAM * 3600e3, d: u.prk || undefined }));
   return body + '.' + CC.env.hmac(body);
 };
+/* ---------- Batas perangkat per akun (v1.10.0) ----------
+ * Setiap login mencatat perangkatnya: { id, n: nama, m: waktu masuk, t: terakhir diperpanjang }. Sesi hanya sah selama catatannya ada.
+ * batas_perangkat di tab Pengguna: 0/kosong = tidak dibatasi, 1, atau 2. Catatan disimpan adaptor (Script Properties di server). */
+CC.BATAS_PERANGKAT = [0, 1, 2];
+CC.batasPerangkat_ = function (u) { var n = u ? CC.angka(u.batas_perangkat) : 0; return n > 0 ? Math.floor(n) : 0; };
+CC.perangkatAktif_ = function (uid) {
+  var per = CC.env.perangkat; if (!per) return [];
+  var lewat = CC.env.now().getTime() - CC.SESI_JAM * 3600e3, rev = CC.env.sesi.revAt(uid);
+  return per.daftar(uid).filter(function (x) { return x.t > lewat && x.t >= rev; }).sort(function (a, b) { return b.t - a.t; });
+};
+CC.perangkatPublik_ = function (x, kini) { return { id: x.id, nama: x.n || 'Perangkat lain', masuk: CC.waktuStr(new Date(x.m)), ini: x.id === kini }; };
 CC.verifikasiToken = function (t, sesi) {
   try {
     var parts = String(t || '').split('.');
@@ -159,8 +174,12 @@ CC.verifikasiToken = function (t, sesi) {
     var now = CC.env.now().getTime();
     if (!p.x || p.x < now) return null;
     if (p.i < CC.env.sesi.revAt(p.u)) return null;              // sesi dicabut (nonaktif / ganti peran / reset PIN)
-    var u = { id: p.u, peran: p.r, nama: p.n, email: p.e, terbit: p.i, exp: p.x };
-    if (sesi && now - p.i > (p.x - p.i) / 2) sesi.tokenBaru = CC.buatToken(u);   // sliding session
+    var u = { id: p.u, peran: p.r, nama: p.n, email: p.e, terbit: p.i, exp: p.x }, per = CC.env.perangkat;
+    if (per && p.u !== 'darurat') {                              // v1.10.0: perangkat yang sudah dikeluarkan tidak bisa memakai sesinya lagi
+      if (p.d) { if (!per.ambil(p.u, p.d)) { if (sesi) sesi.sebab = 'perangkat'; return null; } u.prk = p.d; }
+      else if (CC.batasPerangkat_(CC.env.db.get('Pengguna', p.u)) > 0) { if (sesi) sesi.sebab = 'batas'; return null; }      // sesi lama tanpa tanda perangkat
+    }
+    if (sesi && now - p.i > (p.x - p.i) / 2) { sesi.tokenBaru = CC.buatToken(u); if (u.prk) per.segar(u.id, u.prk, now); }   // sliding session
     return u;
   } catch (e) { return null; }
 };

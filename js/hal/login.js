@@ -86,7 +86,7 @@ var Login = {
     if (!/^\d{6}$/.test(pin.value)) { Login.pesan('Kode PIN harus 6 angka.', ['#pinKasir']); pin.focus(); return; }
     var isi = { username: u, pin: pin.value }; Login.pesan(''); Login.sibuk(true);
     Sesi.masuk('auth.pin', isi).then(function (b) { try { localStorage.setItem('alamin_un', u); localStorage.removeItem('alamin_un_admin'); localStorage.removeItem('alamin_tab_login'); } catch (er) { } App.setelahMasuk(b); })
-      .catch(function (er) { if (!$('#formPin')) return; Login.sibuk(false); pin.value = ''; Login.pesan(er.message, er.code === 'JARINGAN' ? null : ['#unKasir', '#pinKasir']); pin.focus(); });
+      .catch(function (er) { if (!$('#formPin')) return; Login.sibuk(false); pin.value = ''; if (er.code === 'PERANGKAT_PENUH') { Login.penuh(er, 'auth.pin', isi); return; } Login.pesan(er.message, er.code === 'JARINGAN' ? null : ['#unKasir', '#pinKasir']); pin.focus(); });
   },
   tombolGoogle: function (wadah) {
     if (!wadah) return;
@@ -113,7 +113,25 @@ var Login = {
   },
   google: function (credential) {
     Login.pesan(''); Login.sibuk(true, 'Memeriksa akun Google…');
-    Sesi.masuk('auth.google', { credential: credential }).then(App.setelahMasuk).catch(function (er) { Login.sibuk(false); Login.pesan(er.message); });
+    Sesi.masuk('auth.google', { credential: credential }).then(App.setelahMasuk).catch(function (er) { Login.sibuk(false); if (er.code === 'PERANGKAT_PENUH') Login.penuh(er, 'auth.google', { credential: credential }); else Login.pesan(er.message); });
+  },
+  /* v1.10.0: batas perangkat akun sudah penuh → pilih perangkat yang dikeluarkan, atau batal */
+  penuh: function (er, aksi, isi) {
+    var L = (er.fields && er.fields.perangkat) || [], batas = (er.fields && er.fields.batas) || 1;
+    Modal.buka({
+      judul: 'Akun sedang dipakai', tengah: true, kelas: 'modal-prk',
+      isi: '<p class="redup kecil" style="margin-bottom:12px">Akun ini hanya boleh masuk di <b>' + batas + ' perangkat</b>. ' + (L.length > 1 ? 'Pilih perangkat yang dikeluarkan:' : 'Untuk masuk di sini, perangkat berikut akan dikeluarkan:') + '</p><div class="prk-daftar">' +
+        L.map(function (x, i) { return '<label class="prk-i"><input type="radio" name="prk" value="' + esc(x.id) + '"' + (i === L.length - 1 ? ' checked' : '') + (L.length > 1 ? '' : ' hidden') + '>' + ik(/HP|iPhone/.test(x.nama) ? 'smartphone' : 'monitor') + '<span><b>' + esc(x.nama) + '</b><small>Masuk ' + esc(Fmt.tglJam(x.masuk)) + '</small></span></label>'; }).join('') + '</div>' +
+        '<p class="mini redup" style="margin-top:12px">Data di perangkat itu yang belum terkirim tetap tersimpan di sana.</p>',
+      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="prkOk">' + ik('log-in', 's') + 'Keluarkan & masuk di sini</button>',
+      saatBuka: function (lp, m) {
+        lp.querySelector('#prkOk').onclick = function () {
+          var btn = this, r = lp.querySelector('[name=prk]:checked'); Form.sibuk(btn, true, 'Memproses…');
+          Sesi.masuk(aksi, Object.assign({}, isi, { keluarkan: [r ? r.value : ''] })).then(function (b) { m.tutup(); if (isi.username) try { localStorage.setItem('alamin_un', isi.username); } catch (e) { } App.setelahMasuk(b); })
+            .catch(function (e2) { m.tutup(); Login.pesan(e2.message); });
+        };
+      }
+    });
   },
   /* Lupa PIN: kasir diarahkan ke Owner; akses darurat Owner tetap tersedia tapi tidak menonjol */
   bantuan: function () {

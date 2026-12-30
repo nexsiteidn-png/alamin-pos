@@ -209,20 +209,22 @@ CC.lapLabaRugi_ = function (R) {
   return { ringkasan: [['Penjualan bersih', t['Penjualan bersih'], 'rp'], ['Laba kotor', t['Laba kotor'], 'rp'], ['Pengeluaran', -t['Total pengeluaran operasional'], 'rp'], ['Laba bersih', t['LABA BERSIH'], 'rp'],
       ['Margin kotor', marKotor, 'p'], ['Margin bersih', marBersih, 'p']],
     tabel: [lapTabel_('Laporan laba rugi', kolom, L.map(function (x) { return x.r; }), null, { gaya: L.map(function (x) { return x.g; }),
-      catatan: 'Angka negatif = pengurang. HPP = harga beli terakhir saat obat terjual (termasuk diskon & PPN faktur). Pembayaran faktur PBF tidak dihitung sebagai pengeluaran karena modal obat sudah masuk HPP.' })] };
+      catatan: 'Angka negatif = pengurang. HPP = harga beli terakhir saat obat terjual (termasuk diskon & PPN faktur). Pembayaran faktur PBF tidak dikurangkan lagi di sini karena modal obat sudah masuk HPP.' })] };
 };
 
 /* ---------- Pengeluaran ---------- */
 CC.lapPengeluaran_ = function (R) {
+  var bf = CC.bayarFaktur_(R.dari, R.sampai), fak = bf.reduce(function (s, x) { return s + x.nominal; }, 0);
   var rows = CC.env.db.all('Pengeluaran').filter(function (x) { var t = String(x.tanggal).slice(0, 10); return t >= R.dari && t <= R.sampai; })
+    .concat(bf.map(function (x) { return { tanggal: x.tanggal, kategori: CC.KAT_FAKTUR, keterangan: x.supplier + ' · ' + x.no, metode: x.metode, pencatat: x.pencatat, nominal: x.nominal }; }))
     .sort(function (a, b) { return String(a.tanggal).localeCompare(String(b.tanggal)); });
   var kg = {}, tot = 0; rows.forEach(function (x) { var k = kg[x.kategori || 'Lain-lain'] = kg[x.kategori || 'Lain-lain'] || [0, 0]; k[0]++; k[1] += CC.angka(x.nominal); tot += CC.angka(x.nominal); });
   var bk = Object.keys(kg).map(function (k) { return [k, kg[k][0], kg[k][1], Math.round(CC.bagi_(kg[k][1], tot) * 1000) / 10]; }).sort(function (a, b) { return b[2] - a[2]; });
   var kd = [['Tanggal', 'd', 12], ['Kategori', 't', 22], ['Keterangan', 't', 34], ['Metode', 't', 12], ['Dicatat oleh', 't', 20], ['Nominal', 'rp', 15]];
   var bd = rows.map(function (x) { return [String(x.tanggal).slice(0, 10), x.kategori, x.keterangan || '', x.metode || '', x.pencatat || '', CC.angka(x.nominal)]; });
-  return { ringkasan: [['Total pengeluaran', tot, 'rp'], ['Catatan', rows.length, 'n'], ['Kategori terbesar', bk[0] ? bk[0][0] : '-', 't'], ['Rata-rata per hari', Math.round(tot / R.hari), 'rp']],
+  return { ringkasan: [['Total pengeluaran', tot, 'rp'], ['Operasional', tot - fak, 'rp'], ['Pembayaran faktur PBF', fak, 'rp'], ['Catatan', rows.length, 'n'], ['Kategori terbesar', bk[0] ? bk[0][0] : '-', 't'], ['Rata-rata per hari', Math.round(tot / R.hari), 'rp']],
     tabel: [lapTabel_('Per kategori', [['Kategori', 't', 26], ['Catatan', 'n', 9], ['Total', 'rp', 16], ['Porsi', 'p', 9]], bk, barisTotal_([0, 1, 2, 3], bk, [1, 2])),
-      lapTabel_('Rincian pengeluaran', kd, bd, barisTotal_(kd, bd, [5]))],
+      lapTabel_('Rincian pengeluaran', kd, bd, barisTotal_(kd, bd, [5]), { catatan: fak ? 'Pembayaran faktur PBF dihitung sebagai uang keluar, tetapi tidak mengurangi laba lagi karena modal obat sudah masuk HPP.' : '' })],
     grafik: { jenis: 'batang', judul: 'Pengeluaran per kategori', label: bk.map(function (x) { return x[0]; }), nilai: bk.map(function (x) { return Math.round(x[2]); }) } };
 };
 
@@ -236,8 +238,11 @@ CC.lapPembelian_ = function (R) {
   var bs = Object.keys(ps).map(function (k) { return [k, ps[k][0], ps[k][1], ps[k][2], ps[k][3]]; }).sort(function (a, c) { return c[2] - a[2]; });
   var h = CC.hutang_ ? CC.hutang_() : { total: 0, lewat: { n: 0, nilai: 0 }, dekat: { n: 0, nilai: 0 } };
   var tot = barisTotal_(kol, b, [4, 5, 6, 7, 8, 9, 10]);
-  return { ringkasan: [['Pembelian', tot[7], 'rp'], ['Faktur', b.length, 'n'], ['Belum dibayar (periode ini)', tot[10], 'rp'], ['Hutang PBF saat ini', h.total, 'rp'], ['Lewat jatuh tempo', h.lewat.nilai, 'rp']],
+  var kb = [['Tanggal bayar', 'd', 13], ['No. faktur', 't', 18], ['Supplier', 't', 28], ['Metode', 't', 14], ['Catatan', 't', 24], ['Dicatat oleh', 't', 18], ['Nominal', 'rp', 15]];      // v1.10.0
+  var bb = CC.bayarFaktur_(R.dari, R.sampai).sort(function (a, c) { return a.tanggal.localeCompare(c.tanggal); }).map(function (x) { return [x.tanggal, x.no, x.supplier, x.metode, x.catatan, x.pencatat, x.nominal]; }), tb = barisTotal_(kb, bb, [6]);
+  return { ringkasan: [['Pembelian', tot[7], 'rp'], ['Faktur', b.length, 'n'], ['Dibayar pada periode ini', tb ? tb[6] : 0, 'rp'], ['Belum dibayar (periode ini)', tot[10], 'rp'], ['Hutang PBF saat ini', h.total, 'rp'], ['Lewat jatuh tempo', h.lewat.nilai, 'rp']],
     tabel: [lapTabel_('Per supplier', [['Supplier', 't', 28], ['Faktur', 'n', 8], ['Total', 'rp', 15], ['Dibayar', 'rp', 15], ['Sisa', 'rp', 15]], bs, barisTotal_([0, 1, 2, 3, 4], bs, [1, 2, 3, 4])),
+      lapTabel_('Pembayaran faktur ke PBF', kb, bb, tb, { catatan: 'Menurut tanggal bayar, termasuk faktur dari bulan sebelumnya. Juga dihitung di halaman Pengeluaran.' }),
       lapTabel_('Daftar faktur pembelian', kol, b, tot, { catatan: 'Hutang saat ini dihitung per ' + CC.labelTgl_(hari) + ' untuk semua faktur yang belum lunas.' })] };
 };
 
@@ -340,10 +345,14 @@ CC.lapPiutang_ = function () {
   var b = rows.map(function (x) { return [x.tanggal, x.no, x.pelanggan, x.jatuh_tempo, x.total, x.dibayar, x.retur, x.sisa, umur(x)]; });
   var per = {}; rows.forEach(function (x) { var k = per[x.pelanggan] = per[x.pelanggan] || [x.pelanggan, 0, 0, 0]; k[1]++; k[2] += x.sisa; if (x.level === 'lewat') k[3] += x.sisa; });
   var pp = Object.keys(per).map(function (k) { return per[k]; }).sort(function (a, c) { return c[2] - a[2]; });
+  var hl = CC.tambahHari(hari, -90), BT = CC.bayarTerakhir_();                                     // v1.10.0: yang sudah lunas, dengan tanggal pelunasannya
+  var bl = CC.env.db.all('Piutang').map(function (r) { return CC.ringkasPiutang_(r, hari, BT); }).filter(function (x) { return x.lunas_pada && x.lunas_pada >= hl; }).sort(function (a, c) { return c.lunas_pada.localeCompare(a.lunas_pada); })
+    .map(function (x) { return [x.lunas_pada, x.no, x.pelanggan, x.tanggal, x.jatuh_tempo, x.total, x.dibayar, x.lunas_pada > x.jatuh_tempo ? 'Terlambat ' + CC.selisihHari(x.jatuh_tempo, x.lunas_pada) + ' hari' : 'Tepat waktu']; }), kl = [['Tanggal lunas', 'd', 13], ['No. struk', 't', 21], ['Pelanggan', 't', 24], ['Tanggal piutang', 'd', 13], ['Jatuh tempo', 'd', 12], ['Total', 'rp', 14], ['Dibayar', 'rp', 13], ['Keterangan', 't', 18]];
   var t = barisTotal_(kol, b, [4, 5, 6, 7]), lewat = rows.filter(function (x) { return x.level === 'lewat'; });
   return { ringkasan: [['Total piutang', t[7], 'rp'], ['Struk belum lunas', rows.length, 'n'], ['Pelanggan', pp.length, 'n'], ['Lewat jatuh tempo', lewat.reduce(function (s2, x) { return s2 + x.sisa; }, 0), 'rp']],
     tabel: [lapTabel_('Piutang per pelanggan', [['Pelanggan', 't', 28], ['Struk', 'n', 8], ['Sisa piutang', 'rp', 15], ['Lewat jatuh tempo', 'rp', 16]], pp, barisTotal_([0, 1, 2, 3], pp, [1, 2, 3])),
-      lapTabel_('Rincian piutang belum lunas', kol, b, t, { catatan: 'Piutang dicatat Owner di kasir (metode Piutang). Pelunasan dicatat di menu Pelanggan › Piutang.' })] };
+      lapTabel_('Rincian piutang belum lunas', kol, b, t, { catatan: 'Piutang dicatat Owner di kasir (metode Piutang). Pelunasan dicatat di menu Pelanggan › Piutang.' }),
+      lapTabel_('Piutang yang sudah lunas (90 hari terakhir)', kl, bl, bl.length ? barisTotal_(kl, bl, [5, 6]) : null)] };
 };
 CC.lapKas_ = function (R) {
   var d = CC.A['kas.data'].fn({ user: { peran: 'owner' } }, { dari: R.dari, sampai: R.sampai });

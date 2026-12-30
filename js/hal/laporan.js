@@ -172,12 +172,12 @@
           keRentang(dari, sampai, '');
         }
         ctx.aksi('preset', function (e, t) {
-          Tarik.buka(t, PRESET.map(function (p) { return '<button data-p="' + p[0] + '">' + (s.preset === p[0] ? ik('check', 's') : '<span style="width:16px"></span>') + p[1] + '</button>'; }).join('') +
+          var kotak = Tarik.buka(t, PRESET.map(function (p) { return '<button data-p="' + p[0] + '">' + (s.preset === p[0] ? ik('check', 's') : '<span style="width:16px"></span>') + p[1] + '</button>'; }).join('') +
             '<div class="lap-custom"><b class="mini">Pilih tanggal</b><div style="display:flex;gap:6px;align-items:center"><input type="date" class="input" id="lapDari" value="' + s.dari + '" max="' + Fmt.hariIni() + '"><span class="redup">–</span><input type="date" class="input" id="lapSampai" value="' + s.sampai + '" max="' + Fmt.hariIni() + '"></div>' +
             '<button class="btn utama kecil" id="lapTerapkan" style="width:100%;justify-content:center">Terapkan</button></div>');
-          Tarik.aktif.addEventListener('click', function (ev) {
+          kotak.addEventListener('click', function (ev) {                    // v1.10.0: pakai kotaknya langsung; Tarik.aktif sudah kosong saat tombol ditekan
             var b = ev.target.closest('[data-p]'); if (b) { var r2 = rentangPreset(b.dataset.p); Tarik.tutup(); keRentang(r2[0], r2[1], b.dataset.p); return; }
-            if (ev.target.closest('#lapTerapkan')) { var a = Tarik.aktif.querySelector('#lapDari').value, z = Tarik.aktif.querySelector('#lapSampai').value; if (!a || !z) return; if (z < a) { var tmp = a; a = z; z = tmp; } Tarik.tutup(); keRentang(a, z, ''); }
+            if (ev.target.closest('#lapTerapkan')) { var a = kotak.querySelector('#lapDari').value, z = kotak.querySelector('#lapSampai').value; if (!a || !z) { Toast.info('Isi kedua tanggalnya dulu.'); return; } if (z > Fmt.hariIni()) z = Fmt.hariIni(); if (z < a) { var tmp = a; a = z; z = tmp; } Tarik.tutup(); keRentang(a, z, ''); }
           });
         });
         ctx.on('click', '[data-preset-cepat]', function (e, t) { var r2 = rentangPreset(t.dataset.presetCepat); keRentang(r2[0], r2[1], t.dataset.presetCepat); });

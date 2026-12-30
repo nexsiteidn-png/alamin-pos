@@ -13,10 +13,10 @@ var Sinyal = {
   TAB: (function () {
     var P = 'Pengaturan', o = {
       'riwayat.list': 'Transaksi Retur Pengguna', 'riwayat.detail': 'Transaksi Retur Piutang', 'kasir.data': 'Shift Kas_Shift Tagihan Pelanggan Diskon Pajak Biaya_Tambahan Pengguna ' + P, 'dash.data': 'Transaksi Retur Produk Batch Faktur Piutang Pengeluaran Bayar_Faktur Bayar_Piutang Shift Pengguna ' + P,
-      'pelanggan.list': 'Pelanggan', 'pelanggan.detail': 'Pelanggan Transaksi Piutang', 'piutang.list': 'Piutang Bayar_Piutang Pelanggan', 'pengeluaran.list': 'Pengeluaran Kas_Shift', 'supplier.list': 'Supplier Faktur', 'faktur.list': 'Faktur Bayar_Faktur Supplier',
+      'pelanggan.list': 'Pelanggan', 'pelanggan.detail': 'Pelanggan Transaksi Piutang', 'piutang.list': 'Piutang Bayar_Piutang Pelanggan', 'pengeluaran.list': 'Pengeluaran Kas_Shift Bayar_Faktur', 'supplier.list': 'Supplier Faktur', 'faktur.list': 'Faktur Bayar_Faktur Supplier',
       'faktur.detail': 'Faktur Bayar_Faktur Retur', 'retur.list': 'Retur', 'sp.list': 'Surat_Pesanan', 'sp.opsi': 'Supplier ' + P, 'stok.laporList': 'Laporan_Stok', 'stok.kartu': 'Batch', 'opname.riwayat': 'Opname', 'mutasi.data': 'Mutasi_Stok Batch',
-      'kas.data': 'Buku_Kas Transaksi Pengeluaran Bayar_Faktur Bayar_Piutang Retur Shift', 'laporan.data': 'Transaksi Retur Produk Batch Faktur Pengeluaran Piutang Shift', 'pengguna.list': 'Pengguna', 'pengaturan.get': P, 'penyesuaian.list': 'Diskon Pajak Biaya_Tambahan', 'niaga.setelan': P
-    }; Object.keys(o).forEach(function (k) { o[k] = o[k].split(' '); }); return o;
+      'kas.data': 'Buku_Kas Transaksi Pengeluaran Bayar_Faktur Bayar_Piutang Retur Shift', 'laporan.data': 'Transaksi Retur Produk Batch Faktur Bayar_Faktur Pengeluaran Piutang Bayar_Piutang Shift', 'pengguna.list': 'Pengguna', 'pengaturan.get': P, 'penyesuaian.list': 'Diskon Pajak Biaya_Tambahan', 'niaga.setelan': P
+    }; Object.keys(o).forEach(function (k) { o[k] = o[k].split(' ').map(function (t) { return t === 'Faktur' ? 'Faktur_Pembelian' : t; }); }); return o;
   })(),
   kena: function (aksi, ubah) { var T = Sinyal.TAB[aksi]; return !!T && T.some(function (t) { return ubah.indexOf(t) > -1; }); },
   bisa: function () { return !API.demo() && !!Sesi.boot && !!(Sesi.boot.server && Sesi.boot.server.sinyal) && navigator.onLine !== false && !document.hidden; },

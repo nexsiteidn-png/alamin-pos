@@ -95,6 +95,16 @@ CC.daftar('pelanggan.hapus', {
 });
 
 /* ---------- Pengeluaran ---------- */
+/* v1.10.0: pembayaran faktur PBF ikut tampil & dijumlah sebagai pengeluaran (uang keluar), tetapi TIDAK mengurangi laba lagi:
+ * modal obatnya sudah dipotong lewat HPP saat obat terjual. Datanya tetap satu, di Bayar_Faktur. */
+CC.KAT_FAKTUR = 'Pembayaran Faktur PBF';
+CC.bayarFaktur_ = function (dari, sampai) {
+  var F = CC.peta(CC.env.db.all('Faktur_Pembelian')), S = CC.peta(CC.env.db.all('Supplier'));
+  return CC.env.db.all('Bayar_Faktur').filter(function (b) { var t = String(b.tanggal).slice(0, 10); return t >= dari && t <= sampai; }).map(function (b) {
+    var f = F[b.faktur_id] || {};
+    return { id: b.id, faktur_id: b.faktur_id, tanggal: String(b.tanggal).slice(0, 10), nominal: CC.angka(b.nominal), metode: b.metode || '', catatan: b.catatan || '', pencatat: b.pencatat || '', no: f.no_faktur || '-', supplier: (S[b.supplier_id || f.supplier_id] || {}).nama || '-' };
+  });
+};
 CC.daftar('pengeluaran.list', {
   roles: ['owner'],
   fn: function (ctx, p) {
@@ -108,8 +118,15 @@ CC.daftar('pengeluaran.list', {
       return { id: r.id, tanggal: String(r.tanggal).slice(0, 10), kategori: r.kategori, nominal: n, keterangan: r.keterangan || '', metode: r.metode || '', pencatat: r.pencatat || '',
         laci: r.metode === 'Tunai (laci)' || !!r.ref };
     }).sort(function (a, b) { return String(b.tanggal).localeCompare(String(a.tanggal)) || String(b.id).localeCompare(String(a.id)); });
+    var operasional = total, faktur = 0;
+    if (CC.punyaIzin_(ctx.user, 'pembelian')) {                  // kasir berizin pengeluaran saja tidak melihat belanja PBF
+      CC.bayarFaktur_(R.dari, R.sampai).forEach(function (b) { faktur += b.nominal; rows.push({ id: b.id, tanggal: b.tanggal, kategori: CC.KAT_FAKTUR, nominal: b.nominal, keterangan: b.supplier + ' · ' + b.no + (b.catatan ? ' · ' + b.catatan : ''), metode: b.metode, pencatat: b.pencatat, faktur: b.faktur_id }); });
+      if (faktur) kat[CC.KAT_FAKTUR] = faktur;
+      CC.bayarFaktur_(R.dariLalu, R.sampaiLalu).forEach(function (b) { totalLalu += b.nominal; });
+      total += faktur; rows.sort(function (a, b) { return String(b.tanggal).localeCompare(String(a.tanggal)) || String(b.id).localeCompare(String(a.id)); });
+    }
     var perKat = Object.keys(kat).map(function (k) { return { kategori: k, nominal: kat[k] }; }).sort(function (a, b) { return b.nominal - a.nominal; });
-    return { rentang: R, pengeluaran: rows, total: total, totalLalu: totalLalu, persen: CC.persen(total, totalLalu), perKategori: perKat,
+    return { rentang: R, pengeluaran: rows, operasional: operasional, faktur: faktur, total: total, totalLalu: totalLalu, persen: CC.persen(total, totalLalu), perKategori: perKat,
       kategori: CC.KATEGORI_PENGELUARAN, metode: CC.METODE_PENGELUARAN };
   }
 });
@@ -124,7 +141,7 @@ CC.daftar('pengeluaran.simpan', {
     if (!(nom > 0)) f.nominal = 'Nominal harus lebih dari 0.';
     if (CC.KATEGORI_PENGELUARAN.indexOf(kat) < 0) f.kategori = 'Pilih kategori.';
     if (kat === 'Lain-lain' && !ket) f.keterangan = 'Tulis keterangan untuk kategori Lain-lain.';
-    if (/stok|pbf|faktur|kulak/i.test(ket) && /beli|belanja|bayar/i.test(ket)) f.keterangan = 'Belanja stok/pembayaran faktur PBF dicatat di menu Supplier, bukan di Pengeluaran (agar modal tidak terhitung dua kali).';
+    if (/stok|pbf|faktur|kulak/i.test(ket) && /beli|belanja|bayar/i.test(ket)) f.keterangan = 'Pembayaran faktur PBF dicatat di menu Supplier. Setelah itu otomatis muncul di Pengeluaran, jadi jangan ditulis dua kali.';
     if (Object.keys(f).length) throw CC.galat('VALIDATION', f[Object.keys(f)[0]], f);
     var row = { tanggal: tgl, kategori: kat, nominal: nom, keterangan: ket, metode: CC.METODE_PENGELUARAN.indexOf(p.metode) > -1 ? p.metode : 'Tunai', diubah: CC.waktuStr() };
     if (ada) { db.update('Pengeluaran', ada.id, row); CC.audit(ctx, 'pengeluaran.ubah', kat + ' Rp ' + nom); return { id: ada.id }; }
