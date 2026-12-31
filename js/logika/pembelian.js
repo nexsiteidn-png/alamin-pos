@@ -58,7 +58,7 @@ CC.daftar('supplier.list', {
   }
 });
 CC.daftar('supplier.simpan', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, nama = CC.teks(p.nama, 100), f = {}, semua = db.all('Supplier'), ada = p.id ? db.get('Supplier', p.id) : null;
     if (p.id && !ada) throw CC.galat('NOT_FOUND', 'Supplier tidak ditemukan.');
@@ -76,7 +76,7 @@ CC.daftar('supplier.simpan', {
   }
 });
 CC.daftar('supplier.hapus', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, s = db.get('Supplier', p.id); if (!s) throw CC.galat('NOT_FOUND', 'Supplier tidak ditemukan.');
     var dipakai = db.all('Faktur_Pembelian').some(function (f) { return f.supplier_id === s.id; }) || db.all('Batch').some(function (b) { return b.supplier_id === s.id; }) || db.all('Produk').some(function (x) { return x.pbf_id === s.id; });
@@ -127,7 +127,7 @@ CC.daftar('faktur.detail', {
   }
 });
 CC.daftar('faktur.ubah', {      // hanya kepala faktur; barang diterima tidak diubah (koreksi lewat retur/opname)
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, f = db.get('Faktur_Pembelian', p.id); if (!f) throw CC.galat('NOT_FOUND', 'Faktur tidak ditemukan.');
     var no = CC.teks(p.no_faktur, 40).toUpperCase(), tgl = String(p.tanggal || '').slice(0, 10), jt = String(p.jatuh_tempo || '').slice(0, 10), e = {};
@@ -142,7 +142,7 @@ CC.daftar('faktur.ubah', {      // hanya kepala faktur; barang diterima tidak di
   }
 });
 CC.daftar('faktur.bayar', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, cid = CC.teks(p.client_id, 60);
     var f = db.get('Faktur_Pembelian', p.faktur_id); if (!f) throw CC.galat('NOT_FOUND', 'Faktur tidak ditemukan.');
@@ -162,7 +162,7 @@ CC.daftar('faktur.bayar', {
   }
 });
 CC.daftar('faktur.bayarHapus', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, b = db.get('Bayar_Faktur', p.id); if (!b) return { id: p.id, ganda: true };
     var f = db.get('Faktur_Pembelian', b.faktur_id);
@@ -175,7 +175,7 @@ CC.daftar('faktur.bayarHapus', {
 
 /* ---------- Retur pembelian (ke supplier) ---------- */
 CC.daftar('retur.beli', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, cid = CC.teks(p.client_id, 60);
     if (cid) { var ada = db.all('Retur').filter(function (r) { return r.client_id === cid; }); if (ada.length) return { kode: ada[0].kode, ganda: true }; }

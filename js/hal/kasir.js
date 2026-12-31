@@ -151,7 +151,7 @@ var Kasir = (function () {
   };
   function ubah(sorot) {
     K.terapkanHarga(K.cart);
-    K.simpanCart(); gambarTagihan(); gambarBarHp(); gambarGrid();
+    K.simpanCart(); gambarTagihan(); gambarBarHp(); if (K.kat === '_diskon') gambarGrid(); else tandaiJumlah();
     if (sorot && K.panelEl) { var e = K.panelEl.querySelector('[data-bk="' + sorot + '"]'); if (e) { e.classList.add('baru'); e.scrollIntoView({ block: 'nearest' }); } }
   }
 
@@ -250,15 +250,24 @@ var Kasir = (function () {
     if (K.kat === '_fav') return Katalog.cari(K.q).filter(function (p) { return p.fav; });
     return Katalog.cari(K.q, { kat: K.kat && K.kat[0] !== '_' ? K.kat : '' });
   }
+  function jumlahDiBill() { var M = {}; K.cart.baris.forEach(function (b) { if (b.pid) M[b.pid] = (M[b.pid] || 0) + b.qty; }); return M; }
+  /* v1.15.0: isi bill berubah → hanya angka jumlah di kartu yang diperbarui, kartu lain tidak digambar ulang */
+  function tandaiJumlah() {
+    if (!K.root) return; var M = jumlahDiBill();
+    $$('#ksGrid .ks-p', K.root).forEach(function (el) {
+      var n = M[el.dataset.pid] || 0, w = el.querySelector('.ks-p-foto'), e = w && w.querySelector('.ks-n'); if (!w) return;
+      if (!n) { if (e) e.remove(); } else if (e) { if (e.textContent !== String(n)) e.textContent = n; } else w.insertAdjacentHTML('beforeend', '<span class="ks-n">' + n + '</span>');
+    });
+  }
   function kartuProduk(p) {
-    var jual = Barang.stokJual(p), h = Barang.hargaUtama(p), isi = (p.satuan[satuanUtama(p)] || [0, 1])[1] || 1, n = K.cart.baris.reduce(function (s, b) { return s + (b.pid === p.id ? b.qty : 0); }, 0);
+    var jual = Barang.stokJual(p), h = Barang.hargaUtama(p), isi = (p.satuan[satuanUtama(p)] || [0, 1])[1] || 1, n = kartuProduk.M[p.id] || 0;
     var nUtama = Math.floor(jual / isi), badge = jual <= 0 ? '<span class="ks-st habis">Habis</span>' : jual <= p.min ? '<span class="ks-st sedikit">Sisa ' + Fmt.angka(nUtama) + '</span>' : '<span class="ks-st">Stok ' + Fmt.angka(nUtama) + '</span>';
     return '<button class="ks-p' + (jual <= 0 || Barang.tanpaHarga(p) ? ' habis' : '') + '" data-pid="' + esc(p.id) + '"><span class="ks-p-foto">' + Barang.fotoKartu(p, 'ks-foto', jual <= 0) + badge +
       (CC.perluResep(p.resep, p.gol) ? '<span class="ks-resep">' + (Barang.khusus(p.gol) ? 'Khusus' : 'Wajib Resep') + '</span>' : '') + (n ? '<span class="ks-n">' + n + '</span>' : '') + '</span>' +
       '<span class="ks-p-nama">' + esc(p.nama) + '</span><span class="ks-p-harga">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</span></button>';
   }
   function gambarGrid() {
-    var g = K.root && $('#ksGrid', K.root); if (!g) return;
+    var g = K.root && $('#ksGrid', K.root); if (!g) return; K.urutan = Katalog.urutan;
     if (K.kat === '_diskon') { g.className = 'ks-dk-grid'; g.innerHTML = tampilDiskon(); return; }
     var L = daftarProduk();
     if (!L.length) { g.className = ''; g.innerHTML = '<div class="kosong">' + ik('search') + (K.kat === '_fav' ? 'Belum ada produk favorit. Owner bisa menandai bintang di Library.' : 'Produk tidak ditemukan.') + '</div>'; return; }
@@ -275,10 +284,16 @@ var Kasir = (function () {
       g.innerHTML = '<div class="ks-list-isi">' + html + '</div><nav class="ks-az">' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(function (h) { return '<button data-az="' + h + '"' + (ada[h] ? '' : ' disabled') + '>' + h + '</button>'; }).join('') + '</nav>';
       return;
     }
-    g.className = 'ks-grid';
-    g.innerHTML = L.slice(0, K.n).map(kartuProduk).join('') + (L.length > K.n ? '<div class="ks-lagi" id="ksLagi"><button class="btn" data-k="lagi">Tampilkan lebih banyak (' + (L.length - K.n) + ')</button></div>' : '');
-    var s = $('#ksLagi', g);
-    if (s && window.IntersectionObserver) { var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); K.n += 60; gambarGrid(); } }, { root: lebarTablet() ? $('#ksGridW', K.root) : null, rootMargin: '300px' }); io.observe(s); }
+    kartuProduk.M = jumlahDiBill();
+    g.className = 'ks-grid'; g.innerHTML = L.slice(0, K.n).map(kartuProduk).join('');
+    lanjutan(g, L);
+  }
+  /* Sisa produk disambung di bawah saat digulir (kartu yang sudah ada tidak digambar ulang) */
+  function lanjutan(g, L) {
+    var s = $('#ksLagi', g); if (s) s.remove(); lanjutan.kini = null; if (L.length <= K.n) return;
+    g.insertAdjacentHTML('beforeend', '<div class="ks-lagi" id="ksLagi"><button class="btn" data-k="lagi">Tampilkan lebih banyak (' + (L.length - K.n) + ')</button></div>');
+    s = $('#ksLagi', g); lanjutan.kini = function () { var a = K.n; K.n += 60; kartuProduk.M = jumlahDiBill(); s.insertAdjacentHTML('beforebegin', L.slice(a, K.n).map(kartuProduk).join('')); lanjutan(g, L); };
+    if (window.IntersectionObserver) { if (lanjutan.io) lanjutan.io.disconnect(); var io = lanjutan.io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); if (lanjutan.kini) lanjutan.kini(); } }, { root: lebarTablet() ? $('#ksGridW', K.root) : null, rootMargin: '300px' }); io.observe(s); }
   }
   function tampilDiskon() {
     var c = K.cart, D = K.data.penyesuaian.diskon, h = K.hitung(c);
@@ -401,7 +416,7 @@ var Kasir = (function () {
       case 'library': K.mode = K.mode === 'list' ? 'grid' : 'list'; gambarGrid(); Toast.info(K.mode === 'list' ? 'Tampilan Library (A–Z)' : 'Tampilan grid'); break;
       case 'custom': modalCustom(); break;
       case 'kamera': scanKamera(); break;
-      case 'lagi': K.n += 60; gambarGrid(); break;
+      case 'lagi': if (lanjutan.kini) lanjutan.kini(); break;
       case 'sheet': bukaSheet(); break;
     }
   }
@@ -1105,7 +1120,7 @@ var Kasir = (function () {
   Router.daftar('kasir', {
     judul: 'Kasir', kerangka: 'kasir',
     muat: function () { return [['kasir.data', {}]]; },
-    kembali: function (ctx) { K.ctx = ctx; K.root = $('#kasirRoot', ctx.el); K.panelEl = $('#ksPanel', ctx.el); K.terpasang = true; var e = Data.c[Data.kunci('kasir.data', {})]; if (e) K.data = e.d; aturTinggi(); gambarTagihan(); gambarBarHp(); if (window.matchMedia('(min-width: 1024px)').matches) $('#ksCari', ctx.el).focus({ preventScroll: true }); },
+    kembali: function (ctx) { K.ctx = ctx; K.root = $('#kasirRoot', ctx.el); K.panelEl = $('#ksPanel', ctx.el); K.terpasang = true; var e = Data.c[Data.kunci('kasir.data', {})]; if (e) K.data = e.d; aturTinggi(); if (K.urutan !== Katalog.urutan) gambarGrid(); gambarTagihan(); gambarBarHp(); if (window.matchMedia('(min-width: 1024px)').matches) $('#ksCari', ctx.el).focus({ preventScroll: true }); },
     render: function (ctx) {
       K.ctx = ctx; K.terpasang = false;
       if (!Katalog.siap) { Barang.menungguKatalog(ctx.el); return; }

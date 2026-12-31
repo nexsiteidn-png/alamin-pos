@@ -158,7 +158,7 @@ CC.patchKatalog_ = function (ctx, pids) {
 
 /* ---------- Void (batal transaksi) ---------- */
 CC.daftar('transaksi.void', {
-  roles: ['owner', 'kasir'], tulis: true,
+  roles: ['owner', 'kasir'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, t = CC.cariTrx_(p.id);
     if (!t) throw CC.galat('NOT_FOUND', 'Transaksi tidak ditemukan.');
@@ -223,7 +223,7 @@ CC.batchSegar_ = function (pid) {
 
 /* ---------- Retur penjualan ---------- */
 CC.daftar('retur.jual', {
-  roles: ['owner', 'kasir'], tulis: true,
+  roles: ['owner', 'kasir'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, cid = CC.teks(p.client_id, 60);
     if (cid) { var ada = db.all('Retur').filter(function (r) { return r.client_id === cid; }); if (ada.length) return { kode: ada[0].kode, nilai: Math.round(ada.reduce(function (s, r) { return s + CC.angka(r.nilai); }, 0)), ganda: true }; }

@@ -133,7 +133,7 @@ CC.kodeBaru_ = function (semua) {
   return 'OBT-' + CC.pad(maks + 1, 4);
 };
 CC.daftar('produk.simpan', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var f = {}, semua = CC.env.db.all('Produk'), lama = p.id ? CC.env.db.get('Produk', p.id) : null;
     if (p.id && !lama) throw CC.galat('NOT_FOUND', 'Produk tidak ditemukan.');
@@ -190,7 +190,7 @@ CC.daftar('produk.simpan', {
     if (semua.some(function (x) { return x.id !== p.id && String(x.kode) === kode; })) f.kode = 'Kode sudah dipakai produk lain.';
     if (Object.keys(f).length) throw CC.galat('VALIDATION', 'Periksa kembali data produk.', f);
 
-    var now = CC.waktuStr(), id = lama ? lama.id : 'p-' + CC.env.uuid().slice(0, 8); p.kategori_id = CC.siapkanKategori_(p.kategori_id);
+    var now = CC.waktuStr(), id = lama ? lama.id : /^p-[a-z0-9]{8,20}$/.test(String(p.id_baru || '')) && !CC.env.db.get('Produk', p.id_baru) ? p.id_baru : 'p-' + CC.env.uuid().slice(0, 8); p.kategori_id = CC.siapkanKategori_(p.kategori_id);
     var data = { kode: kode, barcode: barcode, nama: nama, zat_aktif: CC.teks(p.zat_aktif, 160), kategori_id: p.kategori_id, golongan: gol[0],
       satuan_dasar: sat[0].satuan, harga_jual: sat[0].harga_jual, rak: CC.rakRapi_(p.rak), stok_min: min, favorit: CC.bool(p.favorit),
       wajib_resep: p.wajib_resep === undefined ? gol[2] : CC.bool(p.wajib_resep) || gol[3], aktif: p.aktif === undefined ? true : CC.bool(p.aktif), diubah: now };
@@ -223,7 +223,7 @@ CC.daftar('produk.simpan', {
   }
 });
 CC.daftar('produk.aktif', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var x = CC.env.db.get('Produk', p.id); if (!x) throw CC.galat('NOT_FOUND', 'Produk tidak ditemukan.');
     CC.env.db.update('Produk', p.id, { aktif: CC.bool(p.aktif), diubah: CC.waktuStr() });
@@ -233,7 +233,7 @@ CC.daftar('produk.aktif', {
 });
 /* Sumber PBF satu produk (v1.13.0). Barang masuk dengan supplier mengisinya otomatis; aksi ini untuk mengisi / membetulkan sendiri. */
 CC.daftar('produk.pbf', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, pr = db.get('Produk', p.produk_id), sid = String(p.supplier_id || ''), baru = CC.teks(p.nama_baru, 100);
     if (!pr) throw CC.galat('NOT_FOUND', 'Produk tidak ditemukan. Muat ulang data lalu coba lagi.');
@@ -276,7 +276,7 @@ CC.rakRapi_ = function (v) { return CC.teks(v, 20).toUpperCase().replace(/\s*-\s
 CC.rakDaftar_ = function () { var d = CC.json(CC.setelan().rak_daftar, []); return Array.isArray(d) ? d.map(String) : []; };
 CC.ikonKategori_ = function () { var d = CC.json(CC.setelan().ikon_kategori, {}); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; };
 CC.daftar('rak.simpan', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var d = CC.rakDaftar_(), db = CC.env.db, pakai = {}, ket = '';
     db.all('Produk').forEach(function (x) { var r = String(x.rak || '').trim(); if (r) (pakai[r] = pakai[r] || []).push(x.id); });
@@ -304,7 +304,7 @@ CC.daftar('rak.simpan', {
 });
 CC.IKON_KHUSUS = { _semua: 'Semua item', _diskon: 'Diskon', _fav: 'Favorit' };
 CC.daftar('kategori.ikon', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var id = String(p.id || ''), d = CC.ikonKategori_(), kat = CC.env.db.get('Kategori', id), bw = CC.katBawaan_(id), nama = CC.IKON_KHUSUS[id] || (kat && kat.nama) || (bw && bw[0].nama);
     if (!nama) throw CC.galat('NOT_FOUND', 'Kategori tidak ditemukan.');
@@ -325,7 +325,7 @@ CC.inisialKategori = function (nama) {
   return ((k[0] || '?')[0] + (k[1] ? k[1][0] : (k[0] || '')[1] || '')).toUpperCase();
 };
 CC.daftar('kategori.simpan', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var nama = CC.teks(p.nama, 40), f = {}, semua = CC.env.db.all('Kategori');
     if (!nama) f.nama = 'Nama kategori wajib diisi.';
@@ -360,7 +360,8 @@ CC.daftar('stok.masuk', {
   roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     if (p.faktur && CC.teks(p.faktur.no_faktur) && !CC.punyaIzin_(ctx.user, 'pembelian')) throw CC.galat('FORBIDDEN', 'Akun Anda boleh menginput stok, tetapi belum diberi akses mencatat faktur PBF.');   // v1.7.0
-    var item = (p.item || []).slice(0, 50), hari = CC.tglStr(), f = {}, galatBaris = [], luring = CC.ketLuring_(p);
+    if ((p.item || []).length > 200) throw CC.galat('VALIDATION', 'Maksimal 200 barang sekali simpan. Bagi menjadi beberapa kali.');
+    var item = p.item || [], hari = CC.tglStr(), f = {}, galatBaris = [], luring = CC.ketLuring_(p);
     var lokasi = p.lokasi === 'etalase' || p.lokasi === 'gudang' ? p.lokasi : CC.lokasiDari(CC.setelan().lokasi_masuk);     // v7
     if (!item.length) throw CC.galat('VALIDATION', 'Tambahkan minimal satu barang.');
     if (p.supplier_id && !CC.env.db.get('Supplier', p.supplier_id)) f.supplier_id = 'Supplier tidak ditemukan.';

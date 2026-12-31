@@ -171,7 +171,7 @@ var Shell = {
       isi: '<div class="daftar">' +
         [['/', 'Fokus ke kolom cari'], ['Esc', 'Tutup jendela / menu'], ['Alt + 1…9', 'Pindah ke menu ke-1 sampai ke-9'], ['Ketik / scan', 'Di layar kasir, langsung masuk ke kolom cari']]
           .map(function (x) { return '<div class="daftar-i"><code class="kode" style="min-width:86px;text-align:center">' + x[0] + '</code><span class="tengah">' + x[1] + '</span></div>'; }).join('') +
-        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.9</b></div>'
+        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.10</b></div>'
     });
   },
   keluar: function () {
@@ -189,16 +189,17 @@ var Shell = {
         '<div class="mini redup tebal" style="margin-bottom:6px">ANTREAN KIRIM (' + item.length + ')</div>' +
         (item.length ? '<div class="daftar">' + item.map(function (x) {
           return '<div class="daftar-i"><span class="chip ' + (x.status === 'gagal' ? 'bahaya' : 'waspada') + '" style="height:22px">' + (x.status === 'gagal' ? 'Ditolak' : 'Menunggu') + '</span><div class="tengah"><b class="kecil">' + esc(x.label) + '</b><small>' + esc(new Date(x.dibuat).toLocaleString('id-ID')) + (x.pesan ? ' · ' + esc(x.pesan) : '') + '</small></div>' +
-            (x.status === 'gagal' ? '<button class="btn kecil" data-ulang="' + esc(x.id) + '">Ulangi</button><button class="btn kecil ikon hantu" data-buang="' + esc(x.id) + '" title="Buang">' + ik('trash-2', 's') + '</button>' : '') + '</div>';
+            (x.status === 'gagal' ? (Antrean.BAIKI[x.aksi] ? '<button class="btn kecil garis-p" data-baiki="' + esc(x.id) + '">Perbaiki</button>' : '') + '<button class="btn kecil" data-ulang="' + esc(x.id) + '">Ulangi</button><button class="btn kecil ikon hantu" data-buang="' + esc(x.id) + '" title="Buang">' + ik('trash-2', 's') + '</button>' : '') + '</div>';
         }).join('') + '</div>' : '<div class="kosong kecil">' + ik('circle-check') + 'Semua data sudah terkirim.</div>') +
-        '<p class="mini redup" style="margin-top:12px">Data yang dibuat saat offline (penjualan, shift, bill, stok masuk, opname, mutasi, pengeluaran, pelanggan, laporan stok) disimpan di perangkat lalu dikirim otomatis begitu online. Server menolak data ganda, jadi aman bila terkirim ulang.</p>';
+        '<p class="mini redup" style="margin-top:12px">Data yang dibuat saat offline (penjualan, shift, bill, stok, faktur, produk, pelanggan, supplier, pengeluaran, kas, pembayaran, dan retur) disimpan di perangkat lalu dikirim otomatis begitu online. Server menolak data ganda, jadi aman bila terkirim ulang.</p>';
     };
     Modal.buka({ judul: 'Status sinkronisasi', isi: '<div id="isiSinkron">' + isi() + '</div>',
       kaki: '<button class="btn" data-tutup>Tutup</button><button class="btn utama" id="btnSinkronSekarang"' + (Status.online ? '' : ' disabled') + '>' + ik('refresh-cw', 's') + 'Sinkronkan sekarang</button>',
-      saatBuka: function (lp) {
+      saatBuka: function (lp, mS) {
         var segar = function () { lp.querySelector('#isiSinkron').innerHTML = isi(); };
         lp.querySelector('#isiSinkron').addEventListener('click', function (e) {
           var u = e.target.closest('[data-ulang]'), b = e.target.closest('[data-buang]');
+          var p = e.target.closest('[data-baiki]'); if (p) { mS.tutup(); setTimeout(function () { Antrean.perbaiki(p.dataset.baiki); }, 200); return; }
           if (u) Antrean.ulangi(u.dataset.ulang).then(segar);
           if (b) Antrean.buang(b.dataset.buang).then(segar);
         });

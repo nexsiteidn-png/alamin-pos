@@ -146,7 +146,7 @@ var LembarOpname = (function () {
         };
         gambarRak();
         lp.querySelector('#loRakTambah').onclick = function () {
-          var b = this, i = lp.querySelector('#loRakBaru'), lama = R.slice(); if (!i.value.trim()) return i.focus(); if (!Barang.online()) return;
+          var b = this, i = lp.querySelector('#loRakBaru'), lama = R.slice(); if (!i.value.trim()) return i.focus(); if (!Barang.online('rak.simpan')) return;
           Form.sibuk(b, true); Barang.tambahRak(i.value).then(function () { Form.sibuk(b, false); i.value = ''; hitungRak(); o.rak = o.rak.concat(R.filter(function (r) { return lama.indexOf(r) < 0; })).sort(banding); gambarRak(); segar(); }).catch(function (er) { Form.sibuk(b, false); Toast.galat(er.message); });
         };
         lp.querySelector('#loRakBaru').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); lp.querySelector('#loRakTambah').click(); } };

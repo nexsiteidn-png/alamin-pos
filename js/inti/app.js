@@ -45,6 +45,13 @@ var App = {
       } else App.keLogin();
     }).catch(App.galatMulai);
   },
+  /* v1.15.0: rincian yang paling sering dibuka (struk terakhir, faktur belum lunas, SP berjalan) ikut disiapkan untuk dipakai saat offline */
+  rinci: function () {
+    var isi = function (aksi) { var best = null; Object.keys(Data.c).forEach(function (k) { if (k.indexOf(aksi + '|') === 0 && (!best || Data.c[k].t > best.t)) best = Data.c[k]; }); return (best && best.d) || {}; };
+    var L = (isi('riwayat.list').baris || []).slice(0, 12).map(function (b) { return ['riwayat.detail', { id: b[0] }]; });
+    L = L.concat((isi('faktur.list').faktur || []).filter(function (f) { return f.sisa > 0; }).slice(0, 8).map(function (f) { return ['faktur.detail', { id: f.id }]; }));
+    return L.concat((isi('sp.list').sp || []).slice(0, 4).map(function (x) { return ['sp.detail', { id: x.id }]; }));
+  },
   idle: function () {
     API.hangatkan('app');
     Katalog.mulai(); Antrean.mulai();
@@ -54,8 +61,9 @@ var App = {
     // Hasilnya: membuka menu mana pun langsung tampil, dan tetap bisa dibuka saat offline.
     var uid = Sesi.uid, menu = (Sesi.boot.menu || []).filter(function (m) { return m.siap && m.id !== 'pengaturan' && m.id !== 'profil'; });
     var kerja = function () {
-      menu.reduce(function (p, m) { return p.then(function (L) { return Router.siapkan(m.id).then(function (d) { return L.concat(d && d.muat ? d.muat({}) : [], d && d.muatLuring ? d.muatLuring() : []); }, function () { return L; }); }); }, Promise.resolve([]))
-        .then(function (L) { if (Sesi.uid === uid) return Data.prefetch(Sesi.me.peran === 'owner' ? L.concat([['pengaturan.get', {}], ['pengguna.list', {}], ['penyesuaian.list', {}], ['niaga.setelan', {}], ['cadangan.info', {}], ['notif.info', {}]]) : L); }).then(function () { return Router.siapkan('pengaturan'); }).then(function () { if (Sesi.uid === uid) return Push.siapkan(); }).catch(function () { });
+      var nanti = [];                                                 // v1.15.0: halaman utama semua menu dulu, baru tab & laporan lainnya
+      menu.reduce(function (p, m) { return p.then(function (L) { return Router.siapkan(m.id).then(function (d) { if (d && d.muatLuring) nanti = nanti.concat(d.muatLuring()); return L.concat(d && d.muat ? d.muat({}) : []); }, function () { return L; }); }); }, Promise.resolve([]))
+        .then(function (L) { if (Sesi.uid === uid) return Data.prefetch(Sesi.me.peran === 'owner' ? L.concat([['pengaturan.get', {}]], nanti, [ ['pengguna.list', {}], ['penyesuaian.list', {}], ['niaga.setelan', {}], ['cadangan.info', {}], ['notif.info', {}]]) : L.concat(nanti)); }).then(function () { if (Sesi.uid === uid) return Data.prefetch(App.rinci()); }).then(function () { return Router.siapkan('pengaturan'); }).then(function () { if (Sesi.uid === uid) return Push.siapkan(); }).catch(function () { });
     };
     setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(kerja, { timeout: 3000 }); else kerja(); }, 1200);
   },

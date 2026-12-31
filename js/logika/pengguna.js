@@ -173,7 +173,7 @@ CC.daftar('auth.boot', {
     try { badge.perluPindah = CC.perluPindah_ ? CC.perluPindah_().length : 0; } catch (e) { badge.perluPindah = 0; }      // v7: Gudang → Etalase (owner & kasir)
     return {
       me: me, menu: CC.menuUntuk(u.peran, u.izin), izinTersedia: u.peran === 'owner' ? CC.IZIN.map(function (z) { return { id: z.id, judul: z.judul, ket: z.ket, ikon: z.ikon, modal: !!z.modal }; }) : undefined, branding: CC.branding(s), toko: CC.setelanPublik(s),
-      badge: badge, server: { versi: CC.VERSI, tahap: CC.TAHAP, mode: CC.env.mode, skema: CC.SKEMA_VERSI, rilis: CC.RILIS, sinyal: !!CC.env.sinyal, bayarKetat: true }
+      badge: badge, server: { versi: CC.VERSI, tahap: CC.TAHAP, mode: CC.env.mode, skema: CC.SKEMA_VERSI, rilis: CC.RILIS, sinyal: !!CC.env.sinyal, bayarKetat: true, antre: 2 }
     };
   }
 });

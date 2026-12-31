@@ -99,7 +99,7 @@ var Data = {
   halSampai: 0, wajibSampai: 0, kotor: {}, _latar: 0,
   kunci: function (a, p) { return a + '|' + JSON.stringify(p || {}); },
   punya: function (a, p) { return !!this.c[this.kunci(a, p)]; },
-  mulaiHalaman: function (tunggu) { var t = performance.now(); this.halSampai = t + 400; this.wajibSampai = tunggu ? t + 400 : 0; },
+  mulaiHalaman: function (tunggu) { var t = performance.now(); this.halSampai = t + 400; this.wajibSampai = tunggu ? t + 400 : 0; this.lama = null; },
   luring: function () { return navigator.onLine === false && !API.demo(); },
   ambil: function (a, p, o) {
     o = o || {}; var self = this, k = this.kunci(a, p), e = this.c[k], kini = Date.now(), t = performance.now(), segar = o.ttl == null ? this.SEGAR : o.ttl;
@@ -111,8 +111,8 @@ var Data = {
       var pindah = t < this.halSampai && !(e.tulis && t < this.wajibSampai);
       if (pindah || (bersih && umur <= this.DEKAT)) { this.latar(a, p, k); return Promise.resolve(e.d); }
     }
-    if (!e && o.mirip && t < this.halSampai) {                 // mis. dashboard kemarin sambil menunggu hari ini
-      var m = this.mirip(a, p, o.mirip); if (m) { if (!this.luring()) this.latar(a, p, k, true); return Promise.resolve(m); }
+    if (!e && (t < this.halSampai || this.luring())) {         // mis. dashboard kemarin sambil menunggu hari ini
+      var m = o.mirip ? this.mirip(a, p, o.mirip) : this.kemarin(a, p, true); if (m) { if (!this.luring()) this.latar(a, p, k, true); return Promise.resolve(m); }
     }
     return this._jaringan(a, p, k, false).catch(function (er) { if (e && er && er.code === 'JARINGAN') return e.d; throw er; });
   },
@@ -120,6 +120,21 @@ var Data = {
     var c = this.c, best = null; Object.keys(c).forEach(function (k) { if (k.indexOf(a + '|') !== 0 || !cocok(JSON.parse(k.slice(a.length + 1)), p)) return; if (!best || c[k].t > best.t) best = c[k]; });
     return best && best.d;
   },
+  /* v1.15.0: ganti hari = rentang tanggal bergeser, sehingga data hari ini belum ada di perangkat. Data terakhir dengan pilihan yang sama
+   * (hari ini / N hari terakhir / bulan ini) ditampilkan dulu dengan keterangan, sambil yang terbaru diambil. Offline: itulah yang dipakai. */
+  lama: null,
+  kemarin: function (a, p, tandai) {
+    if (!p || !p.sampai || p.sampai !== Fmt.hariIni()) return null;
+    var c = this.c, best = null, bk = null, sisa = function (x) { return JSON.stringify(x, function (k, v) { return k === 'dari' || k === 'sampai' ? undefined : v; }); }, inti = sisa(p), hr = function (x) { return Math.round((Date.parse(x.sampai) - Date.parse(x.dari)) / 864e5); };
+    Object.keys(c).forEach(function (k) {
+      if (k.indexOf(a + '|') !== 0 || (best && best.t > c[k].t)) return; var q = JSON.parse(k.slice(a.length + 1));
+      if (!q.sampai || q.sampai >= p.sampai || sisa(q) !== inti || Fmt.tglDari(c[k].t) !== q.sampai) return;                 // hanya data yang saat disimpan memang "sampai hari itu"
+      if (hr(q) === hr(p) || (q.dari.slice(8) === '01' && p.dari.slice(8) === '01' && hr(p) < 31 && hr(q) < 31) || (q.dari.slice(5) === '01-01' && p.dari.slice(5) === '01-01')) { best = c[k]; bk = q; }
+    });
+    if (best && tandai) this.lama = { sampai: bk.sampai };
+    return best && best.d;
+  },
+  ada: function (a, p) { return this.punya(a, p) || !!this.kemarin(a, p); },
   /* v1.8.0: data terbaru yang dibawa sinyal; halaman digambar ulang hanya bila isinya memang berubah */
   isi: function (k, d) {
     var lama = this.c[k], h = hashData(d); this.c[k] = { d: d, t: Date.now(), h: h }; this.kotor[k] = 1; this.simpanSesi();
@@ -185,9 +200,9 @@ var Data = {
     var self = this; if (this.luring()) return Promise.resolve();
     var antre = daftar.filter(function (x) { return self.perlu(x[0], x[1], segera ? 30000 : 600000); });
     if (segera) { antre.forEach(function (x) { self._jaringan(x[0], x[1] || {}, self.kunci(x[0], x[1]), true).catch(function () { }); }); return Promise.resolve(); }
-    var ep = this.epoch;
+    var uid = Sesi.uid;
     return (function lanjut() {                                       // 4 bacaan per panggilan, berurutan: tidak berebut dengan yang sedang dibuka pengguna
-      if (!antre.length || ep !== self.epoch || document.hidden) return Promise.resolve();
+      if (!antre.length || uid !== Sesi.uid || document.hidden || self.luring()) return Promise.resolve();                 // v1.15.0: penyimpanan di tengah jalan tidak lagi menghentikan penyiapan menu lain
       return Promise.all(antre.splice(0, 4).map(function (x) { return self._jaringan(x[0], x[1] || {}, self.kunci(x[0], x[1]), true).catch(function () { }); })).then(function () { return jeda(250); }).then(lanjut);
     })();
   },

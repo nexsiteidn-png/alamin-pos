@@ -71,7 +71,7 @@ var Sinyal = {
       var i = k.indexOf('|'), a = k.slice(0, i); if (H[k] !== undefined || !Sinyal.kena(a, ubah)) return;
       Data.c[k].basi = true; if (Data.dipakai[k]) Data.latar(a, JSON.parse(k.slice(i + 1)), k);
     });
-    if (kat) Katalog.ubahan(kat); else if (stok) Katalog.tambal(stok);
+    if (kat) Katalog.ubahan(kat); else if (stok) { if (Antrean.kini) Antrean.tunda.push(function () { Katalog.tambal(stok); }); else Katalog.tambal(stok); }
     var ada = function (t) { return ubah.indexOf(t) > -1; };
     if (!kat && (penuh || ada('Kategori') || ada('Satuan_Konversi') || ada('Pengaturan') || (ada('Produk') && !ada('Batch')))) Katalog.sinkron(true);
     if (ada('Pengguna') || ada('Pengaturan') || ada('Laporan_Stok') || ada('Surat_Pesanan')) Shell.segarkanLencana(); else if (ada('Produk') || ada('Faktur') || ada('Piutang')) Sinyal.lencanaNanti();

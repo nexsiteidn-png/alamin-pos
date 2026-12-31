@@ -171,7 +171,7 @@ CC.daftar('sp.detail', {
   fn: function (ctx, p) { var r = CC.env.db.get('Surat_Pesanan', p.id); if (!r) throw CC.galat('NOT_FOUND', 'Surat Pesanan tidak ditemukan.'); return CC.detailSP_(r, ctx); }
 });
 CC.daftar('sp.simpan', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, ada = p.id ? db.get('Surat_Pesanan', p.id) : null, jenis = CC.SP_JENIS[p.jenis] ? p.jenis : '';
     if (p.id && !ada) throw CC.galat('NOT_FOUND', 'Surat Pesanan tidak ditemukan.');

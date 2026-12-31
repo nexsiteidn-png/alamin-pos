@@ -22,6 +22,7 @@
   /* Alamat ikut pilihan terakhir: penyegaran data di latar menggambar ulang dari alamat, jangan sampai kembali ke pilihan lama */
   function alamat(sub, q) { try { var h = '#/inventori' + (sub ? '/' + sub : '') + (q ? '?' + q : ''); if (location.hash !== h) { history.replaceState(history.state, '', h); if (Router.kini) Router.kini.kunci = h; } } catch (e) { } }
   function draft() { try { return JSON.parse(localStorage.getItem('alamin_opname_' + Sesi.uid) || '{}'); } catch (e) { return {}; } }
+  var hitungStatus = {};
   function simpanDraft(d) { try { localStorage.setItem('alamin_opname_' + Sesi.uid, JSON.stringify(d)); } catch (e) { } }
 
   Router.daftar('inventori', {
@@ -34,9 +35,10 @@
       if (ctx.q.q != null) s.q = ctx.q.q; if (ctx.q.p) s.kp = ctx.q.p;
       if (!Katalog.siap) { Barang.menungguKatalog(ctx.el); return; }
       var semua = Katalog.semua().filter(function (p) { return p.aktif; });
-      var k = { total: semua.length, aman: 0, waspada: 0, kritis: 0 };
-      semua.forEach(function (p) { var x = Barang.status(p).kode; if (x === 'aman' || x === 'h90') k.aman++; else if (x === 'h60' || x === 'menipis') k.waspada++; else k.kritis++; });
+      var k = hitungStatus.u === Katalog.urutan && hitungStatus.h === Fmt.hariIni() ? hitungStatus.k : null;                    // v1.15.0: dihitung sekali per perubahan stok
+      if (!k) { k = { total: semua.length, aman: 0, waspada: 0, kritis: 0 }; hitungStatus.u = Katalog.urutan; hitungStatus.h = Fmt.hariIni(); hitungStatus.k = k; semua.forEach(function (p) { var x = Barang.status(p).kode; if (x === 'aman' || x === 'h90') k.aman++; else if (x === 'h60' || x === 'menipis') k.waspada++; else k.kritis++; }); }
       var lap = Data.punya('stok.laporList', {}) ? Data.c[Data.kunci('stok.laporList', {})].d : null;
+      ctx.el.classList.toggle('hal-tab-dalam', !!tab);
       ctx.el.innerHTML =
         '<div class="kepala-hal"><div><h1>Inventori & Stok Obat</h1><p>Pantau ketersediaan stok, harga modal, dan prioritas kedaluwarsa metode FEFO (keluar lebih dulu: obat dengan kedaluwarsa terdekat).</p></div>' +
         '<div class="aksi"><button class="btn" data-aksi="menuStok">' + ik('sliders-horizontal', 's') + 'Aksi stok' + ik('chevron-down', 's') + '</button>' + (bBeli ? '<button class="btn garis-p" data-aksi="fotoFaktur">' + ik('camera', 's') + 'Foto faktur</button>' : '') + (bStok ? '<button class="btn garis-p" data-aksi="koreksi">' + ik('pencil', 's') + 'Koreksi stok</button>' : '') + '<button class="btn garis-p" data-aksi="masuk">' + ik('plus', 's') + 'Input stok</button>' + (bProduk ? '<button class="btn utama" data-aksi="tambah">' + ik('plus', 's') + 'Tambah produk</button>' : '') + '</div></div>' +
@@ -83,8 +85,8 @@
     $('[data-x=lap]', el).onclick = function () { HST.invLapBuka = !HST.invLapBuka; gambarLaporan(ctx, d); };
     $$('[data-selesai]', el).forEach(function (b) {
       b.onclick = function () {
-        if (!Barang.online()) return; Form.sibuk(b, true, '');
-        T('stok.laporSelesai', { id: b.dataset.selesai }, { sesudah: [['stok.laporList', {}], ['auth.boot', {}]], lengkap: true }).then(function (res) {
+        if (!Barang.online('stok.laporSelesai')) return; Form.sibuk(b, true, '');
+        Antrean.tulis('stok.laporSelesai', { id: b.dataset.selesai }, { label: 'Laporan stok selesai', antre: function () { var k = b.closest('.daftar-i') || b; k.remove(); }, sesudah: [['stok.laporList', {}], ['auth.boot', {}]], lengkap: true }).then(function (res) {
           var bt = res.sesudah && res.sesudah[1]; if (bt && bt.ok) { Sesi.terapkanBoot(bt.data); Shell.gambarMenu(); }
           gambarLaporan(ctx, res.sesudah[0].data); Toast.sukses('Laporan ditandai selesai.');
         }).catch(function (er) { Form.sibuk(b, false); Toast.galat(er.message); });
@@ -191,7 +193,7 @@
     Barang.pilihProduk($('#cariKartu', w), function (x) { s.kp = x.id; alamat('kartu', 'p=' + encodeURIComponent(x.id)); $('#cariKartu', w).value = x.nama; Tarik.tutup(); muat(); });
     function muat() {
       var p = Katalog.produk(s.kp); if (!p) { isi.innerHTML = '<div class="kosong">' + ik('scroll-text') + 'Pilih produk untuk melihat riwayat masuk, keluar, opname, dan saldo stoknya.</div>'; return; }
-      if (navigator.onLine === false && !Data.punya('stok.kartu', { produk_id: p.id })) { isi.innerHTML = '<div class="kosong">' + ik('cloud-off') + 'Kartu stok perlu koneksi internet.</div>'; return; }
+      if (navigator.onLine === false && !Data.ada('stok.kartu', { produk_id: p.id })) { isi.innerHTML = '<div class="kosong">' + ik('cloud-off') + 'Kartu stok barang ini belum tersimpan di perangkat. Buka sekali saat online.</div>'; return; }
       isi.innerHTML = '<div class="kerangka" style="height:240px;margin-top:12px"></div>';
       Q('stok.kartu', { produk_id: p.id }).then(function (d) {
         if (ctx.basi() || s.kp !== p.id) return;
@@ -227,7 +229,7 @@
       return '<div class="baris-opname" data-b="' + esc(b.id) + '" data-p="' + esc(p.id) + '"><div class="bo-info">' + Barang.foto(p, 'foto-mini') + '<div style="min-width:0"><b class="kecil">' + esc(p.nama) + '</b><div class="mini redup">' + esc(b.no) + ' · ED ' + (b.ed ? Fmt.tgl(b.ed) : '—') + ' · Rak ' + esc(p.rak || '—') + ' ' + Barang.chipLokasi(b.lok) + '</div></div></div>' +
         '<div class="bo-sistem mini"><span class="redup">Sistem</span><b>' + esc(Barang.rincian(p, b.sisa)) + '</b></div>' +
         '<div class="bo-input">' + sat.map(function (x) { return '<label><input class="input angka" type="number" min="0" inputmode="numeric" data-isi="' + x[1] + '" data-sat="' + esc(x[0]) + '" value="' + (v[x[0]] != null ? esc(v[x[0]]) : '') + '" placeholder="0"><span>' + esc(x[0]) + '</span></label>'; }).join('') + '</div>' +
-        '<div class="bo-selisih mini" data-sel></div></div>';
+        '<div class="bo-selisih mini" data-sel><span class="redup">belum dihitung</span></div></div>';
     }
     function hitungBaris(el) {
       var inp = $$('input', el), ada = inp.some(function (i) { return i.value !== ''; }), tot = 0, v = {};
@@ -246,24 +248,30 @@
       $('#barOpn', w).innerHTML = n ? '<div><b>' + Fmt.angka(n) + ' batch dihitung</b><span class="redup"> · ' + Fmt.angka(nSel) + ' selisih · nilai ' + Fmt.rp(nilai) + '</span></div><div style="display:flex;gap:8px"><button class="btn kecil" data-x="kosong">Kosongkan</button><button class="btn utama" data-x="simpan">' + ik('check', 's') + 'Simpan opname</button></div>' : '';
       $('#barOpn', w).classList.toggle('tampil', n > 0);
     }
-    function gambar() {
+    function gambar(penuh) {
       var daftar = Katalog.cari(s.oq, { kat: s.okat }).filter(function (p) { return !s.orak || String(p.rak).split('-')[0] === s.orak; });
-      var html = '', n = 0, total = 0, kosong = []; peta = null;
+      var R = [], html = '', n = 0, total = 0, kosong = [], giliran = gambar.ke = (gambar.ke || 0) + 1; peta = null;
       daftar.forEach(function (p) {
         var L = Katalog.batch(p.id).filter(function (b) { return b.id.indexOf('lokal-') !== 0; }); if (!L.length && p.stok <= 0) kosong.push(p);
-        L.forEach(function (b) { total++; if (n < s.on) { html += baris(p, b); n++; } });
+        L.forEach(function (b) { total++; if (n < s.on) { R.push([p, b]); n++; } });
       });
       if (total > n) html += '<div style="text-align:center;margin-top:12px"><button class="btn" data-lagi>Tampilkan ' + Fmt.angka(Math.min(150, total - n)) + ' lagi</button><p class="mini redup" style="margin-top:6px">' + Fmt.angka(n) + ' dari ' + Fmt.angka(total) + ' batch tampil</p></div>';
       // Barang yang di sistem kosong tidak punya batch untuk dihitung: bila ternyata ada di rak, catat lewat Koreksi stok
       if (kosong.length) html += '<div class="opn-kosong"><div class="kecil"><b>' + Fmt.angka(kosong.length) + ' barang tercatat kosong</b><span class="redup"> · bila ternyata ada di rak, catat lewat Koreksi stok.</span></div>' + (s.oq || s.okat || s.orak ? kosong.slice(0, 20).map(function (p) {
         return '<div class="opn-kosong-i"><span class="kecil"><b>' + esc(p.nama) + '</b> <span class="redup mini">Rak ' + esc(p.rak || '—') + '</span></span><button class="btn kecil" data-aksi="koreksi" data-pid="' + esc(p.id) + '">' + ik('pencil', 's') + 'Koreksi stok</button></div>'; }).join('') + (kosong.length > 20 ? '<p class="mini redup" style="margin-top:6px">20 dari ' + Fmt.angka(kosong.length) + ' ditampilkan. Ketik namanya untuk mempersempit.</p>' : '')
         : '<div class="mini redup" style="margin-top:4px">Ketik nama barangnya di kolom cari di atas.</div>') + '</div>';
-      $('#daftarOpn', w).innerHTML = html || '<div class="kosong">' + ik('clipboard-list') + 'Tidak ada batch pada filter ini.</div>';
-      $$('.baris-opname', w).forEach(hitungBaris); ringkas();
+      var isiR = function (L) { return L.map(function (x) { return baris(x[0], x[1]); }).join(''); }, AWAL = penuh || window.scrollY > 500 ? s.on : 30;                           // v1.15.0: 30 baris pertama langsung tampil, sisanya menyusul sepersekian detik kemudian
+      $('#daftarOpn', w).innerHTML = R.length || html ? '<div id="opnBaris">' + isiR(R.slice(0, AWAL)) + '</div>' + html : '<div class="kosong">' + ik('clipboard-list') + 'Tidak ada batch pada filter ini.</div>';
+      var tandai = function (L) { L.forEach(function (el) { if (d[el.dataset.b]) hitungBaris(el); }); };
+      tandai($$('.baris-opname', w)); ringkas();
+      (function susul(i) {
+        if (i >= R.length) return;
+        setTimeout(function () { var o = $('#opnBaris', w); if (giliran !== gambar.ke || !o) return; var a = o.children.length; o.insertAdjacentHTML('beforeend', isiR(R.slice(i, i + 40))); tandai([].slice.call(o.children, a)); susul(i + 40); }, 40);
+      })(AWAL);      // v1.15.0: hanya baris yang sudah diisi yang dihitung
     }
     gambar();
     var c = $('#cariOpn', w); c.addEventListener('input', debounce(function () { s.oq = c.value; s.on = 150; gambar(); }, 100));
-    $('#daftarOpn', w).addEventListener('click', function (e) { if (e.target.closest('[data-lagi]')) { s.on += 150; gambar(); } });
+    $('#daftarOpn', w).addEventListener('click', function (e) { if (e.target.closest('[data-lagi]')) { s.on += 150; gambar(true); } });
     $('#katOpn', w).onchange = function (e) { s.okat = e.target.value; s.on = 150; gambar(); };
     $('#rakOpn', w).onchange = function (e) { s.orak = e.target.value; s.on = 150; gambar(); };
     $('#daftarOpn', w).addEventListener('input', function (e) { var r = e.target.closest('.baris-opname'); if (r) { hitungBaris(r); ringkas(); } });
@@ -284,12 +292,12 @@
             (function kirim() {
               var bag = item.slice(i, i + PAKET), akhir = i + PAKET >= item.length;
               if (item.length > PAKET) btn.innerHTML = ik('loader-circle', 'putar') + 'Menyimpan ' + Fmt.angka(Math.min(i + PAKET, item.length)) + ' / ' + Fmt.angka(item.length);
-              return Antrean.kirim('stok.opname', { item: bag, catatan: cat }, { sesudah: akhir ? Barang.sesudah([['opname.riwayat', {}]]) : undefined, label: 'Stok opname · ' + bag.length + ' batch' }).then(function (res) {
+              return Antrean.kirim('stok.opname', { item: bag, catatan: cat }, { sesudah: akhir ? Barang.sesudah([['opname.riwayat', {}]]) : undefined, label: 'Stok opname · ' + bag.length + ' batch', latar: true, pesanOk: function (h) { return 'Opname tersimpan: ' + Fmt.angka(h.item_selisih) + ' batch disesuaikan (' + Fmt.rp(h.nilai_selisih) + ').'; } }).then(function (res) {
                 bag.forEach(function (x) { delete d[x.batch_id]; }); simpanDraft(d); i += PAKET;
                 if (res.antre) antre = true; else { sel += res.data.item_selisih; nilai += res.data.nilai_selisih; }
                 if (!akhir) return kirim();
                 m.tutup(); d = {}; simpanDraft(d);
-                if (res.antre) { gambar(); Toast.sukses('Opname disimpan di perangkat. Terkirim otomatis saat online.'); return; }
+                if (res.antre) { gambar(); if (!res.latar) Toast.sukses('Opname disimpan di perangkat. Terkirim otomatis saat online.'); return; }
                 Katalog.terimaSesudah(res);
                 Toast.sukses('Opname tersimpan: ' + Fmt.angka(sel) + ' batch disesuaikan (' + Fmt.rp(nilai) + ').');
               });

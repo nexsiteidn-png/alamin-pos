@@ -8,7 +8,7 @@
   function st() { return HST.pelanggan = HST.pelanggan || { q: '', kat: '', urut: 'terakhir', nonaktif: false }; }
   function owner() { return Sesi.me && Sesi.me.peran === 'owner'; }
   function piutangOk() { return Sesi.bisa('piutang'); }                       // v1.7.0: Owner atau kasir berizin piutang
-  function online() { if (navigator.onLine === false) { Toast.galat('Butuh koneksi internet.'); return false; } return true; }
+  function online(aksi) { return Antrean.boleh(aksi); }                          // v1.15.0: dengan nama aksi = boleh juga saat offline (masuk antrean)
   function inisial(n) { var k = String(n || '?').replace(/^(apt|dr|drg|ny|tn|bpk|ibu)\.?\s+/i, '').trim().split(/\s+/); return ((k[0] || '?')[0] + (k[1] ? k[1][0] : '')).toUpperCase(); }
   function waLink(hp) { var d = String(hp || '').replace(/\D/g, ''); if (!d) return ''; if (d.indexOf('0') === 0) d = '62' + d.slice(1); return 'https://wa.me/' + d; }
 
@@ -27,7 +27,7 @@
     render: function (ctx) {
       var s = st(), own = owner();
       if (piutangOk() && ctx.sub === 'piutang') return tabPiutang(ctx);
-      if (navigator.onLine === false && !Data.punya('pelanggan.list', {})) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Daftar pelanggan butuh koneksi internet</h3></div>'; return; }
+      if (navigator.onLine === false && !Data.punya('pelanggan.list', {})) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Daftar pelanggan belum tersimpan di perangkat</h3><p class="redup">Sambungkan internet sekali untuk memuatnya.</p></div>'; return; }
       return Q('pelanggan.list', {}).then(function (d) {
         if (ctx.basi()) return;
         var hari = Fmt.hariIni(), batas = Fmt.tambahHari(hari, -30), aktif = d.pelanggan.filter(function (p) { return p.aktif; });
@@ -121,15 +121,15 @@
       kaki: (p && own ? '<button class="btn hantu bahaya-teks" id="plHapus" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="plOk">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         lp.querySelector('#plOk').onclick = function () {
-          if (p && !online()) return; var btn = this, fm = lp.querySelector('#fPl'), v = Form.nilai(fm); if (p) v.id = p.id; Form.sibuk(btn, true);
+          if (!online('pelanggan.simpan')) return; var btn = this, fm = lp.querySelector('#fPl'), v = Form.nilai(fm); if (p) v.id = p.id; Form.sibuk(btn, true);
           if (!v.nama.trim()) { Form.sibuk(btn, false); Form.galat(fm, { nama: 'Nama wajib diisi.' }); return; }
-          (p ? T('pelanggan.simpan', v, { sesudah: [['pelanggan.list', {}]] }) : Antrean.kirim('pelanggan.simpan', v, { sesudah: [['pelanggan.list', {}]], label: 'Pelanggan ' + v.nama }).then(function (x) { if (x.antre) { m.tutup(); Toast.sukses('Pelanggan disimpan di perangkat. Terkirim otomatis saat online.'); return null; } return x.data; })).then(function (r) { if (!r) return; m.tutup(); Toast.sukses('Pelanggan tersimpan.'); if (!own && r && r.pelanggan && v.kategori && r.pelanggan.kategori !== v.kategori) Toast.info('Kategori tetap ' + r.pelanggan.kategori + ': golongan harga hanya bisa diubah Owner.'); Router.muatUlang(); })
+          (p ? Antrean.tulis('pelanggan.simpan', v, { sesudah: [['pelanggan.list', {}]], modal: m, label: 'Ubah pelanggan ' + v.nama }) : Antrean.kirim('pelanggan.simpan', v, { sesudah: [['pelanggan.list', {}]], label: 'Pelanggan ' + v.nama }).then(function (x) { if (x.antre) { m.tutup(); Toast.sukses('Pelanggan disimpan di perangkat. Terkirim otomatis saat online.'); return null; } return x.data; })).then(function (r) { if (!r) return; m.tutup(); Toast.sukses('Pelanggan tersimpan.'); if (!own && r && r.pelanggan && v.kategori && r.pelanggan.kategori !== v.kategori) Toast.info('Kategori tetap ' + r.pelanggan.kategori + ': golongan harga hanya bisa diubah Owner.'); Router.muatUlang(); })
             .catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
         };
         var h = lp.querySelector('#plHapus'); if (h) h.onclick = function () {
           Modal.konfirmasi({ judul: 'Hapus pelanggan?', pesan: 'Pelanggan yang punya riwayat belanja hanya dinonaktifkan agar laporan tetap utuh.', ya: 'Hapus', bahaya: true }).then(function (ya) {
-            if (!ya || !online()) return;
-            T('pelanggan.hapus', { id: p.id }, { sesudah: [['pelanggan.list', {}]] }).then(function (r) { m.tutup(); Toast.sukses(r.nonaktif ? 'Pelanggan dinonaktifkan (punya riwayat).' : 'Pelanggan dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
+            if (!ya || !online('pelanggan.hapus')) return;
+            Antrean.tulis('pelanggan.hapus', { id: p.id }, { sesudah: [['pelanggan.list', {}]], modal: m, label: 'Hapus pelanggan ' + p.nama, kembar: function (x) { return x.id === p.id; } }).then(function (r) { m.tutup(); Toast.sukses(r.nonaktif ? 'Pelanggan dinonaktifkan (punya riwayat).' : 'Pelanggan dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
           });
         };
       }
@@ -201,7 +201,7 @@
   function segarkan() { if (Router.kini && Router.kini.r.id === 'pelanggan') Router.muatUlang(); }
   // Catat pelunasan: per struk (piutang_id) atau per pelanggan (pelanggan_id → jatuh tempo terdekat dulu)
   function formBayar(o) {
-    if (!online()) return;
+    if (!online('piutang.bayar')) return;
     Modal.buka({
       judul: 'Catat pembayaran piutang', laci: true,
       isi: '<div class="bayar-piutang">' + ik('hand-coins') + '<div><b>' + esc(o.nama) + '</b><small>' + (o.piutang_id ? 'Struk ' + esc(o.no) : o.n + ' struk terbuka · dibayar ke jatuh tempo terdekat dulu') + ' · sisa <b>' + Fmt.rp(o.sisa) + '</b></small></div></div>' +
@@ -215,11 +215,11 @@
         var f = lp.querySelector('#fBp');
         lp.querySelector('.bayar-cepat').onclick = function (e) { var b = e.target.closest('[data-nom]'); if (b) f.nominal.value = b.dataset.nom; };
         lp.querySelector('#bpOk').onclick = function () {
-          if (!online()) return;
+          if (!online('piutang.bayar')) return;
           var btn = this, v = Form.nilai(f); v.client_id = 'bp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           if (o.piutang_id) v.piutang_id = o.piutang_id; else v.pelanggan_id = o.pelanggan_id;
           Form.sibuk(btn, true); Form.galat(f, {});
-          T('piutang.bayar', v).then(function (r) { m.tutup(); Toast.sukses('Pembayaran ' + Fmt.rp(+v.nominal) + ' tercatat' + (r.struk > 1 ? ' untuk ' + r.struk + ' struk' : '') + (r.sisa > 0 ? ' · sisa ' + Fmt.rp(r.sisa) : ' · LUNAS') + '.'); muatBadge(); segarkan(); })
+          Antrean.tulis('piutang.bayar', v, { modal: m, label: 'Pembayaran piutang ' + o.nama + ' ' + Fmt.rp(+v.nominal || 0) }).then(function (r) { m.tutup(); Toast.sukses('Pembayaran ' + Fmt.rp(+v.nominal) + ' tercatat' + (r.struk > 1 ? ' untuk ' + r.struk + ' struk' : '') + (r.sisa > 0 ? ' · sisa ' + Fmt.rp(r.sisa) : ' · LUNAS') + '.'); muatBadge(); segarkan(); })
             .catch(function (er) { Form.sibuk(btn, false); if (er.fields) Form.galat(f, er.fields); Toast.galat(er.message); });
         };
       }

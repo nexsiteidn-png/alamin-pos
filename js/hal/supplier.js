@@ -8,7 +8,7 @@
   var STF = [['belum', 'Belum lunas'], ['tempo', 'Jatuh tempo ≤ 7 hari'], ['lunas', 'Lunas'], ['semua', 'Semua']];
   function st() { return HST.supplier = HST.supplier || { f: 'belum', sup: '', q: '' }; }
   function sesudahF(id) { var s = st(); return [['supplier.list', {}], ['faktur.list', { status: s.f }]].concat(id ? [['faktur.detail', { id: id }]] : []); }
-  function online() { if (navigator.onLine === false) { Toast.galat('Butuh koneksi internet.'); return false; } return true; }
+  function online(aksi) { return Antrean.boleh(aksi); }                          // v1.15.0: dengan nama aksi = boleh juga saat offline (masuk antrean)
   function chipFaktur(f) {
     if (f.level === 'lunas') return '<span class="chip sukses">' + ik('circle-check', 's') + 'Lunas</span>' + (f.lebih ? '<span class="chip info">Lebih bayar ' + Fmt.rpRingkas(f.lebih) + '</span>' : '');
     if (f.level === 'lewat') return '<span class="chip bahaya">' + ik('circle-alert', 's') + 'Lewat ' + Math.abs(f.hari) + ' hari</span>';
@@ -23,7 +23,7 @@
     render: function (ctx) {
       var s = st(), tab = ctx.sub === 'daftar' || ctx.sub === 'sp' ? ctx.sub : '';
       if (ctx.sub === 'faktur') tab = '';
-      if (navigator.onLine === false && !Data.punya('supplier.list', {})) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Menu Supplier butuh koneksi internet</h3></div>'; return; }
+      if (navigator.onLine === false && !Data.punya('supplier.list', {})) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Data supplier belum tersimpan di perangkat</h3><p class="redup">Sambungkan internet sekali untuk memuatnya.</p></div>'; return; }
       var minta = [Q('supplier.list', {}), Q('faktur.list', { status: s.f })];
       if (tab === 'sp') { var sp = HST.sp = HST.sp || { status: 'aktif', jenis: '' }; minta.push(Q('sp.list', { status: sp.status }), Q('sp.opsi', {})); }   // Tahap 6: tetap 1 panggilan (batch)
       return Promise.all(minta).then(function (h) {
@@ -107,8 +107,8 @@
           $$('[data-hapus-bayar]', lp).forEach(function (b) {
             b.onclick = function () {
               Modal.konfirmasi({ judul: 'Hapus pembayaran?', pesan: 'Pembayaran ini dihapus (salah input). Sisa tagihan faktur bertambah lagi.', ya: 'Hapus', bahaya: true }).then(function (ya) {
-                if (!ya || !online()) return;
-                T('faktur.bayarHapus', { id: b.dataset.hapusBayar }, { sesudah: sesudahF(f.id) }).then(function () { m.tutup(); Toast.sukses('Pembayaran dihapus.'); segar(f.id); }).catch(function (er) { Toast.galat(er.message); });
+                if (!ya || !online('faktur.bayarHapus')) return;
+                Antrean.tulis('faktur.bayarHapus', { id: b.dataset.hapusBayar }, { sesudah: sesudahF(f.id), modal: m, label: 'Hapus pembayaran faktur ' + f.no, kembar: function (p) { return p.id === b.dataset.hapusBayar; } }).then(function () { m.tutup(); Toast.sukses('Pembayaran dihapus.'); segar(f.id); }).catch(function (er) { Toast.galat(er.message); });
               });
             };
           });
@@ -118,7 +118,7 @@
   }
   function segar(id) { if (Router.kini && Router.kini.r.id === 'supplier') Router.muatUlang(); if (id) setTimeout(function () { detailFaktur(id); }, 260); }
   function formBayar(f) {
-    if (!online()) return;
+    if (!online('faktur.bayar')) return;
     Modal.buka({
       judul: 'Bayar faktur ' + f.no,
       isi: '<form id="fBayar"><p class="kecil" style="margin-bottom:12px">Sisa tagihan <b>' + Fmt.rp(f.sisa) + '</b> ke ' + esc(f.supplier) + '. Boleh dicicil.</p>' +
@@ -130,9 +130,10 @@
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="byOk2">' + ik('check', 's') + 'Simpan pembayaran</button>',
       saatBuka: function (lp, m) {
         lp.querySelector('#byOk2').onclick = function () {
-          if (!online()) return; var btn = this, fm = lp.querySelector('#fBayar'), v = Form.nilai(fm); v.faktur_id = f.id; v.client_id = 'bf-' + Date.now().toString(36);
+          if (!online('faktur.bayar')) return; var btn = this, fm = lp.querySelector('#fBayar'), v = Form.nilai(fm); v.faktur_id = f.id; v.client_id = 'bf-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           Form.sibuk(btn, true);
-          T('faktur.bayar', v, { sesudah: sesudahF(f.id) }).then(function (r) { m.tutup(); Toast.sukses('Pembayaran tersimpan · status ' + r.status + (r.sisa ? ' · sisa ' + Fmt.rp(r.sisa) : '') + '.'); segar(f.id); })
+          if (!(+v.nominal > 0) || +v.nominal > f.sisa) { Form.sibuk(btn, false); Form.galat(fm, { nominal: 'Isi 1 sampai ' + Fmt.rp(f.sisa) + '.' }); Toast.galat('Nominal harus 1 sampai ' + Fmt.rp(f.sisa) + '.'); return; }
+          Antrean.tulis('faktur.bayar', v, { sesudah: sesudahF(f.id), modal: m, label: 'Bayar faktur ' + f.no + ' ' + Fmt.rp(+v.nominal) }).then(function (r) { m.tutup(); Toast.sukses('Pembayaran tersimpan · status ' + r.status + (r.sisa ? ' · sisa ' + Fmt.rp(r.sisa) : '') + '.'); segar(f.id); })
             .catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
         };
       }
@@ -148,8 +149,8 @@
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="ubOk">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         lp.querySelector('#ubOk').onclick = function () {
-          if (!online()) return; var btn = this, fm = lp.querySelector('#fUbahF'), v = Form.nilai(fm); v.id = f.id; Form.sibuk(btn, true);
-          T('faktur.ubah', v, { sesudah: sesudahF(f.id) }).then(function () { m.tutup(); Toast.sukses('Faktur diperbarui.'); segar(f.id); }).catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
+          if (!online('faktur.ubah')) return; var btn = this, fm = lp.querySelector('#fUbahF'), v = Form.nilai(fm); v.id = f.id; Form.sibuk(btn, true);
+          Antrean.tulis('faktur.ubah', v, { sesudah: sesudahF(f.id), modal: m, label: 'Ubah faktur ' + f.no }).then(function () { m.tutup(); Toast.sukses('Faktur diperbarui.'); segar(f.id); }).catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
         };
       }
     });
@@ -176,15 +177,15 @@
       kaki: (x && Sesi.me.peran === 'owner' ? '<button class="btn hantu bahaya-teks" id="supHapus" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="supOk">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         lp.querySelector('#supOk').onclick = function () {
-          if (!online()) return; var btn = this, fm = lp.querySelector('#fSup'), v = Form.nilai(fm); if (x) v.id = x.id; Form.sibuk(btn, true);
-          T('supplier.simpan', v, { sesudah: Barang.sesudah(), lengkap: true }).then(function (res) {
+          if (!online('supplier.simpan')) return; var btn = this, fm = lp.querySelector('#fSup'), v = Form.nilai(fm); if (x) v.id = x.id; Form.sibuk(btn, true);
+          Antrean.tulis('supplier.simpan', v, { sesudah: Barang.sesudah(), lengkap: true, modal: m, label: 'Supplier ' + v.nama }).then(function (res) {
             Katalog.terimaSesudah(res); m.tutup(); Toast.sukses('Supplier tersimpan.'); Router.muatUlang();
           }).catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
         };
         var h = lp.querySelector('#supHapus'); if (h) h.onclick = function () {
           Modal.konfirmasi({ judul: 'Hapus supplier?', pesan: 'Supplier yang sudah punya faktur atau batch hanya dinonaktifkan agar riwayat tetap utuh.', ya: 'Hapus', bahaya: true }).then(function (ya) {
-            if (!ya || !online()) return;
-            T('supplier.hapus', { id: x.id }, { sesudah: sesudahF() }).then(function (r) { m.tutup(); Toast.sukses(r.nonaktif ? 'Supplier dinonaktifkan (punya riwayat).' : 'Supplier dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
+            if (!ya || !online('supplier.hapus')) return;
+            Antrean.tulis('supplier.hapus', { id: x.id }, { sesudah: sesudahF(), modal: m, label: 'Hapus supplier ' + x.nama, kembar: function (p) { return p.id === x.id; } }).then(function (r) { m.tutup(); Toast.sukses(r.nonaktif ? 'Supplier dinonaktifkan (punya riwayat).' : 'Supplier dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
           });
         };
       }

@@ -25,6 +25,7 @@ var Fmt = {
   BULAN: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
   BULAN_P: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
   HARI: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
+tglDari: function (ms) { return new Date(ms + (Fmt.zona || 420) * 60000).toISOString().slice(0, 10); },
   tgl: function (s, panjang) { // 'YYYY-MM-DD[ HH:mm]' -> '20 Des 2026'
     var m = String(s || '').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/); if (!m) return s || '–';
     var b = (panjang ? Fmt.BULAN_P : Fmt.BULAN)[+m[2] - 1];
@@ -114,7 +115,7 @@ var Modal = {
       var selesai = false;
       var m = Modal.buka({
         judul: o.judul, isi: '<p>' + esc(o.pesan) + '</p>' + (o.ketik ? '<div class="medan" style="margin:16px 0 0"><label>Ketik <code class="kode">' + esc(o.ketik) + '</code> untuk melanjutkan</label><input class="input" data-ketik autocomplete="off"></div>' : ''),
-        kaki: '<button class="btn" data-tutup>Batal</button><button class="btn ' + (o.bahaya ? 'bahaya' : 'utama') + '" data-ya' + (o.ketik ? ' disabled' : '') + '>' + esc(o.ya || 'Ya, lanjutkan') + '</button>',
+        kaki: '<button class="btn" data-tutup>' + esc(o.tidak || 'Batal') + '</button><button class="btn ' + (o.bahaya ? 'bahaya' : 'utama') + '" data-ya' + (o.ketik ? ' disabled' : '') + '>' + esc(o.ya || 'Ya, lanjutkan') + '</button>',
         saatTutup: function () { if (!selesai) ok(false); },
         saatBuka: function (lp) {
           var ya = lp.querySelector('[data-ya]');

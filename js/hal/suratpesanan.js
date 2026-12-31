@@ -130,7 +130,7 @@
 
     /* ---------- Formulir (buat / ubah draf) ---------- */
     form: function (d, O) {
-      if (navigator.onLine === false) { Toast.galat('Butuh koneksi internet.'); return; }
+      if (!Antrean.boleh('sp.simpan')) return;
       if (!O) { Q('sp.opsi', {}).then(function (o) { SP.form(d, o); }).catch(function (er) { Toast.galat(er.message); }); return; }
       var jenis = d ? d.jenis : (st().jenis || 'reguler'), baris = [], sayaPJ = O.sayaPJ;
       Modal.buka({
@@ -209,7 +209,8 @@
             var g = lp.querySelector('#spGalat'); g.hidden = true;
             Form.sibuk(btn, true, 'Menyimpan…');
             var isi = kumpul(); if (lanjut === 'ajukan') isi.ajukan = true;
-            T('sp.simpan', isi, { sesudah: sesudah() }).then(function (r) {
+            if (lanjut === 'setujui' && !Antrean.boleh()) { Form.sibuk(btn, false); return; }
+            Antrean.tulis('sp.simpan', isi, { sesudah: sesudah(), modal: m, label: 'Surat Pesanan ' + (isi.id ? '(ubah)' : 'baru') }).then(function (r) {
               m.tutup(); segarBadge(); Router.muatUlang();
               if (lanjut === 'setujui') { Toast.sukses('Draf tersimpan. Masukkan PIN untuk menyetujui.'); SP.setujui(r.sp, O); }
               else { Toast.sukses(lanjut === 'ajukan' ? 'SP diajukan untuk disetujui ' + (O.pj ? O.pj.nama : 'apoteker') + '.' : 'Draf SP tersimpan.'); }

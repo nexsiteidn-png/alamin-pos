@@ -7,7 +7,7 @@
 (function () {
   var WARNA = ['#F97316', '#0EA5E9', '#22C55E', '#A855F7', '#EAB308', '#EF4444', '#14B8A6', '#64748B', '#EC4899', '#8B5CF6', '#84CC16', '#F59E0B'];
   function st() { var h = Fmt.hariIni(); return HST.pengeluaran = HST.pengeluaran || { dari: h.slice(0, 8) + '01', sampai: h, kat: '' }; }
-  function online() { if (navigator.onLine === false) { Toast.galat('Butuh koneksi internet.'); return false; } return true; }
+  function online(aksi) { return Antrean.boleh(aksi); }                          // v1.15.0: dengan nama aksi = boleh juga saat offline (masuk antrean)
   function akhirBulan(t) { var d = new Date(t.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); }
 
   Router.daftar('pengeluaran', {
@@ -15,7 +15,7 @@
     muat: function () { var s = st(); return [['pengeluaran.list', { dari: s.dari, sampai: s.sampai }]]; },
     render: function (ctx) {
       var s = st(), hari = Fmt.hariIni(), p = { dari: s.dari, sampai: s.sampai };
-      if (navigator.onLine === false && !Data.punya('pengeluaran.list', p)) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Pengeluaran butuh koneksi internet</h3></div>'; return; }
+      if (navigator.onLine === false && !Data.ada('pengeluaran.list', p)) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Data pengeluaran periode ini belum tersimpan di perangkat</h3><p class="redup">Sambungkan internet sekali untuk memuatnya.</p></div>'; return; }
       return Q('pengeluaran.list', p).then(function (d) {
         if (ctx.basi()) return;
         var bln = hari.slice(0, 8) + '01', blnLaluAwal = Fmt.tambahHari(bln, -1).slice(0, 8) + '01';
@@ -65,18 +65,18 @@
       saatBuka: function (lp, m) {
         var s = st(), muat = [['pengeluaran.list', { dari: s.dari, sampai: s.sampai }]];
         lp.querySelector('#pgOk').onclick = function () {
-          if (x && !online()) return; var btn = this, fm = lp.querySelector('#fPg'), v = Form.nilai(fm);
+          if (!online('pengeluaran.simpan')) return; var btn = this, fm = lp.querySelector('#fPg'), v = Form.nilai(fm);
           v.kategori = (fm.querySelector('[name=kategori]:checked') || {}).value || ''; if (x) v.id = x.id;
           Form.sibuk(btn, true);
           var g = {}; if (!(+v.nominal > 0)) g.nominal = 'Isi nominal.'; if (!v.kategori) Toast.galat('Pilih kategori.'); if (v.kategori === 'Lain-lain' && !v.keterangan.trim()) g.keterangan = 'Tulis keterangan.';
           if (Object.keys(g).length || !v.kategori) { Form.sibuk(btn, false); Form.galat(fm, g); return; }
-          (x ? T('pengeluaran.simpan', v, { sesudah: muat }) : Antrean.kirim('pengeluaran.simpan', v, { sesudah: muat, label: 'Pengeluaran ' + v.kategori + ' ' + Fmt.rp(v.nominal) })).then(function (r) { m.tutup(); Toast.sukses(r && r.antre ? 'Disimpan di perangkat. Terkirim otomatis saat online.' : 'Pengeluaran tersimpan.'); Router.muatUlang(); })
+          (x ? Antrean.tulis('pengeluaran.simpan', v, { sesudah: muat, modal: m, label: 'Ubah pengeluaran ' + v.kategori }) : Antrean.kirim('pengeluaran.simpan', v, { sesudah: muat, label: 'Pengeluaran ' + v.kategori + ' ' + Fmt.rp(v.nominal) })).then(function (r) { m.tutup(); Toast.sukses(r && r.antre ? 'Disimpan di perangkat. Terkirim otomatis saat online.' : 'Pengeluaran tersimpan.'); Router.muatUlang(); })
             .catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields || er.fields.kategori) Toast.galat(er.message); });
         };
         var h = lp.querySelector('#pgHapus'); if (h) h.onclick = function () {
           Modal.konfirmasi({ judul: 'Hapus pengeluaran?', pesan: x.kategori + ' ' + Fmt.rp(x.nominal) + ' akan dihapus.', ya: 'Hapus', bahaya: true }).then(function (ya) {
-            if (!ya || !online()) return;
-            T('pengeluaran.hapus', { id: x.id }, { sesudah: muat }).then(function () { m.tutup(); Toast.sukses('Pengeluaran dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
+            if (!ya || !online('pengeluaran.hapus')) return;
+            Antrean.tulis('pengeluaran.hapus', { id: x.id }, { sesudah: muat, modal: m, label: 'Hapus pengeluaran ' + x.kategori + ' ' + Fmt.rp(x.nominal), kembar: function (p) { return p.id === x.id; } }).then(function () { m.tutup(); Toast.sukses('Pengeluaran dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
           });
         };
       }

@@ -82,7 +82,7 @@ CC.daftar('piutang.detail', {
 });
 /* Pelunasan: per struk (piutang_id) atau per pelanggan (pelanggan_id → dibagi ke jatuh tempo terdekat dulu) */
 CC.daftar('piutang.bayar', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, cid = /^bp-[\w-]{4,40}$/.test(String(p.client_id || '')) ? String(p.client_id) : '';
     if (cid && db.all('Bayar_Piutang').some(function (b) { return b.id === cid || String(b.id).indexOf(cid + '-') === 0; })) return { id: cid, ganda: true };
@@ -219,7 +219,7 @@ CC.daftar('kas.setelan', {
   }
 });
 CC.daftar('kas.simpan', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var k = CC.setelanKas_(); if (!k.siap) throw CC.galat('VALIDATION', 'Siapkan buku kas dulu: tanggal mulai & saldo awal.');
     var cid = /^kb-[\w-]{4,40}$/.test(String(p.client_id || '')) ? String(p.client_id) : '';

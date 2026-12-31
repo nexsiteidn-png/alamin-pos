@@ -10,7 +10,7 @@
   var SUMBER = { shift: 'Tutup shift', laci: 'Laci kasir', pengeluaran: 'Pengeluaran', faktur: 'Faktur PBF', piutang: 'Piutang', manual: 'Manual', otomatis: 'Otomatis' };
   var TAUTAN = { shift: '#/kasir', pengeluaran: '#/pengeluaran', faktur: '#/supplier', piutang: '#/pelanggan/piutang' };
   function st() { return HST.kas = HST.kas || { per: '30', akun: '', dari: '', sampai: '', n: 100 }; }
-  function online() { if (navigator.onLine === false) { Toast.galat('Butuh koneksi internet.'); return false; } return true; }
+  function online(aksi) { return Antrean.boleh(aksi); }                          // v1.15.0: dengan nama aksi = boleh juga saat offline (masuk antrean)
   function rentang(s) {
     var h = Fmt.hariIni();
     if (s.per === '7') return { dari: Fmt.tambahHari(h, -6), sampai: h };
@@ -28,7 +28,7 @@
     muat: function () { return [['kas.data', param()]]; },
     render: function (ctx) {
       var s = st();
-      if (navigator.onLine === false && !Data.punya('kas.data', param())) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Buku kas butuh koneksi internet</h3></div>'; return; }
+      if (navigator.onLine === false && !Data.ada('kas.data', param())) { ctx.el.innerHTML = '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Buku kas periode ini belum tersimpan di perangkat</h3><p class="redup">Sambungkan internet sekali untuk memuatnya.</p></div>'; return; }
       return Q('kas.data', param()).then(function (d) {
         if (ctx.basi()) return;
         if (!d.siap) { gambarSiapkan(ctx, d); return; }
@@ -106,7 +106,7 @@
     });
   }
   function formCatat(d) {
-    if (!online()) return;
+    if (!online('kas.simpan')) return;
     var jenis = 'masuk', akun = 'kas';
     Modal.buka({
       judul: 'Catat kas', laci: true,
@@ -128,10 +128,10 @@
         lp.querySelector('#kcJenis').onclick = function (e) { var b = e.target.closest('[data-j]'); if (b) { jenis = b.dataset.j; gambar(); } };
         gambar();
         lp.querySelector('#kcOk').onclick = function () {
-          if (!online()) return;
+          if (!online('kas.simpan')) return;
           var btn = this, v = Form.nilai(f); v.jenis = jenis; v.client_id = 'kb-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           Form.sibuk(btn, true); Form.galat(f, {});
-          T('kas.simpan', v, { sesudah: [['kas.data', param()]] }).then(function () { m.tutup(); Toast.sukses('Tercatat di buku kas.'); Router.muatUlang(); })
+          Antrean.tulis('kas.simpan', v, { sesudah: [['kas.data', param()]], modal: m, label: (jenis === 'pindah' ? 'Pindah kas/bank ' : 'Kas ' + jenis + ' ') + Fmt.rp(+v.nominal || 0) }).then(function () { m.tutup(); Toast.sukses('Tercatat di buku kas.'); Router.muatUlang(); })
             .catch(function (er) { Form.sibuk(btn, false); if (er.fields) Form.galat(f, er.fields); Toast.galat(er.message); });
         };
       }

@@ -37,7 +37,7 @@
           '<div class="bar-tombol">' + [['rak', 'layers', 'Atur rak'], ['kategori', 'tag', 'Kategori'], ['pbf', 'truck', 'PBF'], s.status === 'nonaktif' ? ['aktif', 'check', 'Aktifkan'] : ['mati', 'x', 'Nonaktifkan']].map(function (x) { return '<button class="btn kecil" data-m="' + x[0] + '"' + (n ? '' : ' disabled') + '>' + ik(x[1], 's') + x[2] + '</button>'; }).join('') + '</div>';
       }
       function massal(jenis) {
-        var ids = Object.keys(s.pilih).filter(function (id) { return Katalog.produk(id); }), n = ids.length; if (!n || !Barang.online()) return;
+        var ids = Object.keys(s.pilih).filter(function (id) { return Katalog.produk(id); }), n = ids.length; if (!n || !Barang.online('produk.massal')) return;
         var F = {
           rak: ['Atur rak', '<div class="medan"><label for="mIsi">Nomor rak</label><input class="input" id="mIsi" maxlength="20" list="mRak" placeholder="mis. A-1" autocomplete="off"style="text-transform:uppercase">' + Barang.pilihanRak('mRak') + '<div class="bantu">Tulis huruf dan nomornya, mis. A-1, A-2, B-1. Kosongkan untuk menghapus nomor rak.</div></div>'],
           kategori: ['Ganti kategori', '<div class="medan"><label for="mIsi">Kategori</label><select class="input" id="mIsi">' + Katalog.kategori().filter(function (k) { return k.aktif; }).map(function (k) { return '<option value="' + esc(k.id) + '">' + esc(k.nama) + '</option>'; }).join('') + '</select><div class="bantu" id="mKet"></div></div>'],
@@ -55,6 +55,12 @@
               var v = i ? i.value.trim() : '', u = jenis === 'rak' ? { rak: v } : jenis === 'kategori' ? { kategori_id: v } : jenis === 'pbf' ? { pbf_id: v } : { aktif: jenis === 'aktif' }, k = 0, PAKET = 400;
               if (jenis === 'kategori' && Barang.nonObat(Katalog.K[v])) u.golongan = 'Lainnya';
               Form.sibuk(btn, true);
+              if (Antrean.bisaAntre('produk.massal')) {                    // v1.15.0: langsung berubah di layar, dikirim di latar (juga saat offline)
+                var L = []; while (k < n) { L.push(ids.slice(k, k + PAKET)); k += PAKET; } s.pilih = {}; m.tutup();
+                L.reduce(function (p, bag) { return p.then(function () { return Antrean.kirim('produk.massal', { ids: bag, ubah: u }, { latar: true, label: F[0] + ' · ' + bag.length + ' produk', pesanOk: function () { return Fmt.angka(bag.length) + ' produk diperbarui.'; } }); }); }, Promise.resolve())
+                  .then(function () { if (navigator.onLine === false) Toast.sukses('Disimpan di perangkat. Terkirim otomatis saat online.'); });
+                return;
+              }
               (function kirim() {
                 var bag = ids.slice(k, k + PAKET); if (n > PAKET) btn.innerHTML = ik('loader-circle', 'putar') + 'Menyimpan ' + Fmt.angka(Math.min(k + PAKET, n)) + ' / ' + Fmt.angka(n);
                 return T('produk.massal', { ids: bag, ubah: u, client_id: Barang.idBaru() }, { sesudah: Katalog.sesudah(), lengkap: true }).then(function (res) { k += PAKET; bag.forEach(function (id) { delete s.pilih[id]; }); if (k < n) { Katalog.terimaSesudah(res); return kirim(); } m.tutup(); s.pilih = {}; Katalog.terimaSesudah(res); Toast.sukses(Fmt.angka(n) + ' produk diperbarui.'); });

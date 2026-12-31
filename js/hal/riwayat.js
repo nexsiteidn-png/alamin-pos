@@ -11,7 +11,7 @@
   function owner() { return Sesi.me && Sesi.me.peran === 'owner'; }
   function st() { var h = Fmt.hariIni(); return HST.riwayat = HST.riwayat || { dari: h, sampai: h, f: 'semua', kasir: '', metode: '', q: '' }; }
   function payload() { var s = st(); return owner() ? { dari: s.dari, sampai: s.sampai } : {}; }
-  function online() { if (navigator.onLine === false) { Toast.galat('Butuh koneksi internet.'); return false; } return true; }
+  function online(aksi) { return Antrean.boleh(aksi); }                          // v1.15.0: dengan nama aksi = boleh juga saat offline (masuk antrean)
   // data yang dibutuhkan layar setelah menulis: ikut dikirim di eksekusi yang sama (_sesudah) → 0 panggilan tambahan
   function sesudahD(id) { return [['riwayat.list', payload()], ['riwayat.detail', { id: id }]]; }
   function setelStruk() { return Q('kasir.data', {}).then(function (d) { return { set: Object.assign({}, d.struk, { rekening: d.bayar.rekening }), kertas: d.struk.kertas }; }); }
@@ -21,8 +21,8 @@
     muat: function () { return [['riwayat.list', payload()]]; },
     render: function (ctx) {
       var s = st(), hari = Fmt.hariIni(), own = owner();
-      if (navigator.onLine === false && !Data.punya('riwayat.list', payload())) {
-        ctx.el.innerHTML = kepala(own, s, hari) + '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Riwayat butuh koneksi internet</h3><p class="redup">Struk yang dibuat di perangkat ini tetap bisa dicetak ulang dari layar Kasir › ⋮ › Struk terakhir.</p></div>';
+      if (navigator.onLine === false && !Data.ada('riwayat.list', payload())) {
+        ctx.el.innerHTML = kepala(own, s, hari) + '<div class="kartu kosong">' + ik('cloud-off') + '<h3>Riwayat periode ini belum tersimpan di perangkat</h3><p class="redup">Struk yang dibuat di perangkat ini tetap bisa dicetak ulang dari layar Kasir › ⋮ › Struk terakhir.</p></div>';
         return;
       }
       return Q('riwayat.list', payload()).then(function (d) {
@@ -100,7 +100,7 @@
   /* ---------- Detail transaksi ---------- */
   Rw.buka = function (id, no) {
     var p = id ? { id: id } : { no: no };
-    if (navigator.onLine === false && !Data.punya('riwayat.detail', p)) { Toast.galat('Detail transaksi butuh koneksi internet.'); return; }
+    if (navigator.onLine === false && !Data.punya('riwayat.detail', p)) { Toast.galat('Rincian struk ini belum tersimpan di perangkat. Buka lagi saat online.'); return; }
     var m = Modal.buka({ judul: no ? String(no).toUpperCase() : 'Detail transaksi', laci: true, lebar: true, isi: '<div class="kerangka" style="height:320px"></div>' });
     Q('riwayat.detail', p).then(function (d) { if (m.el.isConnected) { m.tutup(); tampil(d); } }).catch(function (er) { m.tutup(); Toast.galat(er.message); });
   };
@@ -162,7 +162,7 @@
     if (bukaLagi) setTimeout(function () { Rw.buka(id); }, 250);
   }
   function formVoid(d) {
-    if (!online()) return;
+    if (!online('transaksi.void')) return;
     var own = owner(), shiftTutup = d.shift && d.shift.status !== 'buka', tanyaLaci = own && shiftTutup && d.metode === 'tunai';
     Modal.buka({
       judul: 'Batalkan transaksi ' + d.no,
@@ -174,11 +174,11 @@
       kaki: '<button class="btn" data-tutup>Kembali</button><button class="btn bahaya" id="vdOk">' + ik('ban', 's') + 'Batalkan transaksi</button>',
       saatBuka: function (lp, m) {
         lp.querySelector('#vdOk').onclick = function () {
-          if (!online()) return;
+          if (!online('transaksi.void')) return;
           var btn = this, g = lp.querySelector('#vdGalat'), al = lp.querySelector('#vdAlasan').value.trim();
           if (al.length < 5) { g.textContent = 'Tulis alasan pembatalan (minimal 5 huruf).'; g.hidden = false; return; }
           Form.sibuk(btn, true, 'Membatalkan…');
-          T('transaksi.void', { id: d.id, alasan: al, kembali: tanyaLaci ? lp.querySelector('#vdLaci').value : '' }, { sesudah: sesudahD(d.id) }).then(function (res) {
+          Antrean.tulis('transaksi.void', { id: d.id, alasan: al, kembali: tanyaLaci ? lp.querySelector('#vdLaci').value : '' }, { sesudah: sesudahD(d.id), modal: m, label: 'Batalkan ' + d.no, kembar: function (p) { return p.id === d.id; } }).then(function (res) {
             if (res.stok) Katalog.tambal(res.stok);
             m.tutup(); Toast.sukses('Transaksi ' + d.no + ' dibatalkan.' + (res.uang === 'laci' ? ' Uang ' + Fmt.rp(res.total) + ' keluar dari laci.' : ''));
             if (window.Kasir && Kasir.segarData) Kasir.segarData();

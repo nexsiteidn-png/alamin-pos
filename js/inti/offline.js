@@ -71,7 +71,7 @@ var Katalog = {
   // Periksa versi; unduh hanya bagian yang berubah (1 panggilan bila keduanya berubah)
   sinkron: function (paksa) {
     var self = this;
-    if (!Sesi.boot || navigator.onLine === false) return Promise.resolve(false);
+    if (!Sesi.boot || navigator.onLine === false || (!paksa && window.Antrean && Antrean.kini)) return Promise.resolve(false);
     if (!paksa && this._baru && Date.now() - this._baru < 30000) return Promise.resolve(false);   // baru diterima dari login/simpan
     if (this._jalan) return this._jalan;
     // v1.14.0: cukup bandingkan versi tab (server tidak perlu memuat katalog). Sekali per jam tetap diperiksa isinya, untuk perubahan langsung di Google Sheets.
@@ -105,7 +105,9 @@ var Katalog = {
     }
   },
   /* v1.14.0 — kiriman hemat: hanya produk yang berubah, digabung ke katalog di perangkat (lihat katalog.ubahan di server) */
-  ubahan: function (d) {
+  ubahan: function (d, sendiri) {
+    // v1.15.0: kabar dari server bisa datang sebelum balasan simpanan yang sedang dikirim; ditunda sebentar supaya stoknya tidak terhitung dua kali di layar
+    var ini = this; if (d && !sendiri && window.Antrean && Antrean.kini) { Antrean.tunda.push(function () { ini.ubahan(d); }); return; }
     var m = this.m, s = this.s, self = this, h = {}, sama = function (a, b) { return !!a && !!b && ['P', 'B', 'S'].every(function (k) { return a[k] && a[k] === b[k]; }); };
     if (!d) return;
     if (d.penuh) { this.terima(['katalog.master', 'katalog.stok'], [{ ok: true, data: d.master }, { ok: true, data: d.stok }]); return; }
@@ -126,10 +128,10 @@ var Katalog = {
   sesudah: function () { return [['katalog.ubahan', { tab: this.tab }]]; },
   SESUDAH: [['katalog.master', {}], ['katalog.stok', {}]],
   dariLogin: function (hasil) { this._uid = Sesi.uid; this.terima(['katalog.master', 'katalog.stok'], hasil); },
-  terimaSesudah: function (res) { var r = res && res.sesudah && res.sesudah[0]; if (r && r.ok) this.ubahan(r.data); else if (r) { this._baru = 0; this.sinkron(true); } },      // server versi lama: samakan dengan cara biasa
+  terimaSesudah: function (res) { var r = res && res.sesudah && res.sesudah[0]; if (r && r.ok) this.ubahan(r.data, true); else if (r) { this._baru = 0; this.sinkron(true); } },      // server versi lama: samakan dengan cara biasa
   bangun: function () {
     this.urutan = (this.urutan || 0) + 1;                    // penanda isi katalog berubah (dipakai Router untuk halaman tersimpan)
-    var self = this; this.P = {}; this.K = {}; this.B = {}; this.idxCari = [];
+    var self = this; this.P = {}; this.K = {}; this.B = {}; this.idxCari = []; this.L = this.m ? this.m.produk : [];
     if (!this.m || !this.s) { this.siap = false; return; }
     this.m.kategori.forEach(function (k) { self.K[k.id] = k; });
     this.s.batch.forEach(function (b) {
@@ -140,10 +142,26 @@ var Katalog = {
     this.m.produk.forEach(function (p) {
       p.stok = self.s.stok[p.id] || 0;
       self.P[p.id] = p;
-      self.idxCari.push([p, [p.nama, p.zat, p.kode, p.barcode, p.rak, (self.K[p.kat] || {}).nama].concat(p.satuan.map(function (s) { return s[3]; })).join(' ').toLowerCase()]);
+      self.idxCari.push([p, self.kataCari_(p)]);
     });
     this.terapkanAntrean_();
     this.siap = true; this.waktu = this.s.waktu || this.m.waktu || '';
+  },
+  kataCari_: function (p) { return [p.nama, p.zat, p.kode, p.barcode, p.rak, (this.K[p.kat] || {}).nama].concat(p.satuan.map(function (s) { return s[3]; })).join(' ').toLowerCase(); },
+  /* v1.15.0: produk yang baru disimpan langsung tampil. Data asli dari server (m) tidak diubah; yang dipakai layar adalah salinannya. */
+  gantiProduk_: function (o) {
+    var ada = false, self = this; o.stok = o.stok || 0;
+    this.L = this.L.map(function (p) { if (p.id !== o.id) return p; ada = true; return o; }); if (!ada) this.L.push(o);
+    this.idxCari = this.idxCari.map(function (x) { return x[0].id === o.id ? [o, self.kataCari_(o)] : x; }); if (!ada) this.idxCari.push([o, this.kataCari_(o)]);
+    this.P[o.id] = o;
+  },
+  rakRapi: function (v) { return String(v || '').trim().toUpperCase().replace(/\s*-\s*/g, '-').replace(/^([A-Z]{1,2})[\s.]*(\d+)$/, '$1-$2'); },       // sama dengan CC.rakRapi_ di server
+  // isian formulir produk → bentuk produk di katalog
+  rupaProduk: function (p) {
+    var l = this.P[p.id || p.id_baru] || { id: p.id || p.id_baru, kode: '', foto: '', hpp: 0, pbf: '', stok: 0, aktif: true }, g = ((this.m && this.m.golongan) || []).filter(function (x) { return x[0] === p.golongan; })[0] || [];
+    return Object.assign({}, l, { kode: p.kode || l.kode, barcode: p.barcode || '', nama: String(p.nama || '').trim(), zat: p.zat_aktif || '', kat: p.kategori_id, gol: p.golongan, rak: this.rakRapi(p.rak), min: +p.stok_min || 0,
+      dasar: p.satuan[0].satuan, harga: p.satuan[0].harga_jual, fav: !!p.favorit, resep: !!p.wajib_resep || !!g[3], aktif: p.aktif === undefined ? true : !!p.aktif, foto: p.foto && p.foto !== '__HAPUS__' ? p.foto : l.foto, pbf: p.pbf_id === undefined ? l.pbf : p.pbf_id,
+      satuan: p.satuan.map(function (s) { return [s.satuan, +s.isi || 1, +s.harga_jual || 0, s.barcode || '', s.jenjang || [], s.harga_gol || {}]; }) });
   },
   // Penjualan yang masih di antrean sudah mengambil barang dari rak: kurangi stok lokal (FEFO) sampai server mengonfirmasi
   terapkanAntrean_: function () {
@@ -164,6 +182,13 @@ var Katalog = {
   urut_: function (pid) { (this.B[pid] || []).sort(function (a, b) { return (a.ed || '9999') < (b.ed || '9999') ? -1 : 1; }); },
   /* Efek sementara di perangkat sampai server mencatatnya (id batch berawalan "lokal-") */
   EFEK: {
+    'produk.simpan': function (k, p) { if ((p.id || p.id_baru) && p.satuan && p.satuan.length) k.gantiProduk_(k.rupaProduk(p)); },
+    'produk.massal': function (k, p) {
+      var u = p.ubah || {}, d = {}; if (u.rak !== undefined) d.rak = k.rakRapi(u.rak); if (u.kategori_id !== undefined) d.kat = u.kategori_id; if (u.golongan !== undefined) d.gol = u.golongan; if (u.pbf_id !== undefined) d.pbf = u.pbf_id; if (u.aktif !== undefined) d.aktif = u.aktif;
+      var h = {}; (p.ids || []).forEach(function (id) { h[id] = 1; });
+      k.L = k.L.map(function (x) { return h[x.id] ? (k.P[x.id] = Object.assign({}, x, d)) : x; }); k.idxCari = k.idxCari.map(function (x) { return h[x[0].id] ? [k.P[x[0].id], k.kataCari_(k.P[x[0].id])] : x; });
+    },
+    'produk.pbf': function (k, p) { var x = k.P[p.produk_id]; if (x && p.supplier_id !== undefined) k.gantiProduk_(Object.assign({}, x, { pbf: p.supplier_id })); },
     'stok.masuk': function (k, p) {
       (p.item || []).forEach(function (x, i) {
         var pr = k.P[x.produk_id]; if (!pr) return; var s = pr.satuan.filter(function (z) { return z[0] === x.satuan; })[0], q = Math.floor(+x.qty || 0) * (s ? s[1] : 1), nb = String(x.no_batch || 'NON-BATCH').toUpperCase(), lok = p.lokasi === 'gudang' ? 'gudang' : 'etalase';
@@ -218,7 +243,7 @@ var Katalog = {
   // ---- bantuan baca ----
   produk: function (id) { return this.P[id] || null; },
   batch: function (id) { return this.B[id] || []; },
-  semua: function () { return this.m ? this.m.produk : []; },
+  semua: function () { return this.L || []; },
   kategori: function () { return this.m ? this.m.kategori : []; },
   /* Sumber PBF (v1.13.0): { id, nama, lain } — lain = banyaknya PBF lain dari batch yang masih ada */
   pbf: function (p) {
@@ -244,7 +269,7 @@ var Katalog = {
 
 /* ---------------------------------------------------------------- Antrean (outbox) */
 var Antrean = {
-  daftar: [], sibuk: false, _uid: null,
+  daftar: [], sibuk: false, _uid: null, kini: null, tunda: [],
   SIAP: {},      // aksi → fungsi(payload) dipanggil tepat sebelum dikirim (mis. menyisipkan versi stok terkini)
   OK: {},        // id → fungsi(data) pembuat pesan sukses kiriman latar (hanya selama aplikasi terbuka)
   SELESAI: {},   // aksi → fungsi(data, item) setelah server menerima (mis. menambal katalog)
@@ -270,7 +295,45 @@ var Antrean = {
   /* v1.7.0: kirim sekarang bila online; offline atau jaringan putus di tengah jalan → simpan di perangkat & kirim otomatis nanti.
    * client_id dibuat di awal, jadi permintaan yang sempat sampai ke server tidak dicatat dua kali.
    * Hasil: respons lengkap server, atau { antre: true }. */
-  bisaAntre: function () { return API.demo() || ((Sesi.boot && Sesi.boot.server && Sesi.boot.server.skema) || 0) >= 8; },       // server lama belum menolak data ganda
+  /* v1.15.0: aksi di bawah ini baru aman dikirim ulang bila server sudah versi 1.15.0 (penanda `antre: 2`) */
+  BARU: /^(produk\.(simpan|aktif|pbf)|rak\.simpan|kategori\.|pelanggan\.hapus|pengeluaran\.hapus|supplier\.|faktur\.|kas\.simpan|piutang\.bayar|sp\.simpan|retur\.|transaksi\.void)/,
+  bisaAntre: function (aksi) { if (API.demo()) return true; var s = (Sesi.boot && Sesi.boot.server) || {}; return (s.skema || 0) >= 8 && !(aksi && this.BARU.test(aksi) && !(s.antre >= 2)); },
+  idBaru: function () { return 'c-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); },
+  /* Boleh dilanjutkan? Online, atau offline dengan aksi yang bisa disimpan dulu di perangkat */
+  boleh: function (aksi) { if (navigator.onLine !== false || (aksi && this.bisaAntre(aksi))) return true; Toast.galat(aksi ? 'Sedang offline. Bagian ini baru bisa offline setelah server diperbarui ke V.0.10.' : 'Bagian ini butuh internet. Sambungkan dulu, lalu coba lagi.'); return false; },
+  /* Simpan biasa: online menunggu jawaban server seperti sebelumnya; offline / jaringan putus → masuk antrean, jendela ditutup, dan pemanggil tidak dilanjutkan.
+   * o: { sesudah, lengkap, label, modal, kembar } — kembar(payload) true = catatan yang sama sudah menunggu dikirim */
+  tulis: function (aksi, payload, o) {
+    o = o || {}; var self = this, p = Object.assign({}, payload, { client_id: payload.client_id || this.idBaru() });
+    if (o.kembar && this.daftar.some(function (x) { return x.aksi === aksi && x.status !== 'gagal' && o.kembar(x.payload); })) return Promise.reject(new ApiError('VALIDATION', 'Ini sudah dicatat dan sedang menunggu dikirim ke server.'));
+    var simpan = function () {
+      p.luring = true; p.waktu = p.waktu || Fmt.sekarang();
+      return self.tambah(aksi, p, o.label).then(function () {
+        if (Katalog.EFEK[aksi]) { Katalog.bangun(); Katalog.kabari(); }
+        if (o.modal) o.modal.tutup(); Toast.sukses('Disimpan di perangkat. Terkirim otomatis saat online.');
+        if (o.antre) o.antre(); if (Router.kini) Antrean.pita(Router.kini.r.id, Router.kini.ctx.el);
+        return new Promise(function () { });
+      });
+    };
+    if (navigator.onLine === false && this.bisaAntre(aksi)) return simpan();
+    return API.panggil(aksi, this.bisaAntre(aksi) ? p : payload, { sesudah: o.sesudah, lengkap: o.lengkap }).catch(function (er) { if (er.code === 'JARINGAN' && self.bisaAntre(aksi)) return simpan(); throw er; });
+  },
+  /* Pita di atas halaman: apa saja yang masih menunggu dikirim, dan bila datanya bukan yang terbaru */
+  HAL: { pengeluaran: /^pengeluaran\./, kas: /^(kas|pengeluaran)\./, pelanggan: /^(pelanggan|piutang)\./, supplier: /^(supplier|faktur|sp|retur\.beli|stok\.masuk)/, riwayat: /^(penjualan|retur\.jual|transaksi)/, inventori: /^(stok|retur\.beli)/, library: /^(produk|rak|kategori)/ },
+  pita: function (id, el) {
+    $$('.pita-lama, .pita-antre', el).forEach(function (x) { x.remove(); });
+    var html = '', luring = Data.luring(), re = this.HAL[id], L = re ? this.daftar.filter(function (x) { return re.test(x.aksi); }) : [], ditolak = L.filter(function (x) { return x.status === 'gagal'; }).length;
+    if (Data.lama) html += '<div class="pita-lama">' + ik(luring ? 'cloud-off' : 'refresh-cw', 's' + (luring ? '' : ' putar')) + '<span>' + (luring ? 'Sedang offline. Yang tampil data terakhir, sampai ' + Fmt.tgl(Data.lama.sampai) + '.' : 'Yang tampil data sampai ' + Fmt.tgl(Data.lama.sampai) + '. Data hari ini sedang dimuat…') + '</span></div>';
+    if (L.length) html += '<button type="button" class="pita-antre' + (ditolak ? ' ditolak' : '') + '">' + ik(ditolak ? 'triangle-alert' : 'cloud-upload', 's') + '<span><b>' + (ditolak ? ditolak + ' data ditolak server' : L.length + ' data menunggu dikirim') + '</b> ' + esc(L.slice(0, 3).map(function (x) { return x.label; }).join(', ')) + (L.length > 3 ? ', …' : '') + '</span>' + ik('chevron-right', 's') + '</button>';
+    if (!html) return; el.insertAdjacentHTML('afterbegin', html); var b = $('.pita-antre', el); if (b) b.onclick = Shell.sinkron;
+  },
+  /* Kiriman yang ditolak bisa dibuka lagi di formulirnya, lengkap dengan isian semula */
+  BAIKI: { 'stok.masuk': function (it) { Barang.formInputStok(null, { ulang: it, faktur: !!it.payload.faktur }); }, 'produk.simpan': function (it) { Barang.formProduk(Katalog.produk(it.payload.id), { ulang: it }); }, 'stok.koreksi': function (it) { Barang.koreksi(it.payload.produk_id, it); } },
+  perbaiki: function (id) { var it = this.daftar.filter(function (x) { return x.id === id; })[0]; if (it && this.BAIKI[it.aksi]) Skrip.muat('js/hal/barang.js').then(function () { Antrean.BAIKI[it.aksi](it); }); },
+  ditolak: function (it) {
+    var self = this; if (!this.BAIKI[it.aksi] || Modal.tumpuk.length) { Toast.galat(it.label + ' ditolak: ' + it.pesan); return; }
+    Modal.konfirmasi({ judul: 'Belum tersimpan', pesan: it.label + ' ditolak server: ' + it.pesan + ' Isian Anda masih ada dan bisa dibetulkan.', ya: 'Perbaiki', tidak: 'Nanti' }).then(function (ya) { if (ya) self.perbaiki(it.id); });
+  },       // server lama belum menolak data ganda
   kirim: function (aksi, payload, o) {
     o = o || {}; var self = this, p = Object.assign({}, payload, { client_id: payload.client_id || 'c-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)) });
     var antre = function () {
@@ -278,12 +341,12 @@ var Antrean = {
       return self.tambah(aksi, p, o.label).then(function () { if (Katalog.EFEK[aksi]) { Katalog.bangun(); Katalog.kabari(); } return { antre: true, data: {} }; });
     };
     // v1.14.0: latar → layar tidak menunggu server. Data disimpan di perangkat dulu, lalu langsung dikirim (nomor kiriman mencegah tercatat dua kali).
-    if (o.latar && navigator.onLine !== false && self.bisaAntre()) {
+    if (o.latar && navigator.onLine !== false && self.bisaAntre(aksi)) {
       p.waktu = p.waktu || Fmt.sekarang();
       return self.tambah(aksi, p, o.label, { latar: true, pesanOk: o.pesanOk }).then(function () { if (Katalog.EFEK[aksi]) { Katalog.bangun(); Katalog.kabari(); } return { antre: true, latar: true, data: {} }; });
     }
-    if (navigator.onLine === false) return self.bisaAntre() ? antre() : Promise.reject(new ApiError('JARINGAN', 'Perangkat sedang offline.'));
-    return API.panggil(aksi, p, { sesudah: o.sesudah, lengkap: true }).catch(function (er) { if (er.code === 'JARINGAN' && self.bisaAntre()) return antre(); throw er; });
+    if (navigator.onLine === false) return self.bisaAntre(aksi) ? antre() : Promise.reject(new ApiError('JARINGAN', 'Perangkat sedang offline.'));
+    return API.panggil(aksi, p, { sesudah: o.sesudah, lengkap: true }).catch(function (er) { if (er.code === 'JARINGAN' && self.bisaAntre(aksi)) return antre(); throw er; });
   },
   proses: function () {
     var self = this;
@@ -294,7 +357,7 @@ var Antrean = {
     var i = 0, berhenti = false, dicoba = {};
     function satu() {
       if (berhenti || i >= antre.length) return Promise.resolve();
-      var it = antre[i++]; dicoba[it.id] = 1;
+      var it = antre[i++]; dicoba[it.id] = 1; self.kini = it;
       var payload = self.SIAP[it.aksi] ? self.SIAP[it.aksi](Object.assign({}, it.payload)) : it.payload;
       var hemat = it.latar && Katalog.siap;                                                                  // balasan sekaligus membawa perubahan katalog
       return API.panggil(it.aksi, payload, hemat ? { diam: true, sesudah: Katalog.sesudah(), lengkap: true } : { diam: true }).then(function (res) {
@@ -303,12 +366,13 @@ var Antrean = {
         if (it.latar) { var ok = self.OK[it.id]; delete self.OK[it.id]; Toast.sukses(ok ? ok(data) : it.label + ' tersimpan.'); }
         if (hemat && res.sesudah && res.sesudah[0]) { try { Katalog.terimaSesudah(res); Katalog.bangun(); Katalog.kabari(); Shell.segarkanLencana(); } catch (e) { console.error(e); } }
         else if (self.SELESAI[it.aksi]) try { self.SELESAI[it.aksi](data, it); } catch (e) { console.error(e); }
+        else segarUmum(it.aksi);
       }, function (er) {
         it.coba++;
         if (it.latar && er.code === 'JARINGAN') it.payload.luring = true;
         if (er.code === 'JARINGAN' || er.code === 'SERVER_BUSY' || er.code === 'AUTH_REQUIRED') berhenti = true;   // coba lagi nanti, urutan tetap
-        else { it.status = 'gagal'; it.pesan = er.message; if (it.latar) { Toast.galat(it.label + ' ditolak: ' + er.message); Katalog.bangun(); Katalog.kabari(); } }                                                            // ditolak server: perlu ditinjau
-      }).then(function () { return self.simpan(); }).then(satu);
+        else { it.status = 'gagal'; it.pesan = er.message; if (it.latar || Katalog.EFEK[it.aksi]) { Katalog.bangun(); Katalog.kabari(); self.ditolak(it); } }                                                            // ditolak server: perlu ditinjau
+      }).then(function () { self.kini = null; var T = self.tunda.splice(0); T.forEach(function (f) { try { f(); } catch (e) { console.error(e); } }); return self.simpan(); }).then(satu);
     }
     return satu().then(function () {
       self.sibuk = false; Status.atur({ sinkron: false }); self.lapor();
@@ -318,6 +382,9 @@ var Antrean = {
   ulangi: function (id) { this.daftar.forEach(function (x) { if (x.id === id) { x.status = 'antre'; x.pesan = ''; } }); var s = this; return this.simpan().then(function () { s.lapor(); return s.proses(); }); },
   buang: function (id) { this.daftar = this.daftar.filter(function (x) { return x.id !== id; }); var s = this; return this.simpan().then(function () { s.lapor(); }); }
 };
+
+/* v1.15.0: sesudah kiriman lain diterima server, data yang tampil disamakan */
+function segarUmum(aksi) { if (/^(produk|rak|kategori|supplier|retur|transaksi)\./.test(aksi)) segarStok(); Router.segarkanDiam(); }
 
 /* Kait antrean untuk penjualan & kasir (selalu terpasang, juga bila layar kasir belum dibuka) */
 Antrean.SIAP['penjualan.simpan'] = function (p) { p.versi_stok = Katalog.s ? Katalog.s.versi : ''; return p; };

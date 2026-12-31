@@ -19,7 +19,7 @@ var Barang = (function () {
       return o;
     },
     chipLokasi: function (lok) { return '<span class="chip-lok ' + (lok === 'gudang' ? 'gudang' : 'etalase') + '">' + ik(lok === 'gudang' ? 'box' : 'store', 's') + (lok === 'gudang' ? 'Gudang' : 'Etalase') + '</span>'; },
-    online: function () { if (navigator.onLine === false) { Toast.galat('Sedang offline. Bagian ini perlu internet; stok masuk, opname, dan mutasi tetap bisa dicatat.'); return false; } return true; },
+    online: function (aksi) { return Antrean.boleh(aksi); },
     levelED: function (ed) {
       if (!ed) return { level: 'nonED', hari: null, label: 'Tanpa ED', kelas: '' };
       var h = selisihHari(Fmt.hariIni(), String(ed).slice(0, 10));
@@ -107,13 +107,37 @@ var Barang = (function () {
   };
 
   /* ---------- Form produk (tambah / ubah) ---------- */
+  /* v1.15.0: ketentuan server diperiksa di perangkat juga, supaya formulir bisa langsung ditutup tanpa menunggu */
+  B.cekProduk = function (v, lama) {
+    var f = {}, nama = String(v.nama || '').trim(), kecil = function (x) { return String(x || '').trim().toLowerCase(); }, L = Katalog.semua().filter(function (x) { return x.id !== v.id && x.id !== v.id_baru; }), nm = {};
+    if (!nama) f.nama = 'Nama dagang wajib diisi.';
+    var k = nama && L.filter(function (x) { return kecil(x.nama) === nama.toLowerCase(); })[0]; if (k) f.nama = 'Nama ini sudah dipakai ' + (k.kode || 'produk lain') + '. Bila memang berbeda, tambahkan merek/pabriknya.';
+    if (!v.kategori_id) f.kategori_id = 'Pilih kategori.'; if (!v.golongan) f.golongan = 'Pilih golongan obat.'; if (v.stok_min < 0) f.stok_min = 'Tidak boleh negatif.';
+    if (v.kode && L.some(function (x) { return String(x.kode) === String(v.kode).trim(); })) f.kode = 'Kode sudah dipakai produk lain.';
+    var bc = String(v.barcode || '').trim(), kb = bc && L.filter(function (x) { return String(x.barcode) === bc || x.satuan.some(function (s) { return s[3] === bc; }); })[0]; if (kb) f.barcode = 'Barcode sudah dipakai ' + kb.nama + '.';
+    var sat = v.satuan.filter(function (s) { return s.satuan; }), belum = !!lama && B.tanpaHarga(lama); if (!sat.length) f.satuan = 'Minimal satu satuan (satuan dasar).';
+    sat.forEach(function (s, i) {
+      if (nm[kecil(s.satuan)]) f.satuan = 'Nama satuan "' + s.satuan + '" dipakai dua kali.'; nm[kecil(s.satuan)] = 1;
+      if (i && !(s.isi > sat[i - 1].isi)) f.satuan = 'Isi ' + s.satuan + ' harus lebih besar dari ' + sat[i - 1].satuan + ' (dalam ' + sat[0].satuan + ').';
+      var hl = lama && lama.satuan[i] ? lama.satuan[i][2] : 0;
+      if (s.harga_jual < 0) f.satuan = 'Harga jual ' + s.satuan + ' tidak boleh minus.'; else if (!s.harga_jual && !belum && !(lama && lama.satuan[i] && !(hl > 0))) f.satuan = hl > 0 ? 'Harga jual ' + s.satuan + ' sebelumnya ' + Fmt.rp(hl) + ', tidak boleh dikosongkan.' : 'Harga jual ' + s.satuan + ' wajib diisi.';
+      if (!s.harga_jual && (s.jenjang.length || Object.keys(s.harga_gol).length)) f.satuan = 'Isi dulu harga jual ' + s.satuan + ' sebelum harga grosir atau golongan.';
+      s.jenjang.forEach(function (j, n) {
+        if (!(j[0] >= 2)) f.satuan = s.satuan + ': jumlah minimal harga grosir paling sedikit 2.'; else if (n && !(j[0] > s.jenjang[n - 1][0])) f.satuan = s.satuan + ': jumlah minimal grosir harus makin besar.';
+        if (!(j[1] > 0)) f.satuan = s.satuan + ': isi harga grosir.'; else if (s.harga_jual && !(j[1] < s.harga_jual)) f.satuan = s.satuan + ': harga grosir harus lebih murah dari harga umum ' + Fmt.rp(s.harga_jual) + '.'; else if (n && !(j[1] <= s.jenjang[n - 1][1])) f.satuan = s.satuan + ': harga grosir untuk jumlah lebih besar tidak boleh lebih mahal.';
+      });
+      Object.keys(s.harga_gol).forEach(function (g) { if (s.harga_jual && s.harga_gol[g] >= s.harga_jual) f.satuan = s.satuan + ': harga ' + g + ' harus lebih murah dari harga umum.'; });
+    });
+    return f;
+  };
   B.formProduk = function (p, opsiP) {
-    if (!B.online()) return;
+    if (!B.online('produk.simpan')) return;
     opsiP = opsiP || {};
-    var baru = !p, gol = (Katalog.m && Katalog.m.golongan) || [];
+    var baru = !p, asli = p, ulang = opsiP.ulang, gol = (Katalog.m && Katalog.m.golongan) || [];
     p = p || { nama: '', zat: '', kat: (Katalog.kategori().filter(function (k) { return k.aktif && !k.otomatis; })[0] || {}).id || '', gol: 'Bebas', kode: '', barcode: '', rak: '', min: 0, fav: false, aktif: true, resep: false, foto: '', satuan: [['Tablet', 1, 0, ''], ['Strip', 10, 0, '']], hpp: 0 };
     if (baru && opsiP.awal) { p.nama = opsiP.awal.nama || ''; p.zat = opsiP.awal.zat || ''; if (opsiP.awal.satuan && opsiP.awal.satuan.length) p.satuan = opsiP.awal.satuan; }   // 1.3.1: dari baris foto faktur
-    var fotoBaru = null, belumHarga = !baru && B.tanpaHarga(p), pbfP = Katalog.pbf(p), supplier = (Katalog.m && Katalog.m.supplier) || null;
+    if (ulang) p = Object.assign({}, p, Katalog.rupaProduk(ulang.payload));                                                  // kiriman yang ditolak: isian semula ditampilkan lagi
+    var fotoBaru = ulang && ulang.payload.foto || null, belumHarga = !baru && B.tanpaHarga(p), pbfP = Katalog.pbf(p), supplier = (Katalog.m && Katalog.m.supplier) || null;
     function barisSatuan(s, i) {
       var jj = s[4] || [], hg = s[5] || {}, buka = jj.length || Object.keys(hg).length;
       return '<div class="baris-sat" data-i="' + i + '"><input class="input" data-f="satuan" value="' + esc(s[0]) + '" placeholder="' + (i ? 'mis. Strip' : 'mis. Tablet') + '" maxlength="20">' +
@@ -208,10 +232,20 @@ var Barang = (function () {
         };
         segar();
         lp.querySelector('#btnSimpanProduk').onclick = function () {
-          if (!B.online()) return;
+          if (!B.online('produk.simpan')) return;
           var v = Form.nilai(f), btn = this;
           v.satuan = baca(); v.stok_min = +v.stok_min || 0; if (!baru) v.id = p.id; if (fotoBaru) v.foto = fotoBaru;
           Form.galat(f, {}); var gs = lp.querySelector('[data-galat=satuan]'); gs.style.display = 'none';
+          if (Antrean.bisaAntre('produk.simpan')) {                      // v1.15.0: langsung tersimpan di perangkat, dikirim di latar (juga saat offline)
+            if (baru) v.id_baru = (ulang && ulang.payload.id_baru) || 'p-' + Antrean.idBaru().slice(2).replace(/[^a-z0-9]/g, '').slice(0, 12);
+            v.satuan = v.satuan.filter(function (s) { return s.satuan; }).slice(0, 4);
+            var g0 = B.cekProduk(v, asli); if (Object.keys(g0).length) { Form.galat(f, g0); if (g0.satuan) { gs.textContent = g0.satuan; gs.style.display = 'block'; } Toast.galat(g0[Object.keys(g0)[0]]); return; }
+            var luring = navigator.onLine === false, idp = v.id || v.id_baru; Form.sibuk(btn, true); m.tutup();
+            (ulang ? Antrean.buang(ulang.id) : Promise.resolve()).then(function () {
+              return Antrean.kirim('produk.simpan', v, { latar: true, label: (baru ? 'Produk baru ' : 'Produk ') + v.nama, pesanOk: function (d) { return baru ? 'Produk ' + v.nama + ' ditambahkan (' + d.kode + ').' : asli.aktif && !v.aktif ? v.nama + ' dinonaktifkan. Tidak tampil lagi di Kasir.' : !asli.aktif && v.aktif ? v.nama + ' diaktifkan lagi.' : 'Perubahan produk tersimpan.'; } });
+            }).then(function () { if (luring) Toast.sukses('Produk disimpan di perangkat. Terkirim otomatis saat online.'); if (opsiP.setelah) opsiP.setelah({ id: idp }); });
+            return;
+          }
           Form.sibuk(btn, true);
           T('produk.simpan', v, { sesudah: B.sesudah(), lengkap: true }).then(function (res) {
             Katalog.terimaSesudah(res); m.tutup(); Toast.sukses(baru ? 'Produk ditambahkan (' + res.data.kode + ').' : p.aktif && !v.aktif ? v.nama + ' dinonaktifkan. Tidak tampil lagi di Kasir.' : !p.aktif && v.aktif ? v.nama + ' diaktifkan lagi.' : 'Perubahan produk tersimpan.');
@@ -241,7 +275,7 @@ var Barang = (function () {
         '<label class="baris-atur" id="kAktifBaris" style="display:none;cursor:pointer"><span class="ket"><b>Aktif</b></span><span class="saklar"><input type="checkbox" name="aktif" checked><span></span></span></label>' +
         '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" class="btn kecil" id="kBatal">Batal</button><button class="btn utama kecil" type="submit">' + ik('check', 's') + 'Simpan kategori</button></div></form>';
     }
-    if (!B.online()) return;
+    if (!B.online('kategori.simpan')) return;
     Modal.buka({
       judul: 'Kategori produk', isi: '<div id="isiKat"></div>',
       saatBuka: function (lp) {
@@ -253,8 +287,8 @@ var Barang = (function () {
           lp.querySelector('#kWarna').onclick = function (e) { var b = e.target.closest('[data-w]'); if (b) pilihWarna(b.dataset.w); };
           lp.querySelector('#kBatal').onclick = gambar;
           function kirimIkon(id, gbr, el) {
-            if (!B.online()) return; var bs = el.closest('.daftar-i'); bs.classList.add('sibuk');
-            T('kategori.ikon', { id: id, gambar: gbr }, { sesudah: B.sesudah(), lengkap: true }).then(function (res) { Katalog.terimaSesudah(res); Toast.sukses(gbr === '__HAPUS__' ? 'Kembali ke gambar bawaan.' : 'Gambar kategori diganti.'); var g = lp.querySelector('.modal-isi') || lp, y = g.scrollTop; gambar(); g.scrollTop = y; })
+            if (!B.online('kategori.ikon')) return; var bs = el.closest('.daftar-i'); bs.classList.add('sibuk');
+            Antrean.tulis('kategori.ikon', { id: id, gambar: gbr }, { sesudah: B.sesudah(), lengkap: true, label: 'Gambar kategori', antre: gambar }).then(function (res) { Katalog.terimaSesudah(res); Toast.sukses(gbr === '__HAPUS__' ? 'Kembali ke gambar bawaan.' : 'Gambar kategori diganti.'); var g = lp.querySelector('.modal-isi') || lp, y = g.scrollTop; gambar(); g.scrollTop = y; })
               .catch(function (er) { bs.classList.remove('sibuk'); Toast.galat(B.pesanVersi(er)); });
           }
           $$('[data-ikon]', lp).forEach(function (i) { i.onchange = function () { var fl = i.files[0]; if (!fl) return; Gambar.baca(fl).then(function (d) { return Gambar.kompres(d, { maks: 256, persegi: true, tipe: 'image/webp', kualitas: 0.88 }); }).then(function (d) { kirimIkon(i.dataset.ikon, d, i); }).catch(function (er) { i.value = ''; Toast.galat(er.message); }); }; });
@@ -266,10 +300,10 @@ var Barang = (function () {
             };
           });
           f.onsubmit = function (e) {
-            e.preventDefault(); if (!B.online()) return;
+            e.preventDefault(); if (!B.online('kategori.simpan')) return;
             var v = Form.nilai(f), btn = f.querySelector('[type=submit]'); if (!v.id) delete v.id;
             Form.sibuk(btn, true); Form.galat(f, {});
-            T('kategori.simpan', v, { sesudah: B.sesudah(), lengkap: true }).then(function (res) { Katalog.terimaSesudah(res); Toast.sukses('Kategori tersimpan.'); gambar(); })
+            Antrean.tulis('kategori.simpan', v, { sesudah: B.sesudah(), lengkap: true, label: 'Kategori ' + v.nama, antre: gambar }).then(function (res) { Katalog.terimaSesudah(res); Toast.sukses('Kategori tersimpan.'); gambar(); })
               .catch(function (er) { Form.sibuk(btn, false); if (er.fields) Form.galat(f, er.fields); Toast.galat(er.message); });
           };
         }
@@ -285,10 +319,10 @@ var Barang = (function () {
   };
   B.urutRak = function (h) { return Object.keys(h).sort(function (a, b) { return a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }); }); };
   B.pilihanRak = function (id) { return '<datalist id="' + id + '">' + B.urutRak(B.semuaRak()).map(function (r) { return '<option value="' + esc(r) + '">'; }).join('') + '</datalist>'; };
-  B.simpanRak = function (isi) { return T('rak.simpan', isi, { sesudah: B.sesudah(), lengkap: true }).then(function (res) { Katalog.terimaSesudah(res); return res.data; }, function (er) { throw new Error(B.pesanVersi(er)); }); };
-  B.tambahRak = function (teks) { return B.simpanRak({ tambah: String(teks || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean) }); };
+  B.simpanRak = function (isi, antre) { return Antrean.tulis('rak.simpan', isi, { sesudah: B.sesudah(), lengkap: true, label: 'Nomor rak', antre: antre }).then(function (res) { Katalog.terimaSesudah(res); return res.data; }, function (er) { throw new Error(B.pesanVersi(er)); }); };
+  B.tambahRak = function (teks, antre) { return B.simpanRak({ tambah: String(teks || '').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean) }, antre); };
   B.kelolaRak = function (setelah) {
-    if (!B.online()) return;
+    if (!B.online('rak.simpan')) return;
     Modal.buka({
       judul: 'Nomor rak', isi: '<form id="rkBaru" class="rk-baru"><input class="input" id="rkIsi" placeholder="mis. A-1, A-2, B-1" maxlength="600" autocomplete="off" aria-label="Nomor rak baru"><button class="btn utama">' + ik('plus', 's') + 'Tambah</button></form><div class="mini redup" style="margin-top:6px">Namanya bebas. Pisahkan dengan koma untuk menambah beberapa rak sekaligus.</div><div id="rkL" style="margin-top:14px"></div>',
       saatTutup: function () { if (setelah) setelah(); },
@@ -299,14 +333,14 @@ var Barang = (function () {
           L.innerHTML = R.length ? '<div class="daftar">' + R.map(function (r) { return '<div class="daftar-i"><div class="tengah"><b>' + esc(r) + '</b><small>' + (h[r] ? Fmt.angka(h[r]) + ' produk' : 'belum ada produk') + '</small></div><button class="btn kecil" data-ganti="' + esc(r) + '">' + ik('pencil', 's') + 'Ganti nama</button>' + (h[r] ? '' : '<button class="btn kecil ikon" data-hapus="' + esc(r) + '" aria-label="Hapus rak ' + esc(r) + '">' + ik('trash-2', 's') + '</button>') + '</div>'; }).join('') + '</div>' : '<div class="kosong kecil">Belum ada nomor rak.</div>';
         }
         gambar();
-        f.onsubmit = function (e) { e.preventDefault(); var b = f.querySelector('button'); if (!isi.value.trim() || !B.online()) return; Form.sibuk(b, true); B.tambahRak(isi.value).then(function () { Form.sibuk(b, false); isi.value = ''; gambar(); isi.focus(); }).catch(function (er) { Form.sibuk(b, false); Toast.galat(er.message); }); };
+        f.onsubmit = function (e) { e.preventDefault(); var b = f.querySelector('button'); if (!isi.value.trim() || !B.online('rak.simpan')) return; Form.sibuk(b, true); B.tambahRak(isi.value, function () { Form.sibuk(b, false); isi.value = ''; gambar(); }).then(function () { Form.sibuk(b, false); isi.value = ''; gambar(); isi.focus(); }).catch(function (er) { Form.sibuk(b, false); Toast.galat(er.message); }); };
         L.onclick = function (e) {
           var h = e.target.closest('[data-hapus]'), g = e.target.closest('[data-ganti]');
-          if (h && B.online()) { Form.sibuk(h, true); B.simpanRak({ hapus: h.dataset.hapus }).then(gambar).catch(function (er) { Form.sibuk(h, false); Toast.galat(er.message); }); }
+          if (h && B.online('rak.simpan')) { Form.sibuk(h, true); B.simpanRak({ hapus: h.dataset.hapus }, gambar).then(gambar).catch(function (er) { Form.sibuk(h, false); Toast.galat(er.message); }); }
           if (g) {
             var r = g.dataset.ganti, bs = g.closest('.daftar-i'); bs.innerHTML = '<form class="rk-baru"><input class="input" maxlength="20" value="' + esc(r) + '" aria-label="Nama baru rak ' + esc(r) + '"><button class="btn utama kecil">Simpan</button></form>';
             var fm = bs.querySelector('form'), x = fm.querySelector('input'); x.select();
-            fm.onsubmit = function (ev) { ev.preventDefault(); if (x.value.trim() === r) return gambar(); if (!B.online()) return; var bt = fm.querySelector('button'); Form.sibuk(bt, true); B.simpanRak({ dari: r, ke: x.value }).then(function () { gambar(); Toast.sukses('Nomor rak diganti. Produknya ikut pindah.'); }).catch(function (er) { Form.sibuk(bt, false); Toast.galat(er.message); }); };
+            fm.onsubmit = function (ev) { ev.preventDefault(); if (x.value.trim() === r) return gambar(); if (!B.online('rak.simpan')) return; var bt = fm.querySelector('button'); Form.sibuk(bt, true); B.simpanRak({ dari: r, ke: x.value }, gambar).then(function () { gambar(); Toast.sukses('Nomor rak diganti. Produknya ikut pindah.'); }).catch(function (er) { Form.sibuk(bt, false); Toast.galat(er.message); }); };
           }
         };
         setTimeout(function () { isi.focus(); }, 60);
@@ -321,11 +355,18 @@ var Barang = (function () {
     return Katalog.sesudah().concat(tambahan || [], muat).slice(0, 6);
   };
 
+  /* Nomor faktur yang sama dari supplier yang sama: diperiksa dari daftar faktur di perangkat dan dari antrean */
+  B.fakturAda = function (sup, no, kecuali) {
+    var kena = Antrean.daftar.some(function (x) { return x.aksi === 'stok.masuk' && x.id !== kecuali && x.payload.faktur && x.payload.supplier_id === sup && String(x.payload.faktur.no_faktur).toUpperCase() === no; });
+    Object.keys(Data.c).forEach(function (k) { if (k.indexOf('faktur.list|') === 0) ((Data.c[k].d || {}).faktur || []).forEach(function (x) { if (x.supplier_id === sup && String(x.no).toUpperCase() === no) kena = true; }); });
+    return kena;
+  };
+
   // opsi: { supplier_id, faktur: true } — dari menu Supplier ("Terima barang + faktur")
   B.formInputStok = function (pidAwal, opsi) {
     opsi = opsi || {};
-    var luringAwal = navigator.onLine === false;                      // v1.7.0: stok masuk biasa tetap bisa dicatat offline; faktur/Surat Pesanan/foto butuh server
-    if ((opsi.faktur || opsi.dariSP || opsi.isian || !Antrean.bisaAntre()) && !B.online()) return;
+    if (!B.online('stok.masuk')) return;                              // v1.15.0: faktur dan barang dari Surat Pesanan juga bisa dicatat offline
+    var ulang = opsi.ulang;
     var sup = ((Katalog.m && Katalog.m.supplier) || []).slice(), baris = [], hari = Fmt.hariIni(), H = opsi.isian || null, fotoL = opsi.fotoLokal || [];
     var RAGU_MEDAN = { ed: 'ed', no_batch: 'no_batch', qty: 'qty', harga: 'harga_beli', subtotal: 'harga_beli', satuan: 'satuan' };
     function htmlBaris(i) {
@@ -364,7 +405,7 @@ var Barang = (function () {
         '<div class="medan"><label>Catatan</label><input class="input" name="catatan" maxlength="120" placeholder="mis. Pesanan rutin mingguan"></div></div>' +
         '<div class="medan"><label>Simpan di</label><div class="segmen" id="segLokasi"><button type="button" data-v="gudang">' + ik('box', 's') + 'Gudang</button><button type="button" data-v="etalase">' + ik('store', 's') + 'Etalase</button></div>' +
         '<input type="hidden" name="lokasi" value="' + esc((Katalog.m && Katalog.m.lokasiMasuk) || 'gudang') + '"><div class="bantu">Kasir menjual dari Etalase. Barang di Gudang dipindah lewat Inventori › Mutasi.</div></div>' +
-        '<label class="saklar-baris"><span class="saklar"><input type="checkbox" id="pakaiFaktur"' + (opsi.faktur ? ' checked' : '') + (luringAwal ? ' disabled' : '') + '><span></span></span><span><b>Catat sebagai faktur pembelian</b><small class="redup">' + (luringAwal ? 'Sedang offline: faktur dicatat saat ada internet. Stok masuk tetap bisa disimpan sekarang.' : 'Tagihan ke PBF, jatuh tempo & pembayaran ikut tercatat di menu Supplier') + '</small></span></label>' +
+        '<label class="saklar-baris"><span class="saklar"><input type="checkbox" id="pakaiFaktur"' + (opsi.faktur ? ' checked' : '') + '><span></span></span><span><b>Catat sebagai faktur pembelian</b><small class="redup">Tagihan ke PBF, jatuh tempo & pembayaran ikut tercatat di menu Supplier</small></span></label>' +
         '<div id="kotakFaktur" class="kotak-faktur" hidden><div class="baris-3">' +
         '<div class="medan"><label>No. faktur</label><input class="input" id="fkNo" maxlength="40" placeholder="mis. FKT-2026-0231" style="text-transform:uppercase"></div>' +
         '<div class="medan"><label>Tanggal faktur</label><input class="input" id="fkTgl" type="date" max="' + hari + '" value="' + hari + '"></div>' +
@@ -531,11 +572,19 @@ var Barang = (function () {
           var bannerSP = document.createElement('div'); bannerSP.className = 'peringatan info'; bannerSP.style.marginBottom = '12px';
           bannerSP.innerHTML = ik('file-signature', 's') + '<div><b>Barang dari SP ' + esc(opsi.dariSP.nomor || '') + '</b><small>Jumlah diisi dari SP. Sesuaikan dengan barang yang benar-benar datang, lalu lengkapi batch, ED, harga beli, dan nomor faktur.</small></div>';
           lp.querySelector('#fMasuk').insertBefore(bannerSP, lp.querySelector('#fMasuk').firstChild);
+        } else if (ulang) {                                                  // v1.15.0: kiriman yang ditolak server dibuka lagi lengkap dengan isiannya
+          var U = ulang.payload, isiU = function (s, v) { var e = lp.querySelector(s); if (e && v != null) e.value = v; };
+          isiU('[name=supplier_id]', U.supplier_id); isiU('[name=catatan]', U.catatan); if (U.lokasi) { inL.value = U.lokasi; aturL(); }
+          if (U.faktur) { isiU('#fkNo', U.faktur.no_faktur); isiU('#fkTgl', U.faktur.tanggal); isiU('#fkJt', U.faktur.jatuh_tempo); isiU('#fkDisk', U.faktur.diskon); isiU('#fkPpn', U.faktur.ppn_persen); isiU('#fkBayar', U.faktur.metode || ''); }
+          (U.item || []).forEach(function (x) {
+            var pr = Katalog.produk(x.produk_id); if (!pr) return; var b = tambah(pr), sl = b.el.querySelector('[data-f=satuan]');
+            if ([].some.call(sl.options, function (o) { return o.value === x.satuan; })) { sl.value = x.satuan; sl.onchange(); }
+            ['no_batch', 'ed', 'qty', 'harga_beli', 'd1', 'd2', 'd3'].forEach(function (k) { if (x[k] != null) b.el.querySelector('[data-f=' + k + ']').value = x[k]; });
+          });
+          lp.querySelector('#galatMasuk').textContent = 'Ditolak server: ' + ulang.pesan; lp.querySelector('#galatMasuk').hidden = false;
         } else tambah(pidAwal ? Katalog.produk(pidAwal) : null);
         ringkas();
         lp.querySelector('#btnMasuk').onclick = function () {
-          var luring = navigator.onLine === false;
-          if (luring && (cbF.checked || opsi.dariSP)) { Toast.galat('Sedang offline. Stok bisa dicatat tanpa faktur; faktur & Surat Pesanan dicatat saat online.'); return; }
           var f = Form.nilai(lp.querySelector('#fMasuk')), btn = this, g = lp.querySelector('#galatMasuk');
           var belum = baris.filter(function (b) { return !b.hapus && !b.p && (b.isi || b.el.querySelector('[data-cari]').value); });
           if (belum.length) {
@@ -551,18 +600,22 @@ var Barang = (function () {
             var by = lp.querySelector('#fkBayar').value;
             f.faktur = { no_faktur: lp.querySelector('#fkNo').value.trim(), tanggal: lp.querySelector('#fkTgl').value, jatuh_tempo: lp.querySelector('#fkJt').value,
               diskon: lp.querySelector('#fkDisk').value, ppn_persen: lp.querySelector('#fkPpn').value, lunas: !!by, metode: by };
-            if (H && H.foto) f.faktur.foto = H.foto;
+            if (H && H.foto) f.faktur.foto = H.foto; else if (ulang && ulang.payload.faktur && ulang.payload.faktur.foto) f.faktur.foto = ulang.payload.faktur.foto;
+            var noF = f.faktur.no_faktur.toUpperCase(), kembar = B.fakturAda(f.supplier_id, noF, ulang && ulang.id);
+            if (kembar || f.faktur.tanggal > Fmt.hariIni() || (f.faktur.jatuh_tempo && f.faktur.jatuh_tempo < f.faktur.tanggal)) { g.textContent = kembar ? 'Faktur ' + noF + ' dari supplier ini sudah pernah dicatat.' : f.faktur.tanggal > Fmt.hariIni() ? 'Tanggal faktur tidak boleh setelah hari ini.' : 'Jatuh tempo tidak boleh sebelum tanggal faktur.'; g.hidden = false; g.scrollIntoView({ block: 'nearest' }); return; }
           }
-          if (opsi.dariSP) f.sp_id = opsi.dariSP.id;
+          if (opsi.dariSP) f.sp_id = opsi.dariSP.id; else if (ulang && ulang.payload.sp_id) f.sp_id = ulang.payload.sp_id;
           if (H) f.alias = baris.filter(function (b) { return !b.hapus && b.p && b.isi && b.isi.nama_faktur; }).map(function (b) { return { nama: b.isi.nama_faktur, produk_id: b.p.id, satuan: b.el.querySelector('[data-f=satuan]').value }; });
           g.hidden = true; Form.sibuk(btn, true);
           // ketentuan server diperiksa di sini juga, supaya kiriman offline tidak ditolak belakangan
           var hr = Fmt.hariIni(), salah = f.item.map(function (x) { var pr = Katalog.produk(x.produk_id), n = pr ? pr.nama : ''; return !(+x.qty > 0) ? n + ': isi jumlah.' : x.ed && x.ed <= hr ? n + ': ED sudah lewat, barang tidak boleh diterima.' : !x.ed && ['Alkes', 'Lainnya'].indexOf(pr && pr.gol) < 0 ? n + ': isi tanggal kedaluwarsa.' : x.ed && !x.no_batch.trim() ? n + ': isi nomor batch.' : ''; }).filter(Boolean);
+          if (f.item.length > 200) salah.push('Maksimal 200 barang sekali simpan. Bagi menjadi beberapa kali.');
           if (!f.item.length || salah.length) { Form.sibuk(btn, false); g.textContent = salah.join('\n') || 'Tambahkan minimal satu barang.'; g.hidden = false; return; }
-          // v1.14.0: input stok biasa langsung tertutup, pengirimannya di latar. Faktur, SP, dan hasil foto tetap menunggu jawaban server.
-          var latar = !cbF.checked && !opsi.dariSP && !H && !opsi.isian && navigator.onLine !== false && Antrean.bisaAntre(); if (latar) m.tutup();
-          Antrean.kirim('stok.masuk', f, { sesudah: B.sesudah(), label: 'Stok masuk · ' + f.item.length + ' barang', latar: latar, pesanOk: function (d) { return 'Stok masuk tersimpan (' + d.referensi + ', ' + d.baris + ' barang).'; } }).then(function (res) {
-            if (res.latar) { if (opsi.setelah) opsi.setelah({}); return; }
+          // v1.15.0: SEMUA stok masuk (juga faktur, Surat Pesanan, dan hasil foto) langsung tertutup dan dikirim di latar. Bila server menolak, isiannya bisa dibuka lagi.
+          var latar = navigator.onLine !== false && Antrean.bisaAntre('stok.masuk'); if (latar) m.tutup();
+          if (ulang) Antrean.buang(ulang.id);
+          Antrean.kirim('stok.masuk', f, { sesudah: B.sesudah(), label: (f.faktur ? 'Faktur ' + f.faktur.no_faktur.toUpperCase() : 'Stok masuk') + ' · ' + f.item.length + ' barang', latar: latar, pesanOk: function (d) { return 'Stok masuk tersimpan (' + d.referensi + ', ' + d.baris + ' barang)' + (d.faktur_id ? ' · faktur ' + Fmt.rp(d.faktur_total) + ' tercatat' : '') + (d.sp_diterima ? ' · SP ditandai diterima' : '') + '.'; } }).then(function (res) {
+            if (res.latar) return;                                        // halaman menyegarkan diri begitu server menjawab
             if (res.antre) { m.tutup(); Toast.sukses('Stok masuk disimpan di perangkat. Terkirim otomatis saat online.'); if (opsi.setelah) opsi.setelah({}); return; }
             Katalog.terimaSesudah(res); m.tutup();
             Toast.sukses('Stok masuk tersimpan (' + res.data.referensi + ', ' + res.data.baris + ' barang)' + (res.data.faktur_id ? ' · faktur ' + Fmt.rp(res.data.faktur_total) + ' tercatat' : '') + (res.data.sp_diterima ? ' · SP ditandai diterima' : '') + '.');
@@ -635,7 +688,7 @@ var Barang = (function () {
 
   /* ---------- Sumber PBF satu produk (v1.13.0) ---------- */
   B.pilihPbf = function (pid) {
-    var p = Katalog.produk(pid), sup = (Katalog.m && Katalog.m.supplier) || []; if (!p || !B.online()) return;
+    var p = Katalog.produk(pid), sup = (Katalog.m && Katalog.m.supplier) || []; if (!p || !B.online('produk.pbf')) return;
     var kini = Katalog.pbf(p), bisaBaru = Sesi.bisa('pembelian'), awal = kini.id || (sup.some(function (x) { return x.id === HST.pbfAkhir; }) ? HST.pbfAkhir : ''), lama = kini.id && !sup.some(function (x) { return x.id === kini.id; });
     Modal.buka({
       judul: 'Sumber PBF', isi: '<p style="margin-bottom:12px"><b>' + esc(p.nama) + '</b><br><span class="redup kecil">Dari PBF mana barang ini biasa dibeli?</span></p>' +
@@ -651,18 +704,18 @@ var Barang = (function () {
         s.onchange = function () { atur(); if (s.value === '+') nb.focus(); }; nb.oninput = atur; nb.onkeydown = function (e) { if (e.key === 'Enter' && !btn.disabled) btn.click(); }; atur();
         btn.onclick = function () {
           Form.sibuk(btn, true);
-          T('produk.pbf', s.value === '+' ? { produk_id: p.id, nama_baru: nb.value.trim() } : { produk_id: p.id, supplier_id: s.value }, { sesudah: B.sesudah(), lengkap: true }).then(function (res) {
+          Antrean.tulis('produk.pbf', s.value === '+' ? { produk_id: p.id, nama_baru: nb.value.trim() } : { produk_id: p.id, supplier_id: s.value }, { sesudah: B.sesudah(), lengkap: true, modal: m, label: 'Sumber PBF ' + p.nama }).then(function (res) {
             if (res.data.supplier_id) HST.pbfAkhir = res.data.supplier_id; Katalog.terimaSesudah(res); m.tutup(); Toast.sukses(res.data.nama ? 'Sumber PBF ' + p.nama + ': ' + res.data.nama + '.' : 'Sumber PBF dikosongkan.');
-          }).catch(function (er) { Form.sibuk(btn, false); Toast.galat(/Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.8. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message); });
+          }).catch(function (er) { Form.sibuk(btn, false); Toast.galat(/Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.10. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message); });
         };
       }
     });
   };
 
   B.idBaru = function () { return 'c-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); };
-  B.pesanVersi = function (er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.9. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; };
+  B.pesanVersi = function (er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.10. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; };
   /* ---------- Koreksi stok (v1.12.0): jendelanya dimuat saat dibutuhkan ---------- */
-  B.koreksi = function (pid) { return Skrip.muat('js/hal/koreksi.js').then(function () { KoreksiStok.buka(pid); }).catch(function (er) { Toast.galat(er.message); }); };
+  B.koreksi = function (pid, ulang) { return Skrip.muat('js/hal/koreksi.js').then(function () { KoreksiStok.buka(pid, ulang); }).catch(function (er) { Toast.galat(er.message); }); };
 
   /* ---------- Laporan stok dari kasir (antrean offline) ---------- */
   B.formLapor = function (p) {

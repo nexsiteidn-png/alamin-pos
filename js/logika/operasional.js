@@ -85,7 +85,7 @@ CC.daftar('pelanggan.simpan', {
   }
 });
 CC.daftar('pelanggan.hapus', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, pl = db.get('Pelanggan', p.id); if (!pl) throw CC.galat('NOT_FOUND', 'Pelanggan tidak ditemukan.');
     if (CC.angka(pl.n_trx) > 0 || pl.kunjungan_terakhir) { db.update('Pelanggan', pl.id, { aktif: false }); CC.audit(ctx, 'pelanggan.nonaktif', pl.nama); return { id: pl.id, nonaktif: true }; }
@@ -151,7 +151,7 @@ CC.daftar('pengeluaran.simpan', {
   }
 });
 CC.daftar('pengeluaran.hapus', {
-  roles: ['owner'], tulis: true,
+  roles: ['owner'], tulis: true, sekali: true,
   fn: function (ctx, p) {
     var db = CC.env.db, r = db.get('Pengeluaran', p.id); if (!r) return { id: p.id, ganda: true };
     if (r.metode === 'Tunai (laci)' || r.ref) throw CC.galat('VALIDATION', 'Pengeluaran dari kas laci tidak bisa dihapus di sini karena sudah tercatat di shift.');

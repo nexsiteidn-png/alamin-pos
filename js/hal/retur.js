@@ -1,16 +1,16 @@
 /* =====================================================================
  * ALAMIN POS — Retur (dipakai bersama): retur penjualan (dari Riwayat), retur pembelian
  * ke PBF (dari Supplier/Inventori), dan daftar riwayat retur (tab Inventori › Retur).
- * Retur selalu butuh koneksi (memakai data transaksi/batch terbaru di server).
+ * v1.15.0: retur juga bisa dicatat saat offline (masuk antrean, diperiksa lagi oleh server saat terkirim).
  * ===================================================================== */
 (function () {
   var R = window.Retur = {};
-  function online() { if (navigator.onLine === false) { Toast.galat('Retur butuh koneksi internet.'); return false; } return true; }
+  function online(aksi) { return Antrean.boleh(aksi); }                          // v1.15.0: dengan nama aksi = boleh juga saat offline (masuk antrean)
   R.ALASAN_JUAL = ['Salah beli / berubah pikiran', 'Kemasan rusak', 'Salah ambil obat', 'Efek tidak cocok (resep diganti dokter)', 'Kelebihan jumlah'];
 
   /* ---------- Retur penjualan: d = hasil riwayat.detail ---------- */
   R.formJual = function (d, setelah, sesudah) {
-    if (!online()) return;
+    if (!online('retur.jual')) return;
     var sisa = d.baris.map(function (b) { return Math.max(0, Math.round((b.qty - b.retur) * 100) / 100); });
     if (!sisa.some(function (x) { return x > 0; })) { Toast.info('Semua barang di struk ini sudah diretur.'); return; }
     var q = sisa.map(function () { return 0; }), layak = d.baris.map(function () { return true; });
@@ -51,12 +51,12 @@
         });
         hitung();
         lp.querySelector('#rtOk').onclick = function () {
-          if (!online()) return;
+          if (!online('retur.jual')) return;
           var btn = this, g = lp.querySelector('#rtGalat'), alasan = lp.querySelector('#rtAlasan').value.trim();
           if (alasan.length < 3) { g.textContent = 'Tulis alasan retur.'; g.hidden = false; lp.querySelector('#rtAlasan').focus(); return; }
           var baris = []; q.forEach(function (x, i) { if (x > 0) baris.push({ detail_id: d.baris[i].id, qty: x, layak: layak[i] }); });
           g.hidden = true; Form.sibuk(btn, true, 'Memproses…');
-          T('retur.jual', { client_id: 'rtj-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), transaksi_id: d.id, alasan: alasan, metode: lp.querySelector('#rtMetode').value, baris: baris }, { sesudah: sesudah })
+          Antrean.tulis('retur.jual', { client_id: 'rtj-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), transaksi_id: d.id, alasan: alasan, metode: lp.querySelector('#rtMetode').value, baris: baris }, { sesudah: sesudah, modal: m, label: 'Retur ' + d.no, kembar: function (p) { return p.transaksi_id === d.id; } })
             .then(function (res) {
               if (res.stok) Katalog.tambal(res.stok);
               m.tutup(); Toast.sukses('Retur ' + res.kode + ' tersimpan · ' + Fmt.rp(res.nilai) + (res.potongPiutang ? ' (memotong piutang ' + Fmt.rp(res.potongPiutang) + (res.uang ? ', uang kembali ' + Fmt.rp(res.uang) : '') + ').' : res.metode === 'laci' ? ' keluar dari laci.' : ' dikembalikan di luar laci.'));
@@ -82,7 +82,7 @@
   /* ---------- Retur pembelian ke PBF ----------
    * opsi: { supplier_id, faktur_id, batch_id } — batch diambil dari katalog Owner (sisa > 0) */
   R.formBeli = function (opsi, setelah) {
-    if (!online()) return;
+    if (!online('retur.beli')) return;
     opsi = opsi || {};
     var sup = (Katalog.m && Katalog.m.supplier) || [], pilih = {}, ALASAN = ['Kedaluwarsa / ED dekat', 'Rusak / cacat', 'Salah kirim', 'Kelebihan kirim', 'Ditarik produsen', 'Lainnya'];
     function batchSup(sid) {
@@ -135,11 +135,11 @@
         gambar();
         if (opsi.batch_id) { var r0 = wadah.querySelector('[data-b="' + opsi.batch_id + '"]'); if (r0) { r0.scrollIntoView({ block: 'nearest' }); set(r0, 1); } }
         lp.querySelector('#rbOk').onclick = function () {
-          if (!online()) return;
+          if (!online('retur.beli')) return;
           var btn = this, g = lp.querySelector('#rbGalat');
           var baris = Object.keys(pilih).filter(function (k) { return pilih[k].q > 0; }).map(function (k) { return { batch_id: k, satuan: pilih[k].sat, qty: pilih[k].q }; });
           g.hidden = true; Form.sibuk(btn, true);
-          T('retur.beli', { client_id: 'rtb-' + Date.now().toString(36), supplier_id: selS.value, faktur_id: opsi.faktur_id || '', alasan: lp.querySelector('#rbAlasan').value, catatan: lp.querySelector('#rbCat').value, baris: baris }, { sesudah: opsi.sesudah })
+          Antrean.tulis('retur.beli', { client_id: 'rtb-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), supplier_id: selS.value, faktur_id: opsi.faktur_id || '', alasan: lp.querySelector('#rbAlasan').value, catatan: lp.querySelector('#rbCat').value, baris: baris }, { sesudah: opsi.sesudah, modal: m, label: 'Retur ke ' + ((selS.selectedOptions[0] || {}).textContent || 'PBF') })
             .then(function (res) {
               if (res.stok) Katalog.tambal(res.stok);
               m.tutup(); Toast.sukses('Retur ' + res.kode + ' tersimpan · ' + Fmt.rp(res.nilai) + (res.potongFaktur ? ' (memotong tagihan faktur)' : '') + '.');
@@ -158,7 +158,7 @@
       '<button class="btn garis-p" id="rtBaru">' + ik('truck', 's') + 'Retur ke PBF</button></div><div id="rtIsi"><div class="kerangka" style="height:200px"></div></div>';
     function muat() {
       var isi = $('#rtIsi', w);
-      if (navigator.onLine === false && !Data.punya('retur.list', { dari: s.dari, sampai: s.sampai, jenis: s.jenis })) { isi.innerHTML = '<div class="kosong">' + ik('cloud-off') + 'Riwayat retur perlu koneksi internet.</div>'; return; }
+      if (navigator.onLine === false && !Data.ada('retur.list', { dari: s.dari, sampai: s.sampai, jenis: s.jenis })) { isi.innerHTML = '<div class="kosong">' + ik('cloud-off') + 'Riwayat retur perlu koneksi internet.</div>'; return; }
       Q('retur.list', { dari: s.dari, sampai: s.sampai, jenis: s.jenis }).then(function (d) {
         if (ctx.basi()) return;
         isi.innerHTML = '<div class="stat-mini" style="margin:4px 0 14px"><div><small>Retur dari pelanggan</small><b>' + d.ringkas.jual.n + ' · ' + Fmt.rp(d.ringkas.jual.nilai) + '</b></div><div><small>Retur ke PBF</small><b>' + d.ringkas.beli.n + ' · ' + Fmt.rp(d.ringkas.beli.nilai) + '</b></div></div>' +

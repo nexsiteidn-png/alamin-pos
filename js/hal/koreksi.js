@@ -6,12 +6,14 @@
 var KoreksiStok = (function () {
   var CARA = [['jadikan', 'Ganti jadi', 'Isi jumlah barang yang benar-benar ada sekarang.'], ['tambah', 'Tambah', 'Isi berapa yang ditambahkan ke stok.'], ['kurangi', 'Kurangi', 'Isi berapa yang dikurangkan dari stok.']];
   var ALASAN = ['Salah input / salah hitung', 'Barang rusak / pecah', 'Barang hilang', 'Barang ditemukan / lebih', 'Dipakai sendiri', 'Lainnya'];     // sama dengan CC.KOREKSI_ALASAN di server
-  function pesan(er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.7. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; }
+  function pesan(er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.10. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; }
   function naik(p) { return p.satuan.slice().sort(function (a, b) { return a[1] - b[1]; }); }      // terkecil → terbesar
   function batchAda(pid) { return Katalog.batch(pid).filter(function (b) { return b.id.indexOf('lokal-') !== 0 && b.sisa > 0; }); }
 
-  function buka(pid) {
-    var S = { pid: pid || '', batch: '', cara: 'jadikan', isi: {}, tambahSat: false, sistem: 0 };
+  // ulang: kiriman yang ditolak server → isiannya ditampilkan lagi
+  function buka(pid, ulang) {
+    var S = { pid: pid || '', batch: '', cara: 'jadikan', isi: {}, tambahSat: false, sistem: 0 }, u = ulang && ulang.payload;
+    if (u) { S.batch = u.batch_id || 'baru'; S.cara = u.cara; S.caraDipilih = true; (u.jumlah || []).forEach(function (j) { S.isi[j[0]] = j[1]; }); S.alasan = u.alasan; S.cat = u.catatan; S.nb = u.no_batch || ''; S.ed = u.ed || ''; S.lok = u.lokasi || 'etalase'; }
     Modal.buka({
       judul: 'Koreksi stok', laci: true, lebar: true, isi: '<div id="ksIsi" class="kor"></div>',
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="ksSimpan" disabled>' + ik('check', 's') + 'Simpan koreksi</button>',
@@ -105,8 +107,11 @@ var KoreksiStok = (function () {
           var h = hitung(), p = p_(); if (!h || btn.disabled) return;
           var kirim = { produk_id: p.id, batch_id: h.b ? h.b.id : '', cara: h.cara, sistem: h.b ? h.b.sisa : '', alasan: S.alasan, catatan: S.cat || '', jumlah: Object.keys(S.isi).map(function (k) { return [k, +S.isi[k]]; }) };
           if (!h.b) { kirim.no_batch = S.nb || ''; kirim.ed = S.ed || ''; kirim.lokasi = S.lok || 'etalase'; }
-          S.mengirim = true; Form.sibuk(btn, true);
-          Antrean.kirim('stok.koreksi', kirim, { sesudah: Barang.sesudah(), label: 'Koreksi stok · ' + p.nama }).then(function (res) {
+          S.mengirim = true; Form.sibuk(btn, true); if (ulang) Antrean.buang(ulang.id);
+          // v1.15.0: jendela langsung tertutup, angkanya langsung berubah, pengirimannya di latar
+          var latar = navigator.onLine !== false && Antrean.bisaAntre('stok.koreksi'); if (latar) m.tutup();
+          Antrean.kirim('stok.koreksi', kirim, { sesudah: Barang.sesudah(), label: 'Koreksi stok · ' + p.nama, latar: latar, pesanOk: function (d) { return 'Stok ' + p.nama + ' sekarang ' + Barang.rincian(p, d.stok) + '.'; } }).then(function (res) {
+            if (res.latar) return;
             if (res.antre) { m.tutup(); Toast.sukses('Koreksi disimpan di perangkat. Terkirim otomatis saat online.'); return; }
             Katalog.terimaSesudah(res); m.tutup();
             Toast.sukses('Stok ' + p.nama + ' sekarang ' + Barang.rincian(p, res.data.stok) + '.');
@@ -115,7 +120,8 @@ var KoreksiStok = (function () {
             if (er.fields && er.fields.sistem) { Katalog.tab = null; Katalog.sinkron(true).then(function () { simpanIsian(); gambar(); }); }      // stok berubah di perangkat lain: tampilkan angka terbaru
           });
         };
-        if (S.pid) pilih(S.pid); else gambar();
+        if (S.pid && !u) pilih(S.pid); else gambar();
+        if (u) Toast.info('Stoknya sudah berubah sejak diisi. Periksa angkanya, lalu simpan lagi.');
       }
     });
   }
