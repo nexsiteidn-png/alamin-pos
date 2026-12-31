@@ -184,7 +184,7 @@ var Katalog = {
   EFEK: {
     'produk.simpan': function (k, p) { if ((p.id || p.id_baru) && p.satuan && p.satuan.length) k.gantiProduk_(k.rupaProduk(p)); },
     'produk.massal': function (k, p) {
-      var u = p.ubah || {}, d = {}; if (u.rak !== undefined) d.rak = k.rakRapi(u.rak); if (u.kategori_id !== undefined) d.kat = u.kategori_id; if (u.golongan !== undefined) d.gol = u.golongan; if (u.pbf_id !== undefined) d.pbf = u.pbf_id; if (u.aktif !== undefined) d.aktif = u.aktif;
+      var u = p.ubah || {}, d = {}; if (u.rak !== undefined) d.rak = k.rakRapi(u.rak); if (u.kategori_id !== undefined) d.kat = u.kategori_id; if (u.golongan !== undefined) d.gol = u.golongan; if (u.pbf_id !== undefined) d.pbf = u.pbf_id; if (u.aktif !== undefined) d.aktif = u.aktif; if (u.zat_aktif !== undefined) d.zat = String(u.zat_aktif).trim();
       var h = {}; (p.ids || []).forEach(function (id) { h[id] = 1; });
       k.L = k.L.map(function (x) { return h[x.id] ? (k.P[x.id] = Object.assign({}, x, d)) : x; }); k.idxCari = k.idxCari.map(function (x) { return h[x[0].id] ? [k.P[x[0].id], k.kataCari_(k.P[x[0].id])] : x; });
     },
@@ -329,7 +329,7 @@ var Antrean = {
   },
   /* Kiriman yang ditolak bisa dibuka lagi di formulirnya, lengkap dengan isian semula */
   BAIKI: { 'stok.masuk': function (it) { Barang.formInputStok(null, { ulang: it, faktur: !!it.payload.faktur }); }, 'produk.simpan': function (it) { Barang.formProduk(Katalog.produk(it.payload.id), { ulang: it }); }, 'stok.koreksi': function (it) { Barang.koreksi(it.payload.produk_id, it); } },
-  perbaiki: function (id) { var it = this.daftar.filter(function (x) { return x.id === id; })[0]; if (it && this.BAIKI[it.aksi]) Skrip.muat('js/hal/barang.js').then(function () { Antrean.BAIKI[it.aksi](it); }); },
+  perbaiki: function (id) { var it = this.daftar.filter(function (x) { return x.id === id; })[0]; if (it && this.BAIKI[it.aksi]) Promise.all([Skrip.muat('js/hal/barang.js'), Skrip.muat('js/hal/kandungan.js')]).then(function () { Antrean.BAIKI[it.aksi](it); }); },
   ditolak: function (it) {
     var self = this; if (!this.BAIKI[it.aksi] || Modal.tumpuk.length) { Toast.galat(it.label + ' ditolak: ' + it.pesan); return; }
     Modal.konfirmasi({ judul: 'Belum tersimpan', pesan: it.label + ' ditolak server: ' + it.pesan + ' Isian Anda masih ada dan bisa dibetulkan.', ya: 'Perbaiki', tidak: 'Nanti' }).then(function (ya) { if (ya) self.perbaiki(it.id); });

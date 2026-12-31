@@ -263,6 +263,7 @@ CC.daftar('produk.massal', {
     }
     if (u.golongan !== undefined) { var g = CC.GOLONGAN.filter(function (x) { return x[0] === u.golongan; })[0]; if (!g) throw CC.galat('VALIDATION', 'Golongan tidak dikenal.'); d.golongan = g[0]; d.wajib_resep = g[2]; ket.push('golongan ' + g[1]); }
     if (u.pbf_id !== undefined) { if (u.pbf_id && !db.get('Supplier', u.pbf_id)) throw CC.galat('VALIDATION', 'PBF tidak ditemukan.'); d.pbf_id = u.pbf_id || ''; ket.push('PBF ' + (u.pbf_id ? db.get('Supplier', u.pbf_id).nama : 'dikosongkan')); }
+    if (u.zat_aktif !== undefined) { d.zat_aktif = CC.teks(u.zat_aktif, 160); ket.push('kandungan ' + (d.zat_aktif || 'dikosongkan')); }                     // v1.16.0
     if (u.aktif !== undefined) { d.aktif = CC.bool(u.aktif); ket.push(d.aktif ? 'diaktifkan' : 'dinonaktifkan'); }
     if (!ket.length) throw CC.galat('VALIDATION', 'Pilih apa yang mau diubah.');
     ids.forEach(function (id) { if (!db.get('Produk', id)) throw CC.galat('NOT_FOUND', 'Ada produk yang tidak ditemukan. Muat ulang data lalu coba lagi.'); });

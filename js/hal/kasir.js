@@ -125,6 +125,13 @@ var Kasir = (function () {
 
   K.tambah = function (p, si) {
     var c = K.cart, s = p.satuan[si == null ? satuanUtama(p) : si] || [p.dasar, 1, p.harga, ''];
+    // v1.16.0: stoknya kosong → tawarkan obat lain yang kandungannya sama persis
+    if (Barang.stokJual(p) <= 0 && !c.izinMinus[p.id]) {
+      var gt = Kandungan.cari(p), ada = gt.sama.length || gt.cek.length;
+      if (s[2] > 0 || ada) return new Promise(function (ok) {
+        Kandungan.jendela(p, { pilih: function (q) { ok(K.tambah(q)); }, tetap: s[2] > 0 ? function () { c.izinMinus[p.id] = true; ok(K.tambah(p, si)); } : null, batal: ok });
+      });
+    }
     if (!(s[2] > 0)) { Toast.galat(p.nama + ' belum ada harga jualnya.' + (Sesi.me && Sesi.me.peran === 'owner' ? ' Isi dulu di Library.' : ' Minta Owner mengisinya dulu.')); return Promise.resolve(); }
     var sisa = Barang.stokJual(p) - qtyDasar(c, p.id);
     var lanjut = sisa >= s[1] || c.izinMinus[p.id] ? Promise.resolve(true) : Modal.konfirmasi({
@@ -212,8 +219,8 @@ var Kasir = (function () {
       (window.BarcodeDetector ? '<button class="btn ikon" data-k="kamera" title="Scan dengan kamera">' + ik('camera') + '</button>' : '') +
       '<div class="ks-alat-hp"><button class="btn ikon" data-k="fav" title="Favorit">' + ik('star') + '</button><button class="btn ikon" data-k="library" title="Library">' + ik('book-open') + '</button>' +
       '<button class="btn ikon" data-k="custom" title="Custom">' + ik('calculator') + '</button><button class="btn ikon" data-k="menu" title="Menu">' + ik('menu') + '</button></div></div>' +
-      '<div class="ubin-baris ks-kat">' + ubin('', 'AI', 'Semua Item', '#1F2937') + ubin('_diskon', 'Rp', 'Diskon', '#F97316') + ubin('_fav', '★', 'Favorit', '#D97706') +
-      kat.filter(function (k) { return k.aktif && !k.otomatis; }).map(function (k) { return ubin(k.id, k.inisial, k.nama, k.warna); }).join('') + '</div>' +
+      '<div class="ubin-baris ks-kat">' + ubin({ id: '_semua', nama: 'Semua Item' }) + ubin({ id: '_diskon', nama: 'Diskon' }) + ubin({ id: '_fav', nama: 'Favorit' }) +
+      kat.filter(function (k) { return k.aktif && !k.otomatis; }).map(ubin).join('') + '</div>' +
       '<div class="ks-grid-wadah" id="ksGridW"><div id="ksGrid"></div></div>' +
       '<nav class="ks-navbawah"><button data-k="menu">' + ik('menu') + '<span>Menu</span><i class="lencana-titik" id="ksLencana"></i></button><button data-k="fav">' + ik('star') + '<span>Favorit</span></button>' +
       '<button data-k="library">' + ik('book-open') + '<span>Library</span></button><button data-k="custom">' + ik('calculator') + '<span>Custom</span></button></nav>' +
@@ -231,7 +238,7 @@ var Kasir = (function () {
     gambarKat(); gambarGrid(); gambarTagihan(); gambarBarHp();
     ctx.nanti(function () { aturTinggi(); if (window.matchMedia('(min-width: 1024px)').matches && !Modal.tumpuk.length) cari.focus({ preventScroll: true }); });
   }
-  function ubin(id, ins, nama, warna) { return '<button class="ubin" data-kat="' + esc(id) + '">' + Barang.ubinKat({ id: id || '_semua', nama: nama }, true) + '<b>' + esc(nama) + '</b></button>'; }
+  function ubin(k) { return '<button class="ubin" data-kat="' + esc(k.id === '_semua' ? '' : k.id) + '">' + Barang.ubinKat(k, true) + '<b>' + esc(k.nama) + '</b></button>'; }
   function gambarKat() { $$('[data-kat]', K.root).forEach(function (b) { b.classList.toggle('aktif', b.dataset.kat === K.kat); }); }
   function aturTinggi() {
     if (!K.root || !document.body.contains(K.root)) return;
@@ -261,10 +268,11 @@ var Kasir = (function () {
   }
   function kartuProduk(p) {
     var jual = Barang.stokJual(p), h = Barang.hargaUtama(p), isi = (p.satuan[satuanUtama(p)] || [0, 1])[1] || 1, n = kartuProduk.M[p.id] || 0;
-    var nUtama = Math.floor(jual / isi), badge = jual <= 0 ? '<span class="ks-st habis">Habis</span>' : jual <= p.min ? '<span class="ks-st sedikit">Sisa ' + Fmt.angka(nUtama) + '</span>' : '<span class="ks-st">Stok ' + Fmt.angka(nUtama) + '</span>';
+    var nG = jual <= 0 ? Kandungan.jumlah(p) : 0, ganti = nG ? '<span class="kd-ada">' + ik('pill', 's') + nG + ' pengganti</span>' : '';
+    var nUtama = Math.floor(jual / isi), badge = jual <= 0 ? '' : jual <= p.min ? '<span class="ks-st sedikit">Sisa ' + Fmt.angka(nUtama) + '</span>' : '<span class="ks-st">Stok ' + Fmt.angka(nUtama) + '</span>';
     return '<button class="ks-p' + (jual <= 0 || Barang.tanpaHarga(p) ? ' habis' : '') + '" data-pid="' + esc(p.id) + '"><span class="ks-p-foto">' + Barang.fotoKartu(p, 'ks-foto', jual <= 0) + badge +
       (CC.perluResep(p.resep, p.gol) ? '<span class="ks-resep">' + (Barang.khusus(p.gol) ? 'Khusus' : 'Wajib Resep') + '</span>' : '') + (n ? '<span class="ks-n">' + n + '</span>' : '') + '</span>' +
-      '<span class="ks-p-nama">' + esc(p.nama) + '</span><span class="ks-p-harga">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</span></button>';
+      '<span class="ks-p-nama">' + esc(p.nama) + '</span><span class="ks-p-harga">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</span>' + ganti + '</button>';
   }
   function gambarGrid() {
     var g = K.root && $('#ksGrid', K.root); if (!g) return; K.urutan = Katalog.urutan;
@@ -752,7 +760,7 @@ var Kasir = (function () {
       isi: '<div class="split-jumlah"><span>Jumlah yang dipisah</span><b id="spTotal">Rp 0</b></div><div class="mini redup tebal" style="margin:16px 0 6px">ITEM YANG DIPISAH</div><div class="split-grup">' + esc(c.tipe) + '</div>' +
         c.baris.map(function (b) {
           var p = b.pid ? Katalog.produk(b.pid) : null;
-          return '<div class="split-i" data-sk="' + esc(b.k) + '">' + (p ? Barang.foto(p, 'foto-mini') : '<span class="foto-mini foto-kosong">' + ik('calculator', 's') + '</span>') + '<span class="tengah"><b class="kecil">' + esc(b.nama) + ' (' + esc(b.satuan) + ')</b><small>' + Fmt.rp(b.harga) + ' · dari ' + Fmt.angka(b.qty) + '</small></span>' +
+          return '<div class="split-i" data-sk="' + esc(b.k) + '">' + (p ? Barang.foto(p, 'foto-mini') : '<span class="foto-mini foto-ikon">' + ik('calculator', 's') + '</span>') + '<span class="tengah"><b class="kecil">' + esc(b.nama) + ' (' + esc(b.satuan) + ')</b><small>' + Fmt.rp(b.harga) + ' · dari ' + Fmt.angka(b.qty) + '</small></span>' +
             '<div class="stepper"><button type="button" data-sq="-1">' + ik('minus', 's') + '</button><span data-sn>1</span><button type="button" data-sq="1">' + ik('plus', 's') + '</button></div><button type="button" class="split-cek" data-sc aria-label="Pilih">' + ik('check', 's') + '</button></div>';
         }).join('') + '<div id="spRinci"></div>',
       kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="spOk" disabled>' + ik('split', 's') + 'Split</button>',

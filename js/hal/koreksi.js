@@ -6,7 +6,7 @@
 var KoreksiStok = (function () {
   var CARA = [['jadikan', 'Ganti jadi', 'Isi jumlah barang yang benar-benar ada sekarang.'], ['tambah', 'Tambah', 'Isi berapa yang ditambahkan ke stok.'], ['kurangi', 'Kurangi', 'Isi berapa yang dikurangkan dari stok.']];
   var ALASAN = ['Salah input / salah hitung', 'Barang rusak / pecah', 'Barang hilang', 'Barang ditemukan / lebih', 'Dipakai sendiri', 'Lainnya'];     // sama dengan CC.KOREKSI_ALASAN di server
-  function pesan(er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.10. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; }
+  function pesan(er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.11. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; }
   function naik(p) { return p.satuan.slice().sort(function (a, b) { return a[1] - b[1]; }); }      // terkecil → terbesar
   function batchAda(pid) { return Katalog.batch(pid).filter(function (b) { return b.id.indexOf('lokal-') !== 0 && b.sisa > 0; }); }
 
