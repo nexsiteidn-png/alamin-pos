@@ -63,9 +63,22 @@ var App = {
     var kerja = function () {
       var nanti = [];                                                 // v1.15.0: halaman utama semua menu dulu, baru tab & laporan lainnya
       menu.reduce(function (p, m) { return p.then(function (L) { return Router.siapkan(m.id).then(function (d) { if (d && d.muatLuring) nanti = nanti.concat(d.muatLuring()); return L.concat(d && d.muat ? d.muat({}) : []); }, function () { return L; }); }); }, Promise.resolve([]))
-        .then(function (L) { if (Sesi.uid === uid) return Data.prefetch(Sesi.me.peran === 'owner' ? L.concat([['pengaturan.get', {}]], nanti, [ ['pengguna.list', {}], ['penyesuaian.list', {}], ['niaga.setelan', {}], ['cadangan.info', {}], ['notif.info', {}]]) : L.concat(nanti)); }).then(function () { if (Sesi.uid === uid) return Data.prefetch(App.rinci()); }).then(function () { return Router.siapkan('pengaturan'); }).then(function () { if (Sesi.uid === uid) return Push.siapkan(); }).catch(function () { });
+        .then(function (L) { if (Sesi.uid === uid) return Data.prefetch(Sesi.me.peran === 'owner' ? L.concat([['pengaturan.get', {}]], nanti, [ ['pengguna.list', {}], ['penyesuaian.list', {}], ['niaga.setelan', {}], ['cadangan.info', {}], ['notif.info', {}]]) : L.concat(nanti)); }).then(function () { if (Sesi.uid === uid) return Data.prefetch(App.rinci()); }).then(function () { if (window.Kandungan && Katalog.siap) Kandungan.siap(); return Router.siapkan('pengaturan'); }).then(function () { if (Sesi.uid === uid) return Push.siapkan(); }).then(function () { if (Sesi.uid === uid) return App.siapkanFoto(); }).catch(function () { });
     };
     setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(kerja, { timeout: 3000 }); else kerja(); }, 1200);
+  },
+  /* v1.17.0: foto obat yang tampil paling awal di Kasir diunduh lebih dulu (dua-dua, saat senggang), jadi tidak muncul satu per satu.
+   * Dilewati bila hemat data, memakai data seluler/jaringan lambat, atau ruang simpan perangkat mulai penuh. */
+  siapkanFoto: function () {
+    var j = navigator.connection || {}, sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (!sw || !window.caches || !Katalog.siap || navigator.onLine === false || j.saveData || j.type === 'cellular' || /2g|3g/.test(j.effectiveType || '')) return;
+    var ruang = navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(function () { return {}; }) : Promise.resolve({});
+    return Promise.all([ruang, caches.open('alamin-foto').then(function (c) { return c.keys(); })]).then(function (h) {
+      if (h[0].quota && h[0].usage / h[0].quota > .3) return; var ada = {}; h[1].forEach(function (r) { ada[r.url] = 1; });
+      var L = Katalog.L.filter(function (p) { return p.aktif && /^https:/.test(p.foto || ''); }).slice(0, 180).map(function (p) { return p.foto; }).filter(function (u) { return !ada[u]; }), gagal = 0;
+      var satu = function () { if (!L.length || gagal > 5 || document.hidden || navigator.onLine === false) return Promise.resolve(); var u = L.shift(); return new Promise(function (ok) { var i = new Image(); i.onload = ok; i.onerror = function () { gagal++; ok(); }; i.src = u; }).then(satu); };
+      return Promise.all([satu(), satu()]);
+    });
   },
   keLogin: function () {
     Sinyal.henti(); Router.lupakan(); Shell.terpasang = false; Router.kini = null; HST = {};

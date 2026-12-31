@@ -56,6 +56,18 @@ function naikTurun(p, kebalik) {
   return '<span class="naik ' + (datar ? 'datar' : baik ? '' : 'turun') + '">' + ik(datar ? 'minus' : naik ? 'trending-up' : 'trending-down', 's') + Fmt.persen(p) + '</span>';
 }
 
+/* v1.17.0: daftar yang punya dua bentuk (tabel di laptop, kartu di HP) sekarang hanya dibuat satu, sesuai lebar layar. Dulu dua-duanya dibuat lalu satu disembunyikan.
+ * Layar diputar atau jendela diubah lebarnya → bentuknya diganti saat itu juga. */
+var Rupa = {
+  mq: window.matchMedia ? matchMedia('(max-width: 767px)') : { matches: false }, n: 0, R: {},
+  html: function (tabel, kartu) {
+    var id = ++Rupa.n, K = Object.keys(Rupa.R); Rupa.R[id] = [tabel, kartu]; if (K.length > 30) delete Rupa.R[K[0]];
+    return '<div class="rupa" data-rupa="' + id + '">' + (Rupa.mq.matches ? kartu : tabel)() + '</div>';
+  },
+  ganti: function () { Router.lupakan(); $$('[data-rupa]').forEach(function (e) { var x = Rupa.R[e.dataset.rupa]; if (x) e.innerHTML = x[Rupa.mq.matches ? 1 : 0](); }); }
+};
+if (Rupa.mq.addEventListener) Rupa.mq.addEventListener('change', Rupa.ganti); else if (Rupa.mq.addListener) Rupa.mq.addListener(Rupa.ganti);
+
 /* ---------- Pemberitahuan mengambang di tengah layar (v1.7.0) ----------
  * Kartu kecil di tengah; area di sekitarnya tetap bisa disentuh. Hilang sendiri, atau begitu layar disentuh lagi. */
 var Toast = {
@@ -91,17 +103,21 @@ var Modal = {
       md.style.width = w + 'px'; md.style.left = x + 'px'; md.style.top = (r.bottom + 10) + 'px'; md.style.maxHeight = Math.max(180, window.innerHeight - r.bottom - 26) + 'px'; md.style.setProperty('--panah', (r.left + r.width / 2 - x) + 'px');
     };
     if (letak) { letak(); window.addEventListener('resize', letak); }
-    var fokusLama = document.activeElement;
+    var fokusLama = document.activeElement, hapus = 0;
     var tutup = function () {
-      if (!lapis.parentNode) return;
+      if (!lapis.parentNode || Modal.tumpuk.indexOf(api) < 0) return;
       if (letak) window.removeEventListener('resize', letak);
       lapis.classList.remove('buka'); Modal.tumpuk = Modal.tumpuk.filter(function (x) { return x !== api; });
-      setTimeout(function () { lapis.remove(); }, 230);
+      hapus = setTimeout(function () { lapis.remove(); }, 230);
       if (o.saatTutup) o.saatTutup();
       if (!Modal.tumpuk.length && window.Router && Router.tertunda) { Router.tertunda = false; Router.segarkanDiam(); }      // data berubah selama jendela terbuka
       if (fokusLama && fokusLama.focus) try { fokusLama.focus(); } catch (e) { }
     };
-    var api = { el: lapis, tutup: tutup };
+    var api = { el: lapis, tutup: tutup,
+      lagi: function () {                                             // v1.17.0: jendela yang sama dibuka lagi, isiannya masih ada (kiriman latar yang ditolak server)
+        clearTimeout(hapus); if (Modal.tumpuk.indexOf(api) < 0) Modal.tumpuk.push(api); if (!lapis.parentNode) document.body.appendChild(lapis);
+        $$('button[data-asli]', lapis).forEach(function (b) { if (b.disabled) Form.sibuk(b, false); }); requestAnimationFrame(function () { lapis.classList.add('buka'); });
+      } };
     lapis.addEventListener('mousedown', function (e) { if (e.target === lapis) tutup(); });
     lapis.addEventListener('click', function (e) { if (e.target.closest('[data-tutup]')) tutup(); });
     Modal.tumpuk.push(api);

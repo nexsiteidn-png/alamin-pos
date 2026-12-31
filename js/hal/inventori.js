@@ -86,7 +86,7 @@
     $$('[data-selesai]', el).forEach(function (b) {
       b.onclick = function () {
         if (!Barang.online('stok.laporSelesai')) return; Form.sibuk(b, true, '');
-        Antrean.tulis('stok.laporSelesai', { id: b.dataset.selesai }, { label: 'Laporan stok selesai', antre: function () { var k = b.closest('.daftar-i') || b; k.remove(); }, sesudah: [['stok.laporList', {}], ['auth.boot', {}]], lengkap: true }).then(function (res) {
+        Antrean.tulis('stok.laporSelesai', { id: b.dataset.selesai }, { label: 'Laporan stok selesai', latar: true, pesanOk: function () { return 'Laporan ditandai selesai.'; }, setelah: function () { Shell.segarkanLencana(); }, antre: function () { var k = b.closest('.daftar-i') || b; k.remove(); }, sesudah: [['stok.laporList', {}], ['auth.boot', {}]], lengkap: true }).then(function (res) {
           var bt = res.sesudah && res.sesudah[1]; if (bt && bt.ok) { Sesi.terapkanBoot(bt.data); Shell.gambarMenu(); }
           gambarLaporan(ctx, res.sesudah[0].data); Toast.sukses('Laporan ditandai selesai.');
         }).catch(function (er) { Form.sibuk(b, false); Toast.galat(er.message); });
@@ -122,21 +122,20 @@
       var hal = Math.max(1, Math.ceil(daftar.length / PER)); s.hal = lembar(s.hal, hal);
       var tampil = daftar.slice((s.hal - 1) * PER, s.hal * PER), t = $('#tblInv', w);
       if (!daftar.length) { t.innerHTML = '<div class="kosong">' + ik('package') + 'Tidak ada produk pada filter ini.</div>'; return; }
-      t.innerHTML = '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel"><thead><tr><th style="min-width:200px">Produk</th><th>Batch terdekat · rak</th><th>Stok (setara)</th><th class="num">HPP</th><th class="num">Harga jual</th><th>Kedaluwarsa & status</th>' + (PBF ? '<th>Sumber PBF</th>' : '') + '</tr></thead><tbody>' +
+      t.innerHTML = Rupa.html(function () { return '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel"><thead><tr><th style="min-width:200px">Produk</th><th>Batch terdekat · rak</th><th>Stok (setara)</th><th class="num">HPP</th><th class="num">Harga jual</th><th>Kedaluwarsa & status</th>' + (PBF ? '<th>Sumber PBF</th>' : '') + '</tr></thead><tbody>' +
         tampil.map(function (p) {
           var b = Barang.edTerdekat(p), stt = Barang.status(p), h = Barang.hargaUtama(p), isiH = (p.satuan.filter(function (x) { return x[0] === h.satuan; })[0] || [0, 1])[1];
           return '<tr data-detail="' + esc(p.id) + '" style="cursor:pointer"><td><div style="display:flex;gap:10px;align-items:center">' + Barang.foto(p) + '<div style="min-width:0"><b>' + esc(p.nama) + '</b><div class="mini redup">' + esc(p.zat || '') + '</div><div class="mini kat-mini"><i class="titik" style="color:' + esc((Katalog.K[p.kat] || {}).warna || '#999') + '"></i>' + esc((Katalog.K[p.kat] || {}).nama || '') + '</div></div></div></td>' +
             '<td class="kecil" style="white-space:nowrap">' + (b ? esc(b.no) : '<span class="redup">—</span>') + '<div class="mini redup">Rak ' + esc(p.rak || '—') + '</div></td>' +
             '<td>' + Barang.kotakSetara(p, p.stok) + '</td><td class="num kecil redup">' + (p.hpp > 0 ? Fmt.rp(p.hpp * isiH) + '<div class="mini">/' + esc(h.satuan) + '</div>' : '—') + '</td><td class="num">' + (h.harga > 0 ? '<b>' + Fmt.rp(h.harga) + '</b><div class="mini redup">/' + esc(h.satuan) + '</div>' : rp(0, 'Belum ada')) + '</td>' +
             '<td><span class="chip ' + stt.kelas + '">' + ik(stt.ikon, 's') + esc(stt.label) + '</span>' + (bKor ? '<br><button class="btn kecil" style="margin-top:6px" data-aksi="koreksi" data-pid="' + esc(p.id) + '" title="Betulkan stok barang ini">' + ik('pencil', 's') + 'Koreksi stok</button>' : '') + '</td>' + (PBF ? '<td class="kecil">' + selPbf(p) + '</td>' : '') + '</tr>';
-        }).join('') + '</tbody></table></div>' +
-        '<div class="kartu-hp">' + tampil.map(function (p) {
+        }).join('') + '</tbody></table></div>'; }, function () { return '<div class="kartu-hp">' + tampil.map(function (p) {
           var b = Barang.edTerdekat(p), stt = Barang.status(p), h = Barang.hargaUtama(p), isiH = (p.satuan.filter(function (x) { return x[0] === h.satuan; })[0] || [0, 1])[1];
           return '<div class="kp-hp" data-detail="' + esc(p.id) + '"><div class="kp-hp-atas">' + Barang.foto(p, 'foto-sedang') + '<div style="min-width:0;flex:1"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(p.nama) + '</b><span class="chip ' + stt.kelas + '" style="height:22px;flex:none">' + esc(stt.kode === 'aman' ? 'Aman' : stt.label.split(' · ')[0]) + '</span></div>' +
             '<div class="mini redup">' + esc(p.zat || '') + '</div><div class="mini redup" style="margin-top:4px">' + (b ? ik('scan-barcode', 's') + ' ' + esc(b.no) + ' · ' : '') + ik('layers', 's') + ' Rak ' + esc(p.rak || '—') + '</div>' +
             (b && b.ed ? '<div class="mini" style="margin-top:2px">' + ik('calendar', 's') + ' ED ' + Fmt.tgl(b.ed) + '</div>' : '') + '</div></div>' + (PBF ? '<div class="pbf-hp mini"><span class="redup">PBF</span>' + selPbf(p, true) + '</div>' : '') + Barang.kotakSetara(p, p.stok) +
             '<div class="kp-hp-bawah"><div><small class="redup">Harga jual</small><b>' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small class="redup"> /' + esc(h.satuan) + '</small>' : rp(0, 'Belum ada harga')) + '</b>' + (p.hpp > 0 ? '<small class="redup">HPP ' + Fmt.rp(p.hpp * isiH) + '</small>' : '') + '</div>' + (bKor ? '<button class="btn kecil" data-aksi="koreksi" data-pid="' + esc(p.id) + '">' + ik('pencil', 's') + 'Koreksi stok</button>' : ik('chevron-right')) + '</div></div>';
-        }).join('') + '</div>' +
+        }).join('') + '</div>'; }) +
         penomoran(s.hal, hal, PER, daftar.length, 'produk');
     }
     gambar();

@@ -54,16 +54,15 @@
       function gambar() {
         var rows = L.sp.filter(function (r) { return !s.jenis || r.jenis === s.jenis; }), t = $('#spTabel', w);
         if (!rows.length) { t.innerHTML = '<div class="kosong">' + ik('file-signature') + (s.status === 'aktif' ? 'Belum ada Surat Pesanan yang berjalan. Tekan <b>+ Surat Pesanan</b> untuk membuat.' : 'Tidak ada SP pada filter ini.') + '</div>'; return; }
-        t.innerHTML = '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel"><thead><tr><th>Nomor</th><th>Jenis</th><th>PBF tujuan</th><th class="num">Obat</th><th>Dibuat</th><th>Status</th></tr></thead><tbody>' +
+        t.innerHTML = Rupa.html(function () { return '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel"><thead><tr><th>Nomor</th><th>Jenis</th><th>PBF tujuan</th><th class="num">Obat</th><th>Dibuat</th><th>Status</th></tr></thead><tbody>' +
           rows.map(function (r) {
             return '<tr data-sp="' + esc(r.id) + '" style="cursor:pointer"><td class="kecil tebal">' + (r.nomor ? esc(r.nomor) : '<span class="redup">Belum bernomor</span>') + (r.tanggal ? '<div class="mini redup">' + Fmt.tgl(r.tanggal) + '</div>' : '') + '</td>' +
               '<td>' + chipJenis(r.jenis) + '</td><td class="kecil">' + esc(r.supplier) + '</td><td class="num kecil">' + r.item + '</td><td class="mini">' + Fmt.tgl(String(r.dibuat).slice(0, 10)) + '<br><span class="redup">' + esc(r.dibuat_oleh) + '</span></td><td>' + chipStatus(r) + '</td></tr>';
-          }).join('') + '</tbody></table></div>' +
-          '<div class="kartu-hp">' + rows.map(function (r) {
+          }).join('') + '</tbody></table></div>'; }, function () { return '<div class="kartu-hp">' + rows.map(function (r) {
             return '<div class="kp-hp" data-sp="' + esc(r.id) + '"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b class="kecil">' + (r.nomor ? esc(r.nomor) : 'Draf · belum bernomor') + '</b>' +
               '<div class="mini redup">' + esc(r.supplier) + '</div><div class="mini">' + r.item + ' obat · ' + Fmt.tgl(String(r.tanggal || r.dibuat).slice(0, 10)) + '</div></div>' +
               '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">' + chipJenis(r.jenis) + chipStatus(r) + '</div></div></div>';
-          }).join('') + '</div>';
+          }).join('') + '</div>'; });
       }
       gambar();
       $('#spF', w).onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; s.status = b.dataset.f; Router.tampilkan({ diam: true }); };

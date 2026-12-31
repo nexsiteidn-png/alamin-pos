@@ -261,7 +261,8 @@ CC.daftar('produk.massal', {
       if (!CC.katBawaan_(u.kategori_id) && !db.get('Kategori', u.kategori_id)) throw CC.galat('VALIDATION', 'Kategori tidak ditemukan.');
       d.kategori_id = CC.siapkanKategori_(u.kategori_id); ket.push('kategori ' + db.get('Kategori', d.kategori_id).nama);
     }
-    if (u.golongan !== undefined) { var g = CC.GOLONGAN.filter(function (x) { return x[0] === u.golongan; })[0]; if (!g) throw CC.galat('VALIDATION', 'Golongan tidak dikenal.'); d.golongan = g[0]; d.wajib_resep = g[2]; ket.push('golongan ' + g[1]); }
+    if (u.golongan !== undefined) { var g = CC.GOLONGAN.filter(function (x) { return x[0] === u.golongan; })[0]; if (!g) throw CC.galat('VALIDATION', 'Golongan tidak dikenal.'); d.golongan = g[0]; ket.push('golongan ' + g[1]);
+      if (u.wajib_resep !== 'tetap' || g[3] || !g[2]) d.wajib_resep = g[3] ? true : !g[2] ? false : u.wajib_resep === undefined ? g[2] : CC.bool(u.wajib_resep); }            // v1.17.0: 'tetap' = tanda resep tiap obat tidak diubah
     if (u.pbf_id !== undefined) { if (u.pbf_id && !db.get('Supplier', u.pbf_id)) throw CC.galat('VALIDATION', 'PBF tidak ditemukan.'); d.pbf_id = u.pbf_id || ''; ket.push('PBF ' + (u.pbf_id ? db.get('Supplier', u.pbf_id).nama : 'dikosongkan')); }
     if (u.zat_aktif !== undefined) { d.zat_aktif = CC.teks(u.zat_aktif, 160); ket.push('kandungan ' + (d.zat_aktif || 'dikosongkan')); }                     // v1.16.0
     if (u.aktif !== undefined) { d.aktif = CC.bool(u.aktif); ket.push(d.aktif ? 'diaktifkan' : 'dinonaktifkan'); }

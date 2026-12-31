@@ -140,6 +140,20 @@
     h.sama.sort(urut); h.cek.sort(function (a, b) { return urut(a[0], b[0]); });
     return h;
   };
+  /* v1.17.0: nama 3.000-an obat dibaca sedikit demi sedikit saat perangkat senggang, jadi Kasir terbuka tanpa menunggu.
+   * Selama belum selesai, tanda "pengganti" di kartu belum tampil; setelah selesai, fn dipanggil sekali. */
+  var antreSiap = null;
+  X.siap = function (fn) {
+    if (!Katalog.L || titip.size >= Katalog.L.length * .9) return true;
+    if (antreSiap) { if (fn) antreSiap.push(fn); return false; }
+    antreSiap = fn ? [fn] : []; var L = Katalog.L.slice(), i = 0;
+    (function kerja() {
+      var t0 = performance.now(); while (i < L.length && performance.now() - t0 < 7) { for (var k = 0; k < 10 && i < L.length; k++) X.lihat(L[i++]); }
+      if (i < L.length) { if (window.requestIdleCallback) requestIdleCallback(kerja, { timeout: 250 }); else setTimeout(kerja, 16); return; }
+      var F = antreSiap; antreSiap = null; F.forEach(function (f) { try { f(); } catch (e) { console.error(e); } });
+    })();
+    return false;
+  };
   X.jumlah = function (p) { return X.cari(p).sama.length; };
 
   /* ---------- Tampilan ---------- */

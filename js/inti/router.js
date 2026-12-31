@@ -29,7 +29,7 @@ var Router = {
   SKRIP: { dashboard: ['js/hal/grafik.js', 'js/hal/dashboard.js'], pengaturan: ['js/hal/pengaturan.js'], profil: ['js/hal/pengaturan.js'],
     library: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/library.js'], kasir: ['js/logika/hitung.js', 'js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/struk.js', 'js/hal/kasir.js'], inventori: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/retur.js', 'js/hal/mutasi.js', 'js/hal/lembar-opname.js', 'js/hal/inventori.js'], cekstok: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/mutasi.js', 'js/hal/lembar-opname.js', 'js/hal/cekstok.js'],
     riwayat: ['js/logika/hitung.js', 'js/hal/struk.js', 'js/hal/retur.js', 'js/hal/riwayat.js'], supplier: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/retur.js', 'js/hal/suratpesanan.js', 'js/hal/supplier.js'],
-    pelanggan: ['js/hal/pelanggan.js'], pengeluaran: ['js/hal/pengeluaran.js'], kas: ['js/hal/kas.js'], laporan: ['js/hal/grafik.js', 'js/hal/ekspor.js', 'js/hal/laporan.js'] },
+    pelanggan: ['js/hal/pelanggan.js'], pengeluaran: ['js/hal/pengeluaran.js'], kas: ['js/hal/grafik.js', 'js/hal/kas.js'], laporan: ['js/hal/grafik.js', 'js/hal/ekspor.js', 'js/hal/laporan.js'] },
   daftar: function (id, def) { Halaman[id] = def; },
   parse: function () {
     var h = location.hash.replace(/^#\/?/, ''), bagian = h.split('?'), jalur = bagian[0].split('/'), q = {};
@@ -42,7 +42,7 @@ var Router = {
   siapkan: function (id) {
     var m = Router.menuIzin(id);
     var skrip = m && !m.siap ? ['js/hal/segera.js'] : (Router.SKRIP[id] || ['js/hal/segera.js']);
-    return skrip.reduce(function (p, s) { return p.then(function () { return Skrip.muat(s); }); }, Promise.resolve())
+    return Promise.all(skrip.map(function (s) { return Skrip.muat(s, { urut: true }); }))                 // v1.17.0: diunduh bersamaan, dijalankan berurutan
       .then(function () { return m && !m.siap ? Halaman.segera : (Halaman[id] || Halaman.segera); });
   },
   tampilkan: function (o) {

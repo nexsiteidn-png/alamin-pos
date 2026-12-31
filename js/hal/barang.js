@@ -4,8 +4,6 @@
  * tampilan satuan, form produk, form input stok, detail produk, laporan stok.
  * ===================================================================== */
 var Barang = (function () {
-  var GOL = { 'Bebas': ['#16A34A', ''], 'Bebas Terbatas': ['#2563EB', ''], 'Keras': ['#DC2626', 'K'], 'Psikotropika': ['#DC2626', 'K'], 'Narkotika': ['#DC2626', '+'],
-    'Prekursor': ['#B91C1C', 'K'], 'OOT': ['#B91C1C', 'K'], 'Alkes': ['#0EA5E9', ''], 'Suplemen': ['#D97706', ''], 'Herbal': ['#15803D', ''], 'Lainnya': ['#6B7280', ''] };
   var KAT_TOMBOL = { _semua: ['AI', '#1F2937'], _diskon: ['Rp', '#F97316'], _fav: ['★', '#D97706'] }, warnaKat_ = null;
   function jarakWarna(a, b) { var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16), r = (x >> 16) - (y >> 16), g = (x >> 8 & 255) - (y >> 8 & 255), l = (x & 255) - (y & 255); return Math.sqrt(2 * r * r + 4 * g * g + 3 * l * l); }
   var KHUSUS = { Psikotropika: 1, Narkotika: 1, Prekursor: 1, OOT: 1 };
@@ -62,9 +60,11 @@ var Barang = (function () {
     tanpaHarga: function (p) { return !p.satuan.some(function (s) { return s[2] > 0; }); },       // v1.11.3: hasil impor yang harganya menyusul
     hargaUtama: function (p) { var s = p.satuan.length > 1 ? p.satuan[1] : p.satuan[0]; if (s && !(s[2] > 0)) s = p.satuan.filter(function (x) { return x[2] > 0; })[0] || s;    // v1.12.0: satuan yang harganya menyusul dilewati
       return s ? { satuan: s[0], harga: s[2] } : { satuan: p.dasar, harga: p.harga }; },
+    /* v1.17.0: lambang resmi golongan obat (lingkaran hijau, biru, merah berhuruf K, palang merah). Selain obat tidak punya lambang resmi → kosong. */
+    LAMBANG: { 'Bebas': ['bebas', 'Obat bebas'], 'Bebas Terbatas': ['terbatas', 'Obat bebas terbatas'], 'Keras': ['keras', 'Obat keras'], 'Psikotropika': ['keras', 'Psikotropika'], 'Narkotika': ['narkotika', 'Narkotika'], 'Prekursor': ['keras', 'Prekursor'], 'OOT': ['keras', 'Obat-obat tertentu'] },
+    lambangGol: function (gol, kelas) { var l = B.LAMBANG[gol]; return l ? '<i class="gl gl-' + l[0] + (kelas ? ' ' + kelas : '') + '" role="img" title="' + l[1] + '" aria-label="' + l[1] + '"></i>' : ''; },
     golBadge: function (gol, kecil) {
-      var g = GOL[gol] || GOL.Lainnya, adaLogo = ['Bebas', 'Bebas Terbatas', 'Keras', 'Psikotropika', 'Narkotika', 'Prekursor', 'OOT'].indexOf(gol) > -1;
-      return '<span class="gol' + (kecil ? ' kecil' : '') + '" title="' + esc(gol) + '">' + (adaLogo ? '<i style="background:' + g[0] + '">' + g[1] + '</i>' : '') + esc(gol) + '</span>';
+      return '<span class="gol' + (kecil ? ' kecil' : '') + '" title="' + esc(gol) + '">' + B.lambangGol(gol) + esc(gol) + '</span>';
     },
     /* v1.16.0: kategori = kotak warna + inisial (seperti semula), dan tiap kategori dijamin berbeda warna */
     WARNA_KAT: ['#0EA5E9', '#16A34A', '#7C3AED', '#F59E0B', '#DC2626', '#0D9488', '#DB2777', '#1D4ED8', '#92400E', '#64748B', '#65A30D', '#EA580C', '#A21CAF', '#164E63', '#9F1239', '#4D7C0F'],
@@ -91,7 +91,13 @@ var Barang = (function () {
     fotoKosong: function (kelas) { return '<span class="' + (kelas || 'foto-produk') + ' foto-kosong" title="Foto belum tersedia"><b>Foto belum tersedia</b></span>'; },
     foto: function (p, kelas) {
       if (!p.foto) return B.fotoKosong(kelas);
-      return '<img class="' + (kelas || 'foto-produk') + '" src="' + esc(fotoProduk(p.foto)) + '" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=Barang.fotoKosong(this.className)">';
+      return '<img class="' + (kelas || 'foto-produk') + '" src="' + esc(fotoProduk(p.foto)) + '" alt="" loading="lazy" decoding="async" onerror="Barang.fotoGagal(this)">';
+    },
+    /* v1.17.0: foto yang gagal dimuat dibuang dari simpanan perangkat lalu dicoba sekali lagi, supaya tidak terus-menerus kosong */
+    fotoGagal: function (img) {
+      var kosong = function () { if (img.parentNode) img.outerHTML = B.fotoKosong(img.className); };
+      if (img.dataset.ulang || navigator.onLine === false || !window.caches || !/^https:/.test(img.src)) return kosong();
+      img.dataset.ulang = 1; var u = img.src; caches.open('alamin-foto').then(function (c) { return c.delete(u); }).then(function () { return new Promise(function (ok) { setTimeout(ok, 600); }); }).then(function () { img.src = u; }, kosong);
     },
     chipED: function (b) { var lv = B.levelED(b && b.ed); if (lv.level === 'nonED') return '<span class="lv aman">Tanpa ED</span>'; return '<span class="lv ' + lv.kelas + '">' + ik(lv.level === 'kedaluwarsa' ? 'lock' : lv.level === 'aman' ? 'circle-check' : 'clock', 's') + (lv.level === 'aman' ? 'Aman' : lv.label) + ' · ' + Fmt.tgl(b.ed) + '</span>'; },
     kotakSetara: function (p, qty) { return '<div class="unit-box">' + B.setara(p, qty).map(function (u) { return '<span><b>' + Fmt.angka(u.n) + '</b>' + esc(u.satuan) + '</span>'; }).join('') + '</div>'; },
@@ -719,14 +725,14 @@ var Barang = (function () {
           Form.sibuk(btn, true);
           Antrean.tulis('produk.pbf', s.value === '+' ? { produk_id: p.id, nama_baru: nb.value.trim() } : { produk_id: p.id, supplier_id: s.value }, { sesudah: B.sesudah(), lengkap: true, modal: m, label: 'Sumber PBF ' + p.nama }).then(function (res) {
             if (res.data.supplier_id) HST.pbfAkhir = res.data.supplier_id; Katalog.terimaSesudah(res); m.tutup(); Toast.sukses(res.data.nama ? 'Sumber PBF ' + p.nama + ': ' + res.data.nama + '.' : 'Sumber PBF dikosongkan.');
-          }).catch(function (er) { Form.sibuk(btn, false); Toast.galat(/Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.11. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message); });
+          }).catch(function (er) { Form.sibuk(btn, false); Toast.galat(/Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.12. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message); });
         };
       }
     });
   };
 
   B.idBaru = function () { return 'c-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); };
-  B.pesanVersi = function (er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.11. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; };
+  B.pesanVersi = function (er) { return /Aksi tidak dikenal/.test(er.message) ? 'Server belum diperbarui ke V.0.12. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message; };
   /* ---------- Koreksi stok (v1.12.0): jendelanya dimuat saat dibutuhkan ---------- */
   B.koreksi = function (pid, ulang) { return Skrip.muat('js/hal/koreksi.js').then(function () { KoreksiStok.buka(pid, ulang); }).catch(function (er) { Toast.galat(er.message); }); };
 

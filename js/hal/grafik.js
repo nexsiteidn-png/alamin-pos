@@ -40,9 +40,10 @@ var Grafik = {
     return { svg: svg, w: w, h: tinggi, tip: tip };
   },
   sumbuY: function (g, x0, x1, y0, y1, sk, fmt) {
-    var s = '';
-    for (var v = 0; v <= sk.maks + 1e-9; v += sk.langkah) {
-      var y = y1 - (v / sk.maks) * (y1 - y0);
+    var s = '', m0 = sk.min || 0;
+    for (var v = m0; v <= sk.maks + 1e-9; v += sk.langkah) {
+      if (Math.abs(v) < sk.langkah / 1e6) v = 0;
+      var y = y1 - ((v - m0) / (sk.maks - m0)) * (y1 - y0);
       s += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + y + '" y2="' + y + '" stroke="var(--garis)" stroke-width="1"' + (v ? ' stroke-dasharray="3 4"' : '') + '/>' +
         '<text x="' + (x0 - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="var(--teks-2)">' + esc(fmt(v)) + '</text>';
     }
@@ -58,12 +59,13 @@ var Grafik = {
   garis: function (el, o) {
     // o: { label:[...], seri:[{nama, warna, nilai:[...], area:bool}], tinggi, fmtY, fmtTip, fmtX }
     var c = Grafik.siapkan(el, o.tinggi || 240), L = 56, R = 12, T = 12, B = 28, n = o.label.length;
-    var maks = 0; o.seri.forEach(function (s) { s.nilai.forEach(function (v) { if (v != null && v > maks) maks = v; }); });
-    var sk = Grafik.skalaRapi(maks * 1.05, 4), x = function (i) { return n === 1 ? (L + c.w - R) / 2 : L + i * (c.w - L - R) / (n - 1); };
-    var y = function (v) { return c.h - B - (v / sk.maks) * (c.h - T - B); };
+    var maks = 0, min = 0; o.seri.forEach(function (s) { s.nilai.forEach(function (v) { if (v != null && v > maks) maks = v; if (v != null && v < min) min = v; }); });
+    var sk = Grafik.skalaRapi((maks - min) * 1.05, 4); if (min < 0) { sk.min = -sk.langkah * Math.ceil(-min / sk.langkah); sk.maks = sk.langkah * Math.max(1, Math.ceil(maks * 1.05 / sk.langkah)); }       // v1.17.0: saldo bisa di bawah nol
+    var m0 = sk.min || 0, x = function (i) { return n === 1 ? (L + c.w - R) / 2 : L + i * (c.w - L - R) / (n - 1); };
+    var y = function (v) { return c.h - B - ((v - m0) / (sk.maks - m0)) * (c.h - T - B); };
     var s = Grafik.sumbuY(null, L, c.w - R, T, c.h - B, sk, o.fmtY || Fmt.rpRingkas);
     var tiap = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((c.w - L) / 74))));
-    o.label.forEach(function (lb, i) { if (i % tiap === 0 || i === n - 1) s += '<text x="' + x(i) + '" y="' + (c.h - 8) + '" text-anchor="' + (i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') + '" font-size="11" fill="var(--teks-2)">' + esc((o.fmtX || String)(lb)) + '</text>'; });
+    o.label.forEach(function (lb, i) { if ((i % tiap === 0 && (n - 1 - i) >= tiap * .7) || i === n - 1) s += '<text x="' + x(i) + '" y="' + (c.h - 8) + '" text-anchor="' + (i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') + '" font-size="11" fill="var(--teks-2)">' + esc((o.fmtX || String)(lb)) + '</text>'; });
     o.seri.forEach(function (se, si) {
       var pt = []; se.nilai.forEach(function (v, i) { if (v != null) pt.push([x(i), y(v)]); });
       if (!pt.length) return;

@@ -13,10 +13,11 @@ var Mutasi = (function () {
   }
   function opsiSat(p, pilih) { return Barang.satuanTurun(p).map(function (s) { return '<option value="' + esc(s[0]) + '" data-isi="' + s[1] + '"' + (s[0] === pilih ? ' selected' : '') + '>' + esc(s[0]) + '</option>'; }).join(''); }
   function refBaru() { return 'MUT-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(); }
-  function kirim(dari, ke, item, catatan, btn) {
+  function kirim(dari, ke, item, catatan, btn, setelah) {
     Form.sibuk(btn, true, 'Memindah…');
     var sesudah = Katalog.sesudah().concat([['mutasi.data', {}]]), iM = sesudah.length - 1;
-    return Antrean.kirim('stok.mutasi', { dari: dari, ke: ke, item: item, catatan: catatan || '', ref: refBaru() }, { sesudah: sesudah, label: 'Mutasi ' + LOK[dari] + ' → ' + LOK[ke] + ' · ' + item.length + ' obat' }).then(function (res) {
+    return Antrean.kirim('stok.mutasi', { dari: dari, ke: ke, item: item, catatan: catatan || '', ref: refBaru() }, { sesudah: sesudah, latar: true, sesudahHal: [['mutasi.data', {}]], setelah: setelah, pesanOk: function (d) { return (d.obat || item.length) + ' obat dipindah ' + LOK[dari] + ' → ' + LOK[ke] + '.'; }, label: 'Mutasi ' + LOK[dari] + ' → ' + LOK[ke] + ' · ' + item.length + ' obat' }).then(function (res) {
+      if (res.latar) { Form.sibuk(btn, false); return res; }                                            // v1.17.0: stok di layar sudah berpindah, kirimannya di latar
       if (res.antre) { Toast.sukses('Mutasi disimpan di perangkat. Terkirim otomatis saat online.'); return res; }
       Katalog.terimaSesudah(res);
       Toast.sukses((res.data.obat || item.length) + ' obat dipindah ' + LOK[dari] + ' → ' + LOK[ke] + '.');
@@ -52,6 +53,7 @@ var Mutasi = (function () {
   }
   function pasang(el, d, segar) {
     el.innerHTML = htmlPanel(d);
+    var nanti = function () { if (el.isConnected && Modal.tumpuk.length) segar(); };          // di jendela Cek Stok; halaman Inventori menyegarkan dirinya sendiri
     var semua = $('#mtSemua', el);
     if (semua) semua.onchange = function () { $$('[data-pilih]', el).forEach(function (c) { c.checked = semua.checked; }); };
     var kp = $('#mtKirimPerlu', el);
@@ -60,7 +62,7 @@ var Mutasi = (function () {
         return { produk_id: r.dataset.mt, qty: +r.querySelector('[data-qty]').value || 0, satuan: r.querySelector('[data-sat]').value };
       }).filter(function (x) { return x.qty > 0; });
       if (!item.length) { Toast.galat('Centang obat dan isi jumlahnya.'); return; }
-      kirim('gudang', 'etalase', item, 'Isi ulang etalase', kp).then(segar).catch(function () { });
+      kirim('gudang', 'etalase', item, 'Isi ulang etalase', kp, nanti).then(function (r) { if (!r.latar) return segar(); item.forEach(function (x) { var b = $('tr[data-mt="' + x.produk_id + '"]', el); if (b) b.remove(); }); if (!$('tr[data-mt]', el)) kp.disabled = true; }).catch(function () { });
     };
     // pindah manual
     var p = null, arah = 'gudang', f = $('#mtForm', el), sat = $('#mtSat', el), info = $('#mtInfo', el);
@@ -74,7 +76,7 @@ var Mutasi = (function () {
       e.preventDefault();
       if (!p) { Toast.galat('Pilih obatnya dulu.'); return; }
       var q = +$('#mtQty', el).value || 0; if (q <= 0) { Toast.galat('Isi jumlah yang dipindah.'); return; }
-      kirim(arah, arah === 'gudang' ? 'etalase' : 'gudang', [{ produk_id: p.id, qty: q, satuan: sat.value }], $('#mtCat', el).value, $('#mtKirim', el)).then(segar).catch(function () { });
+      kirim(arah, arah === 'gudang' ? 'etalase' : 'gudang', [{ produk_id: p.id, qty: q, satuan: sat.value }], $('#mtCat', el).value, $('#mtKirim', el), nanti).then(function (r) { if (!r.latar) return segar(); p = null; f.reset(); sat.innerHTML = ''; infoP(); if (Router.kini) Router.kini.isian = false; }).catch(function () { });
     };
   }
   return {

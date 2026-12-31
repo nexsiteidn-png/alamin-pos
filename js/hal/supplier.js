@@ -58,16 +58,15 @@
     function gambar() {
       var q = s.q.trim().toLowerCase(), rows = fl.faktur.filter(function (f) { return (!s.sup || f.supplier_id === s.sup) && (!q || String(f.no).toLowerCase().indexOf(q) > -1); }), t = $('#fkTabel', w);
       if (!rows.length) { t.innerHTML = '<div class="kosong">' + ik('file-text') + (s.f === 'belum' ? 'Tidak ada faktur yang belum lunas. 🎉' : 'Tidak ada faktur pada filter ini.') + '</div>'; return; }
-      t.innerHTML = '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel"><thead><tr><th>No. faktur</th><th>Supplier</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Sisa tagihan</th><th>Status</th></tr></thead><tbody>' +
+      t.innerHTML = Rupa.html(function () { return '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel"><thead><tr><th>No. faktur</th><th>Supplier</th><th>Tanggal</th><th>Jatuh tempo</th><th class="num">Total</th><th class="num">Sisa tagihan</th><th>Status</th></tr></thead><tbody>' +
         rows.map(function (f) {
           return '<tr data-faktur="' + esc(f.id) + '" style="cursor:pointer"><td class="kecil tebal">' + esc(f.no) + '<div class="mini redup">' + f.item + ' barang</div></td><td class="kecil">' + esc(f.supplier) + '</td><td class="kecil">' + Fmt.tgl(f.tanggal) + '</td>' +
             '<td class="kecil">' + Fmt.tgl(f.jatuh_tempo) + '</td><td class="num kecil">' + Fmt.rp(f.total) + (f.retur ? '<div class="mini redup">retur −' + Fmt.rp(f.retur) + '</div>' : '') + '</td>' +
             '<td class="num"><b>' + Fmt.rp(f.sisa) + '</b>' + (f.dibayar ? '<div class="mini redup">dibayar ' + Fmt.rp(f.dibayar) + '</div>' : '') + '</td><td>' + chipFaktur(f) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' +
-        '<div class="kartu-hp">' + rows.map(function (f) {
+        }).join('') + '</tbody></table></div>'; }, function () { return '<div class="kartu-hp">' + rows.map(function (f) {
           return '<div class="kp-hp" data-faktur="' + esc(f.id) + '"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b class="kecil">' + esc(f.no) + '</b><div class="mini redup">' + esc(f.supplier) + '</div><div class="mini">Jatuh tempo ' + Fmt.tgl(f.jatuh_tempo) + '</div></div>' +
             '<div style="text-align:right"><b>' + Fmt.rp(f.sisa) + '</b><div style="margin-top:4px">' + chipFaktur(f) + '</div></div></div></div>';
-        }).join('') + '</div>';
+        }).join('') + '</div>'; });
     }
     gambar();
     $('#fkF', w).addEventListener('click', function (e) { var b = e.target.closest('[data-f]'); if (b) { s.f = b.dataset.f; Router.tampilkan(); } });
@@ -133,7 +132,8 @@
           if (!online('faktur.bayar')) return; var btn = this, fm = lp.querySelector('#fBayar'), v = Form.nilai(fm); v.faktur_id = f.id; v.client_id = 'bf-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           Form.sibuk(btn, true);
           if (!(+v.nominal > 0) || +v.nominal > f.sisa) { Form.sibuk(btn, false); Form.galat(fm, { nominal: 'Isi 1 sampai ' + Fmt.rp(f.sisa) + '.' }); Toast.galat('Nominal harus 1 sampai ' + Fmt.rp(f.sisa) + '.'); return; }
-          Antrean.tulis('faktur.bayar', v, { sesudah: sesudahF(f.id), modal: m, label: 'Bayar faktur ' + f.no + ' ' + Fmt.rp(+v.nominal) }).then(function (r) { m.tutup(); Toast.sukses('Pembayaran tersimpan · status ' + r.status + (r.sisa ? ' · sisa ' + Fmt.rp(r.sisa) : '') + '.'); segar(f.id); })
+          var pesan = function (r) { return 'Pembayaran tersimpan · status ' + r.status + (r.sisa ? ' · sisa ' + Fmt.rp(r.sisa) : '') + '.'; };
+          Antrean.tulis('faktur.bayar', v, { sesudah: sesudahF(f.id), modal: m, latar: true, pesanOk: pesan, label: 'Bayar faktur ' + f.no + ' ' + Fmt.rp(+v.nominal) }).then(function (r) { m.tutup(); Toast.sukses(pesan(r)); segar(f.id); })
             .catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
         };
       }
@@ -150,7 +150,7 @@
       saatBuka: function (lp, m) {
         lp.querySelector('#ubOk').onclick = function () {
           if (!online('faktur.ubah')) return; var btn = this, fm = lp.querySelector('#fUbahF'), v = Form.nilai(fm); v.id = f.id; Form.sibuk(btn, true);
-          Antrean.tulis('faktur.ubah', v, { sesudah: sesudahF(f.id), modal: m, label: 'Ubah faktur ' + f.no }).then(function () { m.tutup(); Toast.sukses('Faktur diperbarui.'); segar(f.id); }).catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
+          Antrean.tulis('faktur.ubah', v, { sesudah: sesudahF(f.id), modal: m, latar: true, pesanOk: function () { return 'Faktur diperbarui.'; }, label: 'Ubah faktur ' + f.no }).then(function () { m.tutup(); Toast.sukses('Faktur diperbarui.'); segar(f.id); }).catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
         };
       }
     });
@@ -178,14 +178,14 @@
       saatBuka: function (lp, m) {
         lp.querySelector('#supOk').onclick = function () {
           if (!online('supplier.simpan')) return; var btn = this, fm = lp.querySelector('#fSup'), v = Form.nilai(fm); if (x) v.id = x.id; Form.sibuk(btn, true);
-          Antrean.tulis('supplier.simpan', v, { sesudah: Barang.sesudah(), lengkap: true, modal: m, label: 'Supplier ' + v.nama }).then(function (res) {
+          Antrean.tulis('supplier.simpan', v, { sesudah: API.demo() || !Antrean.bisaAntre('supplier.simpan') ? Barang.sesudah() : [['supplier.list', {}]], lengkap: true, modal: m, latar: true, pesanOk: function () { return 'Supplier tersimpan.'; }, label: 'Supplier ' + v.nama }).then(function (res) {
             Katalog.terimaSesudah(res); m.tutup(); Toast.sukses('Supplier tersimpan.'); Router.muatUlang();
           }).catch(function (er) { Form.sibuk(btn, false); Form.galat(fm, er.fields); if (!er.fields) Toast.galat(er.message); });
         };
         var h = lp.querySelector('#supHapus'); if (h) h.onclick = function () {
           Modal.konfirmasi({ judul: 'Hapus supplier?', pesan: 'Supplier yang sudah punya faktur atau batch hanya dinonaktifkan agar riwayat tetap utuh.', ya: 'Hapus', bahaya: true }).then(function (ya) {
             if (!ya || !online('supplier.hapus')) return;
-            Antrean.tulis('supplier.hapus', { id: x.id }, { sesudah: sesudahF(), modal: m, label: 'Hapus supplier ' + x.nama, kembar: function (p) { return p.id === x.id; } }).then(function (r) { m.tutup(); Toast.sukses(r.nonaktif ? 'Supplier dinonaktifkan (punya riwayat).' : 'Supplier dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
+            Antrean.tulis('supplier.hapus', { id: x.id }, { sesudah: sesudahF(), modal: m, latar: true, pesanOk: function (r) { return r && r.nonaktif ? 'Supplier dinonaktifkan (punya riwayat).' : 'Supplier dihapus.'; }, label: 'Hapus supplier ' + x.nama, kembar: function (p) { return p.id === x.id; } }).then(function (r) { m.tutup(); Toast.sukses(r.nonaktif ? 'Supplier dinonaktifkan (punya riwayat).' : 'Supplier dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); });
           });
         };
       }

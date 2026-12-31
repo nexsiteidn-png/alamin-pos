@@ -84,16 +84,15 @@
     var rows = dasar.filter(function (b) { return cocok(b, s.f); }), w = $('#rwTabel', ctx.el), maks = 400;
     if (!rows.length) { w.innerHTML = '<div class="kosong">' + ik('receipt-text') + (d.baris.length ? 'Tidak ada transaksi pada filter ini.' : 'Belum ada transaksi pada periode ini.') + '</div>'; return; }
     var multiHari = d.dari !== d.sampai;
-    w.innerHTML = '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel tabel-riwayat"><thead><tr><th>Waktu</th><th>No. struk</th><th>Kasir</th><th>Pelanggan · jenis</th><th>Metode</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
+    w.innerHTML = Rupa.html(function () { return '<div class="tabel-wadah sembunyi-hp-blok"><table class="tabel tabel-riwayat"><thead><tr><th>Waktu</th><th>No. struk</th><th>Kasir</th><th>Pelanggan · jenis</th><th>Metode</th><th class="num">Total</th><th>Status</th></tr></thead><tbody>' +
       rows.slice(0, maks).map(function (b) {
         return '<tr data-trx="' + esc(b[0]) + '" class="' + (b[8] === 'void' ? 'baris-void' : '') + '"><td class="kecil" style="white-space:nowrap">' + esc(multiHari ? Fmt.tglJam(b[2]) : String(b[2]).slice(11)) + '</td><td class="kecil tebal">' + esc(b[1]) + '</td><td class="kecil">' + esc(b[3]) + '</td>' +
           '<td class="kecil">' + (b[5] ? esc(b[5]) : '<span class="redup">Umum</span>') + (b[4] !== 'Umum' ? '<div class="mini redup">' + esc(b[4]) + '</div>' : '') + '</td><td class="kecil">' + esc(CC.METODE_SEMUA[b[6]] || b[6]) + '</td>' +
           '<td class="num"><b' + (b[8] === 'void' ? ' style="text-decoration:line-through" class="redup"' : '') + '>' + Fmt.rp(b[7]) + '</b><div class="mini redup">' + Fmt.angka(b[12]) + ' item</div></td><td><div class="chip-sel">' + chipStatus(b) + '</div></td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      '<div class="kartu-hp">' + rows.slice(0, maks).map(function (b) {
+      }).join('') + '</tbody></table></div>'; }, function () { return '<div class="kartu-hp">' + rows.slice(0, maks).map(function (b) {
         return '<div class="kp-hp riwayat-hp' + (b[8] === 'void' ? ' baris-void' : '') + '" data-trx="' + esc(b[0]) + '"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b class="kecil">' + esc(b[1]) + '</b><div class="mini redup">' + esc(Fmt.tglJam(b[2])) + ' · ' + esc(b[3]) + '</div><div class="mini">' + esc(b[5] || 'Umum') + ' · ' + esc(CC.METODE_SEMUA[b[6]] || b[6]) + '</div></div>' +
           '<div style="text-align:right"><b' + (b[8] === 'void' ? ' style="text-decoration:line-through" class="redup"' : '') + '>' + Fmt.rp(b[7]) + '</b><div class="chip-sel" style="justify-content:flex-end;margin-top:4px">' + chipStatus(b) + '</div></div></div></div>';
-      }).join('') + '</div>' +
+      }).join('') + '</div>'; }) +
       (rows.length > maks ? '<p class="mini redup" style="margin-top:10px">Menampilkan ' + maks + ' dari ' + Fmt.angka(rows.length) + ' transaksi. Persempit dengan pencarian atau filter.</p>' : '');
   }
 

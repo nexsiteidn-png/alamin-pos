@@ -25,7 +25,7 @@
         if (!d.length) { w.innerHTML = '<div class="kartu kosong">' + ik('search') + '<h3>Obat tidak ditemukan</h3><p class="redup">Periksa ejaan, coba zat aktifnya, atau tanyakan ke apoteker.</p></div>'; return; }
         w.innerHTML = '<div class="daftar-cek">' + tampil.map(function (p) {
           var jual = Barang.stokJual(p), b = Katalog.batch(p.id).filter(function (x) { return Barang.levelED(x.ed).level !== 'kedaluwarsa'; })[0], kunci = Barang.stokTerkunci(p);
-          var habis = jual <= 0, nG = habis ? Kandungan.jumlah(p) : 0;
+          var habis = jual <= 0, nG = habis && Kandungan.siap() ? Kandungan.jumlah(p) : 0;
           return '<button class="kartu-cek' + (habis ? ' habis' : '') + '" data-pid="' + esc(p.id) + '">' + Barang.foto(p, 'foto-sedang') +
             '<div class="kc-isi"><div class="kc-atas"><b>' + esc(p.nama) + '</b>' + (habis ? '<span class="chip bahaya" style="height:22px">Habis</span>' : jual <= p.min ? '<span class="chip waspada" style="height:22px">Menipis</span>' : '') + '</div>' +
             '<div class="mini redup">' + esc(p.zat || '') + '</div>' +
@@ -38,7 +38,7 @@
         }).join('') + '</div>' + (d.length > s.n ? '<div style="text-align:center;margin-top:14px"><button class="btn" data-aksi="lagi">Tampilkan lebih banyak (' + (d.length - s.n) + ')</button></div>' : '') +
           '<p class="mini redup" style="text-align:center;margin-top:12px">' + Fmt.angka(d.length) + ' produk ditemukan</p>';
       }
-      gambar();
+      gambar(); Kandungan.siap(function () { if (!ctx.basi()) gambar(); });
       cari.addEventListener('input', debounce(function () { s.q = cari.value; s.n = PER; gambar(); }, 60));
       cari.addEventListener('keydown', function (e) {                       // scanner barcode mengirim Enter
         if (e.key !== 'Enter') return; e.preventDefault();

@@ -225,7 +225,7 @@ var Kasir = (function () {
       '<nav class="ks-navbawah"><button data-k="menu">' + ik('menu') + '<span>Menu</span><i class="lencana-titik" id="ksLencana"></i></button><button data-k="fav">' + ik('star') + '<span>Favorit</span></button>' +
       '<button data-k="library">' + ik('book-open') + '<span>Library</span></button><button data-k="custom">' + ik('calculator') + '<span>Custom</span></button></nav>' +
       '</section><aside class="ks-tagihan" id="ksPanel"></aside></div><div class="ks-bar-hp" id="ksBarHp"></div>';
-    K.root = $('#kasirRoot', ctx.el); K.panelEl = $('#ksPanel', ctx.el); K.terpasang = true;
+    var akar = K.root = $('#kasirRoot', ctx.el); K.panelEl = $('#ksPanel', ctx.el); K.terpasang = true;
     var cari = $('#ksCari', ctx.el);
     cari.addEventListener('input', debounce(function () { K.q = cari.value; K.n = 60; if (K.kat === '_diskon') K.kat = ''; gambarKat(); gambarGrid(); }, 70));
     cari.addEventListener('keydown', function (e) {
@@ -236,6 +236,7 @@ var Kasir = (function () {
     ctx.el.addEventListener('click', aksi);
     ctx.el.addEventListener('change', aksi);
     gambarKat(); gambarGrid(); gambarTagihan(); gambarBarHp();
+    Kandungan.siap(function () { if (K.terpasang && K.root === akar) tandaiGanti(); });
     ctx.nanti(function () { aturTinggi(); if (window.matchMedia('(min-width: 1024px)').matches && !Modal.tumpuk.length) cari.focus({ preventScroll: true }); });
   }
   function ubin(k) { return '<button class="ubin" data-kat="' + esc(k.id === '_semua' ? '' : k.id) + '">' + Barang.ubinKat(k, true) + '<b>' + esc(k.nama) + '</b></button>'; }
@@ -266,13 +267,20 @@ var Kasir = (function () {
       if (!n) { if (e) e.remove(); } else if (e) { if (e.textContent !== String(n)) e.textContent = n; } else w.insertAdjacentHTML('beforeend', '<span class="ks-n">' + n + '</span>');
     });
   }
+  /* v1.17.0: tanda "… pengganti" menyusul begitu kandungan selesai dibaca, tanpa menggambar ulang kartunya */
+  function tandaiGanti() {
+    $$('#ksGrid .ks-p.habis', K.root).forEach(function (el) {
+      var p = Katalog.produk(el.dataset.pid), n = p && Barang.stokJual(p) <= 0 && !el.querySelector('.kd-ada') ? Kandungan.jumlah(p) : 0;
+      if (n) el.insertAdjacentHTML('beforeend', '<span class="kd-ada">' + ik('pill', 's') + n + ' pengganti</span>');
+    });
+  }
   function kartuProduk(p) {
     var jual = Barang.stokJual(p), h = Barang.hargaUtama(p), isi = (p.satuan[satuanUtama(p)] || [0, 1])[1] || 1, n = kartuProduk.M[p.id] || 0;
-    var nG = jual <= 0 ? Kandungan.jumlah(p) : 0, ganti = nG ? '<span class="kd-ada">' + ik('pill', 's') + nG + ' pengganti</span>' : '';
+    var nG = jual <= 0 && Kandungan.siap() ? Kandungan.jumlah(p) : 0, ganti = nG ? '<span class="kd-ada">' + ik('pill', 's') + nG + ' pengganti</span>' : '';
     var nUtama = Math.floor(jual / isi), badge = jual <= 0 ? '' : jual <= p.min ? '<span class="ks-st sedikit">Sisa ' + Fmt.angka(nUtama) + '</span>' : '<span class="ks-st">Stok ' + Fmt.angka(nUtama) + '</span>';
     return '<button class="ks-p' + (jual <= 0 || Barang.tanpaHarga(p) ? ' habis' : '') + '" data-pid="' + esc(p.id) + '"><span class="ks-p-foto">' + Barang.fotoKartu(p, 'ks-foto', jual <= 0) + badge +
       (CC.perluResep(p.resep, p.gol) ? '<span class="ks-resep">' + (Barang.khusus(p.gol) ? 'Khusus' : 'Wajib Resep') + '</span>' : '') + (n ? '<span class="ks-n">' + n + '</span>' : '') + '</span>' +
-      '<span class="ks-p-nama">' + esc(p.nama) + '</span><span class="ks-p-harga">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</span>' + ganti + '</button>';
+      '<span class="ks-p-nama">' + esc(p.nama) + '</span><span class="ks-p-bawah"><span class="ks-p-harga">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</span>' + Barang.lambangGol(p.gol) + '</span>' + ganti + '</button>';
   }
   function gambarGrid() {
     var g = K.root && $('#ksGrid', K.root); if (!g) return; K.urutan = Katalog.urutan;
@@ -287,7 +295,7 @@ var Kasir = (function () {
         if (hf !== huruf) { huruf = hf; ada[hf] = 1; html += '<div class="ks-huruf" id="ksH-' + hf + '">' + hf + '</div>'; }
         var h = Barang.hargaUtama(p), k = Katalog.K[p.kat] || {};
         html += '<button class="ks-li" data-pid="' + esc(p.id) + '">' + Barang.ubinKat(k, true) + '<span class="ks-li-nama"><b>' + esc(p.nama) + '</b><small>' + esc(p.zat || '') + '</small></span>' +
-          '<span class="ks-li-harga">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</span>' + ik('chevron-right', 's') + '</button>';
+          '<span class="ks-li-harga">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</span>' + (Barang.lambangGol(p.gol) || '<i class="gl"></i>') + ik('chevron-right', 's') + '</button>';
       });
       g.innerHTML = '<div class="ks-list-isi">' + html + '</div><nav class="ks-az">' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(function (h) { return '<button data-az="' + h + '"' + (ada[h] ? '' : ' disabled') + '>' + h + '</button>'; }).join('') + '</nav>';
       return;
