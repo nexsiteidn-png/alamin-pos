@@ -98,6 +98,7 @@
           '<button type="button" class="btn hantu kecil" data-bawaan="' + x[0] + '">' + ik('rotate-ccw', 's') + 'Bawaan</button></div></div></div>';
       }).join('') + '</div><div class="bantu">Foto dipotong otomatis mengikuti layar dan diberi lapisan gelap agar kartu masuk tetap terbaca. JPG/PNG/WEBP, diperkecil otomatis sebelum diunggah.</div></div>' +
       '<div class="medan"><label>Gambar latar dashboard</label><button type="button" class="btn" id="btnLatarDash" style="align-self:flex-start">' + ik('image', 's') + 'Atur gambar latar</button><div class="bantu">Banner paling atas di dashboard. Bisa beberapa gambar yang bergantian otomatis. Tersimpan sendiri, terpisah dari tombol Simpan di bawah.</div></div>' +
+      '<div class="medan"><label>Latar kartu penjualan (HP)</label><button type="button" class="btn" id="btnLatarKartu" style="align-self:flex-start">' + ik('smartphone', 's') + 'Atur latar kartu</button><div class="bantu">Kartu Penjualan Kotor di Dashboard, khusus tampilan HP. Bisa gambar atau warna polos. Tersimpan sendiri.</div></div>' +
       medan('nama_app', 'Nama aplikasi', d.namaApp, { maks: 40, bantu: 'Tampil di menu, layar masuk, dan judul tab. Maks. 40 huruf.' }) +
       medan('sub_nama', 'Teks kecil di bawah nama', d.subNama, { maks: 60 }) +
       '<div class="medan"><label>Warna utama</label><div class="warna-pilih" id="warnaPilih">' + WARNA.map(function (x) { return '<button type="button" title="' + x[1] + '" data-w="' + x[0] + '" style="background:' + x[0] + '"></button>'; }).join('') +
@@ -195,6 +196,7 @@
       z.addEventListener('drop', function (e) { if (e.dataTransfer.files[0]) terimaLatar(z.dataset.latar, e.dataTransfer.files[0]); });
     });
     $('#btnLatarDash', w).onclick = function () { LatarDash.buka(function () { asli.dash = d.dash = Tema.b.dash; }); };
+    $('#btnLatarKartu', w).onclick = function () { LatarKartu.buka(function () { asli.kartu = d.kartu = Tema.b.kartu; }); };
     $('#logoBawaan', w).onclick = function () { d.logo = 'img/logo.png'; logoBaru = null; logoKecil = null; d.pakaiBawaan = true; gambar(); };
     $('#btnBatalTampil', w).onclick = function () { d = Object.assign({}, asli); logoBaru = null; latarBaru = {}; latarKecil = {}; latarBawaan = {}; f.nama_app.value = asli.namaApp; f.sub_nama.value = asli.subNama; gambar(); };
     f.addEventListener('submit', function (e) {

@@ -25,6 +25,7 @@ CC.branding = function (s) {
     latarLebar: s.latar_lebar_url || s.latar_lebar_data || '', latarLebarKecil: s.latar_lebar_data || '',     // v1.5.1: '' = foto bawaan
     latarTegak: s.latar_tegak_url || s.latar_tegak_data || '', latarTegakKecil: s.latar_tegak_data || '',
     dash: { g: CC.latarDash_(s), jeda: CC.angka(s.dash_jeda) }                                                // v1.9.0: gambar latar banner dashboard
+    , kartu: CC.latarKartu_(s)                                                                                // v1.18.0: gambar latar kartu Penjualan Kotor di HP
   };
 };
 /* v1.9.0: gambar latar dashboard — [{ u: alamat gambar, y: posisi tegak 0–100 }]. Kosong → gambar daun bawaan */
@@ -34,6 +35,26 @@ CC.latarDash_ = function (s) {
   L = Array.isArray(L) ? L.filter(function (x) { return x && x.u; }).map(function (x) { return { u: String(x.u), y: x.y === undefined ? 50 : CC.angka(x.y) }; }) : [];
   return L.length ? L : [{ u: CC.LATAR_DASH_BAWAAN, y: 50 }];
 };
+/* v1.18.0: gambar latar kartu Penjualan Kotor di HP — { u, y }. u kosong = warna polos. Belum pernah diatur → gambar bawaan */
+CC.LATAR_KARTU_BAWAAN = 'img/latar-kartu-laporan.webp';
+CC.latarKartu_ = function (s) {
+  var x = CC.json((s || CC.setelan()).kartu_latar, null);
+  return x && typeof x === 'object' && x.u !== undefined ? { u: String(x.u || ''), y: x.y === undefined ? 50 : CC.angka(x.y) } : { u: CC.LATAR_KARTU_BAWAAN, y: 50 };
+};
+CC.daftar('tampilan.latarKartu', {
+  roles: ['owner'], tulis: true,
+  fn: function (ctx, p) {
+    var u = String(p.u || ''), y = Math.min(100, Math.max(0, Math.round(CC.angka(p.y === undefined ? 50 : p.y)))), baru = /^data:/.test(u);
+    if (baru) {
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(u)) throw CC.galat('VALIDATION', 'Gambar harus JPG, PNG, atau WEBP.');
+      if (u.length > 2800000) throw CC.galat('VALIDATION', 'Gambar terlalu besar (maks. ±2 MB).');
+      u = CC.env.simpanGambar(u, 'logo', 'latar-kartu', 1200).url; if (!u) throw CC.galat('SERVER', 'Gambar gagal disimpan di Google Drive. Coba lagi.');
+    } else if (u && u !== CC.latarKartu_().u && !/^img\/latar-[a-z-]{2,30}\.webp$/.test(u)) throw CC.galat('VALIDATION', 'Gambar tidak dikenal. Unggah ulang gambarnya.');
+    CC.simpanSetelan_({ kartu_latar: JSON.stringify({ u: u, y: y }) });
+    CC.audit(ctx, 'tampilan.latarKartu', u ? (baru ? 'gambar baru' : 'gambar') + ' untuk latar kartu penjualan (HP)' : 'latar kartu penjualan (HP) warna polos');
+    return CC.branding();
+  }
+});
 CC.daftar('tampilan.latarDash', {
   roles: ['owner'], tulis: true,
   fn: function (ctx, p) {

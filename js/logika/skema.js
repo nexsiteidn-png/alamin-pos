@@ -124,6 +124,7 @@ CC.PENGATURAN_BAWAAN = {
   latar_tegak_url: ['', 'Foto latar layar masuk (HP) di Google Drive — diisi otomatis. Kosong = foto bawaan'],
   latar_tegak_data: ['', 'Foto latar layar masuk (HP) versi kecil (data URL) — diisi otomatis'],
   dash_latar: ['', 'Daftar gambar latar banner dashboard (JSON) — diisi dari aplikasi. Kosong = gambar daun bawaan'],
+  kartu_latar: ['', 'Gambar latar kartu Penjualan Kotor di HP (JSON) — diisi dari aplikasi. Kosong = gambar bawaan'],
   dash_jeda: ['10', 'Jeda pergantian gambar latar dashboard (detik). 0 = tidak bergantian'],
   nama_apotek: ['Apotek Al Amin', 'Nama apotek di struk'],
   alamat: ['Jl. Kesehatan No. 45, Kebayoran Baru, Jakarta Selatan 12120', 'Alamat apotek'],

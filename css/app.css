@@ -402,11 +402,40 @@ table.tabel { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .naik.turun { background: var(--bahaya-l); color: var(--bahaya); } .naik.datar { background: var(--kartu-2); color: var(--teks-2); }
 .kpi.sorot { background: var(--p); color: #fff; border-color: var(--p); box-shadow: 0 8px 24px color-mix(in srgb, var(--p) 32%, transparent); }
 .kpi.sorot .kpi-ikon { background: rgba(255, 255, 255, .22); color: #fff; } .kpi.sorot .kpi-banding { color: rgba(255, 255, 255, .85); }
+/* v1.18.0: gambar latar kartu Penjualan Kotor, khusus HP (dan pratinjaunya di Pengaturan) */
+.kpi-latar { display: none; }
+.lk-pratinjau { max-width: 400px; margin: 0 auto; } .lk-pratinjau .kpi-latar { display: block; }
+@media (max-width: 767px) { .kpi-latar { display: block; } }
+.kpi-latar { position: absolute; inset: 0; border-radius: inherit; background: center / cover no-repeat; }
+.kpi-latar::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--p) 34%, #1c0a02) 0%, color-mix(in srgb, color-mix(in srgb, var(--p) 40%, #1c0a02) 80%, transparent) 46%, color-mix(in srgb, color-mix(in srgb, var(--p) 55%, #1c0a02) 16%, transparent) 100%); }
+.kpi.sorot > :not(.kpi-latar):not(#lkPrev) { position: relative; } #lkPrev { border-radius: inherit; } .lk-pratinjau:has(.kpi-latar) .kpi-ikon { background: rgba(28, 10, 2, .5); }
+@media (max-width: 767px) { .kpi:has(.kpi-latar) .kpi-ikon { background: rgba(28, 10, 2, .5); } }
+.lk-pilihan { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-top: 14px; } .lk-pilihan button { display: grid; gap: 6px; padding: 5px 5px 8px; border: 2px solid var(--garis); border-radius: 14px; font-size: .78rem; font-weight: 600; text-align: center; line-height: 1.25; align-content: start; }
+.lk-pilihan button[aria-pressed=true] { border-color: var(--p); background: var(--p-tipis); } .lk-pilihan i { display: block; height: 52px; border-radius: 9px; background: center / cover no-repeat; }
 .kpi.sorot .naik { background: #fff; color: var(--p-tua); } .kpi.sorot .naik.turun { color: var(--bahaya); }
 .dash { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--gap); align-items: start; }
 /* v1.10.0: kolom kanan (Kasir Aktif & Pintasan) tetap di kanan sampai layar 900 px; isi kiri menjadi satu kolom agar grafik tidak sempit */
 @media (max-width: 1279px) and (min-width: 900px) { .dash { grid-template-columns: minmax(0, 1fr) 264px; gap: 18px; } .dash > .grid > .g-2 { grid-template-columns: minmax(0, 1fr); } .dash > aside .kartu { padding: 16px; } }
 @media (max-width: 899px) { .dash { grid-template-columns: minmax(0, 1fr); } }
+/* v1.18.0: tombol kasir aktif di kepala Dashboard (HP & tablet tegak) */
+.rentang .d-kasir { display: none; }
+@media (max-width: 899px) { .kepala-hal > .rentang:first-child:not(.aksi) { flex: 1 1 100%; } .rentang .d-kasir { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 12px 0 6px; white-space: nowrap; } .rentang .d-kasir.kosong { padding: 0 12px; color: var(--teks-2); } }
+.d-tumpuk { position: relative; display: inline-flex; } .d-tumpuk .avatar { width: 24px; height: 24px; font-size: .62rem; } .d-tumpuk .av-aktif + .av-aktif { margin-left: -8px; } .d-tumpuk .av-aktif + .av-aktif .avatar { box-shadow: 0 0 0 2px var(--kartu); }
+.d-tumpuk > .titik { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; color: #22C55E; border: 2px solid var(--kartu); box-shadow: none; }
+/* v1.19.0: kepala Dashboard di HP */
+.dr-kepala { margin-bottom: 12px; } .dr-ket, .dr-ikon { display: none; }
+@media (max-width: 767px) {
+  .kepala-dash { display: none; }
+  .dr-kepala { display: flex; align-items: center; gap: 8px; } .dr-kepala > div:first-child { flex: 1; min-width: 0; } .dr-kepala h3 { font-size: 1.06rem; line-height: 1.25; }
+  .dr-ket { display: block; margin-top: 3px; font-size: .78rem; line-height: 1.35; color: var(--teks-2); } .dr-ket i { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #22C55E; vertical-align: 1px; }
+  .dr-ikon { display: flex; gap: 7px; flex: none; } .dr-ikon > * { width: 42px; height: 42px; border-radius: 13px; border: 1px solid var(--garis); background: var(--kartu); color: var(--teks); display: grid; place-items: center; }
+  .dr-ikon > .utama { background: var(--p); border-color: var(--p); color: #fff; } .dr-ikon .ik { width: 19px; height: 19px; } .dr-ikon > :active { transform: scale(.94); }
+  .dr-ikon .d-tumpuk .avatar { width: 26px; height: 26px; }
+}
+@media (max-width: 385px) { .dr-ikon { gap: 5px; } .dr-ikon > * { width: 38px; height: 38px; border-radius: 12px; } .dr-kata { display: none; } .dr-kepala h3 { font-size: 1rem; } }
+.dr-n { position: absolute; right: -7px; bottom: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #15803D; color: #fff; font-size: .64rem; line-height: 14px; text-align: center; border: 1.5px solid var(--kartu); }
+.dr-geser .pilih-tgl { width: 100%; height: 46px; } .dr-geser .pilih-tgl button { width: 46px; } .rentang.dr-geser .pilih-tgl .label { flex: 1 1 0; justify-content: center; }
+.dr-pilihan { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; } .dr-pilihan button { min-height: 44px; padding: 8px; border: 1px solid var(--garis); border-radius: 12px; font-weight: 600; font-size: .88rem; } .dr-pilihan button[aria-pressed=true] { border-color: var(--p); background: var(--p-tipis); color: var(--p-tua); }
 .rentang { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rentang .pilih-tgl { max-width: 100%; min-width: 0; display: flex; align-items: center; background: var(--kartu); border: 1px solid var(--garis); border-radius: var(--r); height: 42px; overflow: hidden; }
 .rentang .pilih-tgl button { flex: none; width: 38px; height: 100%; display: grid; place-items: center; color: var(--teks-2); }

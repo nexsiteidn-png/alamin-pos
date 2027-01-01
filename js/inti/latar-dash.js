@@ -88,6 +88,46 @@ var LatarDash = {
   }
 };
 
+/* v1.18.0: gambar latar kartu "Penjualan Kotor" di Dashboard, khusus HP. Laptop & tablet tetap warna polos. u kosong = polos. */
+var LatarKartu = {
+  BAWAAN: [['img/latar-kartu-laporan.webp', 'Kalkulator & laporan']].concat(LatarDash.BAWAAN),
+  kini: function () { var k = (Tema.b || {}).kartu; return k && k.u !== undefined ? k : { u: LatarKartu.BAWAAN[0][0], y: 50 }; },
+  html: function () { var k = LatarKartu.kini(); return k.u ? '<i class="kpi-latar" style="' + esc(LatarDash.gaya(k)) + '" aria-hidden="true"></i>' : ''; },
+  buka: function (selesai) {
+    var k = LatarKartu.kini(), x = { u: k.u, y: k.y == null ? 50 : k.y }, unggahan = /^img\//.test(x.u) || !x.u ? '' : x.u;
+    Modal.buka({
+      judul: 'Latar kartu penjualan (HP)',
+      isi: '<div class="kartu kpi sorot lk-pratinjau"><span id="lkPrev"></span><div class="kpi-kepala"><span>Penjualan Kotor</span><span class="kpi-ikon">' + ik('banknote', 's') + '</span></div><div class="kpi-nilai">Rp 1.250.000</div><div class="kpi-banding">' + naikTurun(12.5) + '<span>vs kemarin</span></div></div>' +
+        '<label class="ld-geser" id="lkGeser" style="margin-top:14px"><span class="mini redup">Geser gambar naik/turun</span><input type="range" min="0" max="100" value="' + x.y + '" id="lkY"></label>' +
+        '<div class="lk-pilihan" id="lkPilih"></div><label class="btn" style="cursor:pointer;margin-top:12px">' + ik('upload', 's') + 'Unggah gambar sendiri<input type="file" id="lkFile" accept="image/jpeg,image/png,image/webp" hidden></label>' +
+        '<div class="bantu ld-bantu">Pakai gambar mendatar, sebaiknya lebar minimal 1000 px. Gambar otomatis digelapkan agar angka tetap terbaca. Hanya tampil di HP.</div>',
+      kaki: '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="lkSimpan">' + ik('check', 's') + 'Simpan</button>',
+      saatBuka: function (lp, m) {
+        var gambar = function () {
+          lp.querySelector('#lkPrev').innerHTML = x.u ? '<i class="kpi-latar" style="' + esc(LatarDash.gaya(x)) + '"></i>' : ''; lp.querySelector('#lkGeser').hidden = !x.u;
+          var L = [['', 'Polos']].concat(unggahan ? [[unggahan, 'Gambar Anda']] : [], LatarKartu.BAWAAN);
+          lp.querySelector('#lkPilih').innerHTML = L.map(function (b, i) { return '<button type="button" data-n="' + i + '" aria-pressed="' + (b[0] === x.u) + '"><i style="' + (b[0] ? esc(LatarDash.gaya({ u: b[0], y: 50 })) : 'background:var(--p)') + '"></i><span>' + esc(b[1]) + '</span></button>'; }).join('');
+          $$('#lkPilih button', lp).forEach(function (t, i) { t.onclick = function () { x = { u: L[i][0], y: 50 }; lp.querySelector('#lkY').value = 50; gambar(); }; });
+        };
+        lp.querySelector('#lkY').oninput = function () { x.y = +this.value; var i = lp.querySelector('#lkPrev i'); if (i) i.style.backgroundPosition = 'center ' + x.y + '%'; };
+        lp.querySelector('#lkFile').onchange = function (e) {
+          var f = e.target.files[0]; e.target.value = ''; if (!f) return;
+          Gambar.baca(f).then(function (u) {
+            if (f.type === 'image/svg+xml') throw new Error('Gambar harus JPG, PNG, atau WEBP.');
+            return Gambar.muat(u).then(function (img) { if (img.naturalWidth < 700) Toast.info('Gambar ini kecil, mungkin tampak kurang tajam.'); return Gambar.kompres(u, { maks: 1200, tipe: 'image/jpeg', kualitas: 0.82 }); });
+          }).then(function (u) { unggahan = u; x = { u: u, y: 50 }; lp.querySelector('#lkY').value = 50; gambar(); }).catch(function (er) { Toast.galat(er.message); });
+        };
+        lp.querySelector('#lkSimpan').onclick = function () {
+          var btn = this; Form.sibuk(btn, true, 'Menyimpan…');
+          T('tampilan.latarKartu', x).then(function (b) { Tema.terapkan(b, true); if (Sesi.boot) Sesi.boot.branding = b; Router.lupakan(); m.tutup(); Toast.sukses('Latar kartu penjualan tersimpan.'); if (selesai) selesai(); })
+            .catch(function (er) { Form.sibuk(btn, false); Toast.galat(er.code === 'VALIDATION' && /tidak dikenal: tampilan/.test(er.message) ? 'Server belum diperbarui ke V.0.14. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message); });
+        };
+        gambar();
+      }
+    });
+  }
+};
+
 /* Kata sapaan sesuai jam & nama panggilan. Selalu dimuat: dipakai layar sapaan (login) dan banner Dashboard. */
 var Sapa = {
   MULAI: [['pagi', 4], ['siang', 11], ['sore', 15], ['malam', 18]],
