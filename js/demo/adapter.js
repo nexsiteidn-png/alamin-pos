@@ -193,7 +193,8 @@
       return {
         akun: { email: 'owner@demo.alaminpos', jenis: 'konsumen', label: 'Mode demo (angka contoh)', zona: 'Asia/Jakarta' },
         kuota: { emailBatas: 100, emailTerpakai: 3, urlFetch: 41, urlFetchBatas: 20000, pemicuDetik: 312, pemicuBatasDetik: 5400 },
-        kinerja: { panggilan: stat.n, rataMs: stat.n ? Math.round(stat.ms / stat.n) : null, p95Ms: ring.length ? ring[Math.floor(ring.length * 0.95)] : null, lambat: 0, galat: stat.galat, cacheHitPersen: 62, perAksi: perAksi },
+        kinerja: { panggilan: stat.n, rataMs: stat.n ? Math.round(stat.ms / stat.n) : null, p95Ms: ring.length ? ring[Math.floor(ring.length * 0.95)] : null, lambat: 0, galat: Math.max(2, stat.galat), cacheHitPersen: 62, perAksi: perAksi,
+          sebab: [{ aksi: 'produk.simpan', kode: 'VALIDATION', n: 1, jam: '09:12', pesan: '' }, { aksi: 'auth.pin', kode: 'AUTH', n: 1, jam: '07:58', pesan: '' }] },
         database: { tabel: tabel, totalSel: totalSel, totalBaris: tabel.reduce(function (s, x) { return s + x.baris; }, 0), url: '' },
         drive: { terpakai: 2.4e9, batas: 15e9 }, properties: { ukuran: 3400, jumlahKunci: 14 },
         cache: { versiData: 'demo', keepWarm: 'on' },

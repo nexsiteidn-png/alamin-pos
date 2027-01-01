@@ -134,6 +134,7 @@ CC.kodeBaru_ = function (semua) {
 };
 CC.daftar('produk.simpan', {
   roles: ['owner'], tulis: true, sekali: true,
+  gambar: function (p) { return CC.teks(p.nama, 120) && CC.gambarSah_(p.foto, 900000) ? [p.foto, 'produk', 'produk-' + (p.id || 'baru')] : null; },
   fn: function (ctx, p) {
     var f = {}, semua = CC.env.db.all('Produk'), lama = p.id ? CC.env.db.get('Produk', p.id) : null;
     if (p.id && !lama) throw CC.galat('NOT_FOUND', 'Produk tidak ditemukan.');
@@ -199,7 +200,7 @@ CC.daftar('produk.simpan', {
     else if (p.foto) {
       if (!/^data:image\/(png|jpeg|webp);base64,/.test(p.foto)) throw CC.galat('VALIDATION', 'Foto harus PNG, JPG, atau WEBP.', { foto: 'Format tidak didukung.' });
       if (p.foto.length > 900000) throw CC.galat('VALIDATION', 'Foto terlalu besar.', { foto: 'Maks. ±600 KB setelah dikompres.' });
-      data.foto_url = CC.env.simpanGambar(p.foto, 'produk', 'produk-' + id).url || (lama ? lama.foto_url : '');
+      data.foto_url = CC.simpanGambar_(p.foto, 'produk', 'produk-' + id).url || (lama ? lama.foto_url : '');
     }
     if (lama) CC.env.db.update('Produk', id, data);
     else {
@@ -307,6 +308,7 @@ CC.daftar('rak.simpan', {
 CC.IKON_KHUSUS = { _semua: 'Semua item', _diskon: 'Diskon', _fav: 'Favorit' };
 CC.daftar('kategori.ikon', {
   roles: ['owner'], tulis: true, sekali: true,
+  gambar: function (p) { return CC.gambarSah_(p.gambar, 700000) ? [p.gambar, 'produk', 'ikon-' + String(p.id || '').replace(/[^\w-]/g, ''), 256] : null; },
   fn: function (ctx, p) {
     var id = String(p.id || ''), d = CC.ikonKategori_(), kat = CC.env.db.get('Kategori', id), bw = CC.katBawaan_(id), nama = CC.IKON_KHUSUS[id] || (kat && kat.nama) || (bw && bw[0].nama);
     if (!nama) throw CC.galat('NOT_FOUND', 'Kategori tidak ditemukan.');
@@ -314,7 +316,7 @@ CC.daftar('kategori.ikon', {
     else {
       if (!/^data:image\/(png|jpeg|webp);base64,/.test(String(p.gambar || ''))) throw CC.galat('VALIDATION', 'Gambar harus PNG, JPG, atau WEBP.');
       if (p.gambar.length > 700000) throw CC.galat('VALIDATION', 'Gambarnya terlalu besar.');
-      var u = CC.env.simpanGambar(p.gambar, 'produk', 'ikon-' + id.replace(/[^\w-]/g, ''), 256).url;
+      var u = CC.simpanGambar_(p.gambar, 'produk', 'ikon-' + id.replace(/[^\w-]/g, ''), 256).url;
       if (!u) throw CC.galat('SERVER', 'Folder gambar di Google Drive belum siap. Hubungi pemasang aplikasi.');
       d[id] = u;
     }

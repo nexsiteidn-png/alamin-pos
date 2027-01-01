@@ -12,6 +12,22 @@ var Monitoring = (function () {
       '<div style="display:flex;justify-content:space-between;gap:10px" class="mini"><span class="redup">' + esc(k.ket) + '</span>' +
       (k.persen != null ? '<span class="chip ' + WARNA[k.status] + '" style="height:22px">' + ik(k.status === 'aman' ? 'circle-check' : 'triangle-alert', 's') + Fmt.angka(k.persen, 1) + '%</span>' : '') + '</div></div>';
   }
+  /* v1.21.0: arti kode penolakan dalam bahasa sehari-hari; [penjelasan, wajar?] */
+  var SEBAB = {
+    AUTH_REQUIRED: ['Sesi masuk berakhir, pengguna diminta masuk lagi', 1], AUTH: ['PIN, sandi, atau akun Google tidak cocok', 1], LOCKED: ['Terlalu banyak salah PIN, dikunci sementara', 1],
+    VALIDATION: ['Isian belum lengkap atau tidak cocok', 1], FORBIDDEN: ['Akun tidak punya izin untuk itu', 1], NOT_FOUND: ['Datanya sudah tidak ada', 1], CONFLICT: ['Data baru saja diubah akun lain', 1], SERVER_BUSY: ['Server sibuk sesaat, dicoba ulang otomatis', 1],
+    STOK_KURANG: ['Stok tidak cukup saat membayar', 1], SHIFT_TERBUKA: ['Shift masih terbuka', 1], NONAKTIF: ['Akun atau data sudah dinonaktifkan', 1], NOT_REGISTERED: ['Akun Google belum terdaftar', 1], HARGA_KOSONG: ['Obat belum punya harga', 1], BILL_LUNAS: ['Tagihan sudah lunas', 1], PERANGKAT_PENUH: ['Batas jumlah perangkat tercapai', 1],
+    AI_GAGAL: ['Foto faktur gagal dibaca', 1], AI_KUOTA: ['Jatah baca foto faktur habis', 1], AI_KUNCI: ['Kunci Gemini ditolak', 0], AI_BELUM: ['Kunci Gemini belum diisi', 1],
+    FOTO_GAGAL: ['Foto dari internet tidak bisa diambil', 1], FOTO_BELUM: ['Cari foto dicoba sebelum kuncinya diisi', 1], FOTO_KUOTA: ['Jatah pencarian foto habis', 1], FOTO_KUNCI: ['Kunci pencari foto ditolak', 0], CONFIG: ['Pemasangan server belum lengkap', 0], SERVER: ['Kerusakan tidak terduga', 0], LAIN: ['Lain-lain', 1]
+  };
+  function kartuSebab(K) {
+    if (!K.galat) return ''; var S = K.sebab, ada = (S || []).reduce(function (a, x) { return a + x.n; }, 0), sisa = K.galat - ada;
+    if (!S) return '<div class="pemisah"></div><p class="mini redup">Penyebab galat tampil setelah server diperbarui ke V.0.16.</p>';
+    return '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:6px">PENYEBAB GALAT</div><div class="daftar">' + S.slice(0, 8).map(function (x) {
+      var i = SEBAB[x.kode] || [x.pesan || 'Ditolak server', 1];
+      return '<div class="daftar-i" style="padding:8px 0;align-items:flex-start"><div class="tengah"><b class="kecil">' + esc(i[0]) + '</b><div class="mini redup" style="white-space:normal"><code class="kode">' + esc(x.aksi) + '</code> · ' + x.n + '× · terakhir ' + esc(x.jam) + (x.pesan && x.kode !== 'AUTH_REQUIRED' && x.pesan !== i[0] ? '<br>“' + esc(x.pesan) + '”' : '') + '</div></div><span class="chip ' + (i[1] ? 'sukses' : 'bahaya') + '" style="height:22px">' + (i[1] ? 'Wajar' : 'Perlu dilihat') + '</span></div>';
+    }).join('') + '</div>' + (sisa > 0 ? '<p class="mini redup" style="margin-top:6px">' + Fmt.angka(sisa) + ' galat lainnya terjadi sebelum pembaruan, jadi penyebabnya tidak tercatat.</p>' : '');
+  }
   function rata(arr) { return arr.length ? Math.round(arr.reduce(function (s, x) { return s + x; }, 0) / arr.length) : null; }
   function median(arr) { var a = arr.slice().sort(function (x, y) { return x - y; }); return a.length ? a[Math.floor(a.length / 2)] : null; }
 
@@ -41,7 +57,7 @@ var Monitoring = (function () {
         '<div><small>Lambat (&gt; 5 dtk)</small><b>' + Fmt.angka(K.lambat) + '</b></div><div><small>Galat</small><b style="color:' + (K.galat ? 'var(--bahaya)' : 'inherit') + '">' + Fmt.angka(K.galat) + '</b></div></div>' +
         (K.perAksi && K.perAksi.length ? '<div class="pemisah"></div><div class="mini redup tebal" style="margin-bottom:6px">AKSI TERBANYAK</div><div class="daftar">' + K.perAksi.slice(0, 6).map(function (a) {
           return '<div class="daftar-i" style="padding:7px 0"><code class="kode">' + esc(a.aksi) + '</code><span class="tengah"></span><span class="mini redup angka">' + Fmt.angka(a.n) + '×</span><b class="mini angka" style="min-width:64px;text-align:right">' + Fmt.angka(a.rataMs) + ' ms</b></div>';
-        }).join('') + '</div>' : '') + '</div>' +
+        }).join('') + '</div>' : '') + kartuSebab(K) + '</div>' +
         '<div class="kartu"><div class="kartu-kepala"><div><h3>' + ik('monitor', 's') + ' Perangkat ini</h3><div class="sub">Kecepatan yang dirasakan pengguna</div></div></div>' +
         '<div class="stat-mini"><div><small>Pindah menu (rata-rata)</small><b>' + (rata(navMs) == null ? '–' : Fmt.angka(rata(navMs)) + ' ms') + '</b></div>' +
         '<div><small>Menu tampil instan</small><b>' + (navCache == null ? '–' : navCache + '%') + '</b></div>' +

@@ -9,8 +9,8 @@
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
-CC.VERSI = '1.20.0';
-CC.RILIS = '2026 V.0.15';
+CC.VERSI = '1.21.0';
+CC.RILIS = '2026 V.0.16';
 CC.TAHAP = 7;
 CC.OFFSET_MENIT = 420; // WIB (UTC+7). Bisa diubah lewat pengaturan zona_offset.
 
@@ -26,7 +26,8 @@ CC.galat = function (code, message, fields) {
 CC.handle = function (req) {
   var a = CC.A[req.action];
   if (!a) return { ok: false, error: { code: 'VALIDATION', message: 'Aksi tidak dikenal: ' + req.action } };
-  var ctx = { env: CC.env, user: null, sesi: {} };
+  var ctx = { env: CC.env, user: null, sesi: {} }, beres = false;
+  CC._pra = null;
   try {
     if (!a.publik) {
       var u = CC.verifikasiToken(req.token, ctx.sesi);
@@ -40,16 +41,36 @@ CC.handle = function (req) {
     }
     var p = req.payload || {};
     CC.muatZona_();
+    if (a.tulis && a.gambar) CC.praUnggah_(a, p);
     var data = a.tulis ? CC.env.lock(function () { return CC.sekali_(ctx, a, req.action, p); }) : a.fn(ctx, p);
     var res = { ok: true, data: data };
     if (ctx.sesi.tokenBaru) res.tokenBaru = ctx.sesi.tokenBaru;
-    return res;
+    beres = true; return res;
   } catch (e) {
     var code = e.code || 'SERVER';
     if (!e.code && CC.env && CC.env.log) CC.env.log('galat', req.action + ': ' + e.message, e.stack);
     return { ok: false, error: { code: code, message: e.message || 'Terjadi kesalahan di server.', fields: e.fields || null } };
+  } finally {
+    var pra = CC._pra; CC._pra = null;
+    if (pra && !(beres && pra.dipakai)) CC.buangGambar_(pra.hasil && pra.hasil.id);              // simpan gagal / tidak jadi dipakai → berkasnya tidak ditinggal di Drive
   }
 };
+
+/* ---------- Gambar diunggah SEBELUM kunci tulis (v1.21.0) ----------
+ * Mengunggah ke Google Drive makan beberapa detik. Dulu itu terjadi sambil memegang kunci, jadi pembayaran dari akun lain ikut menunggu.
+ * Aksi yang menerima gambar menyebutkannya lewat `gambar(p)` → [dataUrl, jenis, nama, lebar]; hasilnya dipakai CC.simpanGambar_ di dalam kunci. */
+CC._pra = null;
+CC.praUnggah_ = function (a, p) {
+  var L = a.gambar(p), id = a.sekali ? CC.teks(p.client_id, 80) : ''; if (!L) return;
+  if (id) { try { if (CC.env.db.get('Sinkron_Masuk', id)) return; } catch (e) { } }             // kiriman ulang yang sudah diproses: tidak diunggah lagi
+  CC._pra = { data: L[0], dipakai: false, hasil: CC.env.simpanGambar(L[0], L[1], L[2], L[3]) };
+};
+CC.simpanGambar_ = function (data, jenis, nama, lebar) {
+  var x = CC._pra; if (x && x.data === data) { x.dipakai = true; return x.hasil; }
+  return CC.env.simpanGambar(data, jenis, nama, lebar);
+};
+CC.buangGambar_ = function (id) { if (!id || typeof DriveApp === 'undefined') return; try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { } };
+CC.gambarSah_ = function (d, maks) { return typeof d === 'string' && d.length <= maks && /^data:image\/(png|jpeg|webp);base64,/.test(d); };
 
 /* ---------- Kiriman ulang aman (v1.7.0) ----------
  * Aksi bertanda `sekali` boleh dikirim dari antrean offline. client_id yang sudah pernah diproses
