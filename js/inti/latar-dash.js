@@ -120,7 +120,7 @@ var LatarKartu = {
         lp.querySelector('#lkSimpan').onclick = function () {
           var btn = this; Form.sibuk(btn, true, 'Menyimpan…');
           T('tampilan.latarKartu', x).then(function (b) { Tema.terapkan(b, true); if (Sesi.boot) Sesi.boot.branding = b; Router.lupakan(); m.tutup(); Toast.sukses('Latar kartu penjualan tersimpan.'); if (selesai) selesai(); })
-            .catch(function (er) { Form.sibuk(btn, false); Toast.galat(er.code === 'VALIDATION' && /tidak dikenal: tampilan/.test(er.message) ? 'Server belum diperbarui ke V.0.14. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message); });
+            .catch(function (er) { Form.sibuk(btn, false); Toast.galat(er.code === 'VALIDATION' && /tidak dikenal: tampilan/.test(er.message) ? 'Server belum diperbarui ke V.0.15. Ikuti langkah A di Panduan Pembaruan (sampai Deploy → Versi baru), lalu coba lagi.' : er.message); });
         };
         gambar();
       }

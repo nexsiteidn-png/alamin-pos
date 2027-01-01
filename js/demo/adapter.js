@@ -132,6 +132,17 @@
       },
       pemakaian: function () { var h = CC.tglStr(); return aiu && aiu.tgl === h ? aiu : { tgl: h, n: 0, ok: 0, gagal: 0, ms: 0, err: '' }; }
     },
+    // v1.20.0: cari foto online tiruan (gambar kotak obat digambar sendiri, tidak memakai internet)
+    fotoWeb: {
+      ada: function () { return true; },
+      cari: function (q, hal) { var L = []; for (var i = 1; i <= 10; i++) { var u = 'https://contoh.demo/' + ((hal - 1) * 10 + i) + '/' + encodeURIComponent(q); L.push({ u: u, tu: u, j: 'Contoh ' + q, s: 'contoh.demo', w: 360, h: 360 }); } return { lagi: hal < 2, hasil: L }; },
+      kecil: function (L) { return L.map(this.ambil); },
+      ambil: function (u) {
+        var m = u.match(/demo\/(\d+)\/(.*)$/), n = +m[1], c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 360;
+        x.fillStyle = n % 5 === 0 ? '#7C8A9A' : '#fff'; x.fillRect(0, 0, 360, 360); x.fillStyle = 'hsl(' + n * 47 % 360 + ',62%,46%)'; x.fillRect(70, 90, 220, 180); x.fillStyle = '#fff'; x.fillRect(70, 200, 220, 34);
+        x.font = '700 24px sans-serif'; x.textAlign = 'center'; x.fillText(decodeURIComponent(m[2]).slice(0, 16), 180, 150, 200); x.fillStyle = '#374151'; x.font = '600 17px sans-serif'; x.fillText('Contoh ' + n, 180, 223); return c.toDataURL('image/jpeg', .85);
+      }
+    },
     fotoFaktur: {
       simpan: function (dataUrl) { var id = 'demo-foto-' + Math.random().toString(36).slice(2, 10); fotoDemo[id] = dataUrl; simpanFotoDemo(); return id; },
       ambil: function (id) {

@@ -178,4 +178,4 @@ CC.PENGATURAN_BAWAAN = {
 CC.SETTING_PUBLIK = ['nama_app', 'sub_nama', 'warna', 'mode_tema', 'ukuran_teks', 'kepadatan', 'logo_data', 'logo_url',
   'nama_apotek', 'alamat', 'telepon', 'no_sia', 'no_sipa', 'apoteker'];
 // Rahasia/identitas yang boleh diatur Owner dari layar Integrasi (allowlist gas-rahasia R5)
-CC.RAHASIA_DASHBOARD = { GOOGLE_CLIENT_ID: { publik: true }, FONNTE_TOKEN: { publik: false }, GEMINI_API_KEY: { publik: false } };
+CC.RAHASIA_DASHBOARD = { GOOGLE_CLIENT_ID: { publik: true }, FONNTE_TOKEN: { publik: false }, GEMINI_API_KEY: { publik: false }, SERPER_API_KEY: { publik: false }, SERPAPI_API_KEY: { publik: false } };

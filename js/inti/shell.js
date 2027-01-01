@@ -11,7 +11,7 @@ var Shell = {
     document.body.innerHTML =
         '<div class="app' + (ciut ? ' ciut' : '') + '" id="app">' +
         '<aside class="sisi" aria-label="Menu utama">' +
-        '  <div class="sisi-merek"><img class="logo-app" src="' + esc(b.logo) + '" alt=""><div class="nm"><b class="nama-app">' + esc(b.namaApp) + '</b><small class="sub-app">' + esc(b.subNama) + '</small></div>' +
+        '  <div class="sisi-merek"><span class="kilau"><img class="logo-app" src="' + esc(b.logo) + '" alt=""></span><div class="nm"><b class="nama-app">' + esc(b.namaApp) + '</b><small class="sub-app">' + esc(b.subNama) + '</small></div>' +
         '    <button class="sisi-ciut" id="btnCiut" aria-label="Perkecil menu">' + ik('chevron-left', 's') + '</button></div>' +
         '  <div class="sisi-blok" title="' + esc(toko.nama_apotek || '') + '">' + ik('store', 's') + '<span>' + esc(toko.nama_apotek || 'Apotek') + '</span></div>' +
         '  <div class="sisi-judul">MENU UTAMA</div><nav id="menuSisi"></nav>' +
@@ -24,7 +24,7 @@ var Shell = {
         (me.darurat ? '<div class="pita-darurat">' + ik('triangle-alert', 's') + 'Anda masuk dengan akses darurat. Segera aktifkan login Google di Pengaturan › Integrasi.</div>' : '') +
         (API.demo() ? '<div class="pita-demo">' + ik('info', 's') + 'Mode demo — data contoh tersimpan di perangkat ini saja. Hubungkan ke Google Apps Script untuk data sungguhan.</div>' : '') +
         '  <header class="atas">' +
-        '    <img class="logo-hp logo-app" src="' + esc(b.logo) + '" alt="">' +
+        '    <span class="kilau logo-hp"><img class="logo-app" src="' + esc(b.logo) + '" alt=""></span>' +
         '    <div class="judul-hal" id="judulHal">' + esc(b.namaApp) + '</div>' +
         '    <div class="cari input-ikon">' + ik('search', 's') + '<input class="input" id="cariGlobal" placeholder="Cari obat, menu, atau pengaturan…  ( / )" autocomplete="off"></div>' +
         '    <div class="atas-kanan">' +
@@ -171,7 +171,7 @@ var Shell = {
       isi: '<div class="daftar">' +
         [['/', 'Fokus ke kolom cari'], ['Esc', 'Tutup jendela / menu'], ['Alt + 1…9', 'Pindah ke menu ke-1 sampai ke-9'], ['Ketik / scan', 'Di layar kasir, langsung masuk ke kolom cari']]
           .map(function (x) { return '<div class="daftar-i"><code class="kode" style="min-width:86px;text-align:center">' + x[0] + '</code><span class="tengah">' + x[1] + '</span></div>'; }).join('') +
-        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.14</b></div>'
+        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.15</b></div>'
     });
   },
   keluar: function () {

@@ -194,6 +194,9 @@ CC.daftar('integrasi.simpan', {
       if (k === 'GEMINI_API_KEY' && !/^[A-Za-z0-9_\-]{20,200}$/.test(v)) {
         throw CC.galat('VALIDATION', 'API key Gemini tidak valid.', { GEMINI_API_KEY: 'Tempel kunci dari aistudio.google.com/apikey tanpa spasi (biasanya diawali AIza).' });
       }
+      if (/^SERP(ER|API)_API_KEY$/.test(k) && !/^[A-Za-z0-9_\-]{20,200}$/.test(v)) {            // v1.20.0: pencari foto produk
+        var gs = {}; gs[k] = 'Tempel kuncinya saja, tanpa spasi.'; throw CC.galat('VALIDATION', 'Kunci pencari foto tidak valid.', gs);
+      }
       CC.env.rahasia.set(k, v); ubah.push(k);
     });
     if (ubah.length) CC.audit(ctx, 'integrasi.simpan', 'Ubah integrasi: ' + ubah.join(', '));  // nilai tidak pernah dicatat

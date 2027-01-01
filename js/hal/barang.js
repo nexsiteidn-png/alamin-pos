@@ -85,8 +85,8 @@ var Barang = (function () {
       var t = KAT_TOMBOL[k && k.id];
       return '<span class="ubin-kat' + (kecil ? ' kecil' : '') + '" style="background:' + esc(t ? t[1] : B.warnaKat(k)) + '">' + esc(t ? t[0] : (k && (k.inisial || String(k.nama || '').slice(0, 2).toUpperCase())) || '?') + '</span>';
     },
-    /* Foto pada kartu etalase. Stok habis → gambar "Stok habis!" (menggantikan ikon bila fotonya belum ada, supaya tidak bertumpuk) */
-    fotoKartu: function (p, kelas, habis) { return '<span class="kf' + (habis ? ' kf-habis' : '') + '">' + B.foto(p, kelas) + (habis ? '<img class="cap-habis" src="img/stok-habis.webp" alt="Stok habis" decoding="async">' : '') + '</span>'; },
+    /* Foto pada kartu etalase. v1.20.0: stok habis → stiker "Stok kosong" di tengah, ukurannya sedang supaya foto obatnya tetap terlihat */
+    fotoKartu: function (p, kelas, habis) { return '<span class="kf' + (habis ? ' kf-habis' : '') + '">' + B.foto(p, kelas) + (habis ? '<img class="cap-habis" src="img/stok-kosong.webp" alt="Stok kosong" decoding="async">' : '') + '</span>'; },
     khusus: function (gol) { return !!KHUSUS[gol]; },
     fotoKosong: function (kelas) { return '<span class="' + (kelas || 'foto-produk') + ' foto-kosong" title="Foto belum tersedia"><b>Foto belum tersedia</b></span>'; },
     foto: function (p, kelas) {
@@ -178,7 +178,7 @@ var Barang = (function () {
       isi: '<form id="fProduk" autocomplete="off">' +
         '<div class="unggah-logo" id="zonaFoto" style="margin-bottom:16px"><span id="fotoPrev">' + B.foto(p, 'foto-besar') + '</span>' +
         '<div style="flex:1;min-width:0"><b class="kecil">Foto kemasan</b><div class="mini redup">JPG/PNG, dikompres otomatis ±40 KB</div></div>' +
-        '<label class="btn kecil" style="cursor:pointer">' + ik('image', 's') + 'Pilih<input type="file" accept="image/png,image/jpeg,image/webp" id="fileFoto" hidden></label></div>' +
+        '<div class="uf-aksi"><label class="btn kecil" style="cursor:pointer">' + ik('image', 's') + 'Pilih<input type="file" accept="image/png,image/jpeg,image/webp" id="fileFoto" hidden></label><button type="button" class="btn kecil" id="cariFoto">' + ik('search', 's') + 'Cari online</button></div></div>' +
         '<div class="medan"><label>Nama dagang *</label><input class="input" name="nama" value="' + esc(p.nama) + '" maxlength="120" placeholder="mis. Paracetamol 500 mg"><div class="galat-medan"></div></div>' +
         '<div class="medan"><label>Zat aktif / kandungan</label><input class="input" name="zat_aktif" value="' + esc(p.zat) + '" maxlength="160" placeholder="mis. Amlodipin 10 mg" list="saranZat" autocomplete="off">' + Kandungan.saran('saranZat') +
         '<div class="bantu">Tulis zat dan kekuatannya. Bila lebih dari satu, pisahkan dengan +, mis. Paracetamol 500 mg + Kafein 65 mg. Dipakai untuk mencari pengganti saat stoknya habis.</div><div class="bantu kd-baca" id="ketZat" hidden></div></div>' +
@@ -247,6 +247,12 @@ var Barang = (function () {
           Promise.all([Gambar.baca(file), Skrip.muat('js/hal/editor-foto.js')]).then(function (r) {
             return EditorFoto.buka(r[0], { bentuk: 'persegi', ukuran: 360, latar: '#FFFFFF', tipe: 'image/jpeg', kualitas: 0.82, judul: 'Atur foto kemasan' });
           }).then(function (u) { if (!u) return; fotoBaru = u; lp.querySelector('#fotoPrev').innerHTML = '<img class="foto-besar" src="' + u + '" alt="">'; }).catch(function (er) { Toast.galat(er.message); });
+        };
+        lp.querySelector('#cariFoto').onclick = function () {                                          // v1.20.0: cari di internet sesuai nama produk
+          if (f.nama.value.trim().length < 3) { Form.galat(f, { nama: 'Isi nama produknya dulu.' }); f.nama.focus(); return; }
+          Skrip.muat('js/hal/cari-foto.js').then(function () { return CariFoto.buka(f.nama.value); }).then(function (u) {
+            if (!u) return; fotoBaru = u; lp.querySelector('#fotoPrev').innerHTML = '<img class="foto-besar" src="' + u + '" alt="">'; Toast.sukses('Foto dipasang. Tekan Simpan untuk menyimpannya.');
+          }).catch(function (er) { Toast.galat(er.message); });
         };
         var ketZat = debounce(function () {                         // langsung memberi tahu apa yang terbaca aplikasi
           var e = lp.querySelector('#ketZat'), h = Kandungan.keterangan({ id: p.id, nama: f.nama.value, zat: f.zat_aktif.value, kat: f.kategori_id.value, satuan: baca().map(function (x) { return [x.satuan]; }) });

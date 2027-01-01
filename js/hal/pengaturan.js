@@ -363,6 +363,7 @@
         '<li><span>Tempel di kolom di atas, tekan <b>Simpan</b>. Daftar model termuat otomatis; biarkan <code>gemini-flash-latest</code> bila ragu, lalu tekan <b>Uji koneksi</b>.</span></li></ol>' +
         '<p class="mini redup" style="margin-top:10px">Paket gratis Google AI Studio dibatasi jumlah permintaan per menit & per hari (lihat batasnya di AI Studio). Menurut ketentuan Gemini API, pada paket gratis Google dapat memakai isi yang dikirim untuk meningkatkan layanannya. Faktur PBF berisi harga beli apotek, bukan data pasien. Bila keberatan, aktifkan penagihan (paket berbayar) di proyek Google Anda.</p></details>' +
         '<div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">' + (AI.ada ? '<button type="button" class="btn hantu" data-hapus="GEMINI_API_KEY">Hapus kunci</button><button type="button" class="btn" id="aiUji">' + ik('zap', 's') + 'Uji koneksi</button>' : '') + '<button class="btn utama" type="submit">' + ik('check', 's') + 'Simpan</button></div></form>';
+      w.insertAdjacentHTML('beforeend', kartuCariFoto(g)); pasangCariFoto(ctx, w);
       var salinAsal = $('#salinAsal', w); if (salinAsal) salinAsal.onclick = function () { navigator.clipboard.writeText(location.origin).then(function () { Toast.sukses('Alamat disalin.'); }); };
       [['#fGoogle', 'GOOGLE_CLIENT_ID'], ['#fFonnte', 'FONNTE_TOKEN'], ['#fGemini', 'GEMINI_API_KEY']].forEach(function (x) {
         $(x[0], w).addEventListener('submit', function (e) {
@@ -372,12 +373,40 @@
         });
       });
       ctx.on('click', '[data-hapus]', function (e, t) {
-        Modal.konfirmasi({ judul: 'Hapus ' + t.dataset.hapus + '?', pesan: t.dataset.hapus === 'GOOGLE_CLIENT_ID' ? 'Tombol Masuk dengan Google akan nonaktif. Semua pengguna tetap bisa masuk dengan username + PIN.' : t.dataset.hapus === 'GEMINI_API_KEY' ? 'Fitur Foto faktur berhenti membaca sampai kunci diisi lagi. Input stok manual tetap jalan.' : 'Notifikasi WhatsApp tidak akan terkirim sampai token diisi lagi.', ya: 'Hapus', bahaya: true })
+        Modal.konfirmasi({ judul: 'Hapus ' + t.dataset.hapus + '?', pesan: t.dataset.hapus === 'GOOGLE_CLIENT_ID' ? 'Tombol Masuk dengan Google akan nonaktif. Semua pengguna tetap bisa masuk dengan username + PIN.' : t.dataset.hapus === 'GEMINI_API_KEY' ? 'Fitur Foto faktur berhenti membaca sampai kunci diisi lagi. Input stok manual tetap jalan.' : /^SERP/.test(t.dataset.hapus) ? 'Pencarian foto online memakai kunci yang lain, atau berhenti bila tidak ada. Foto yang sudah terpasang tidak berubah.' : 'Notifikasi WhatsApp tidak akan terkirim sampai token diisi lagi.', ya: 'Hapus', bahaya: true })
           .then(function (ya) { if (!ya) return; var d = {}; d[t.dataset.hapus] = '__HAPUS__'; T('integrasi.simpan', { data: d }).then(function () { Toast.sukses('Dihapus.'); Router.muatUlang(); }).catch(function (er) { Toast.galat(er.message); }); });
       });
       panelModelAi(ctx, w, AI.ada);
     });
   };
+  /* v1.20.0: cari foto produk online (Serper, cadangan SerpApi) */
+  function kartuCariFoto(g) {
+    var A = g.SERPER_API_KEY, B = g.SERPAPI_API_KEY, ada = (A && A.ada) || (B && B.ada);
+    if (!A) return '<div class="kartu" style="margin-top:var(--gap)"><h3>' + ik('search', 's') + ' Cari foto produk online</h3><p class="sub" style="margin-top:6px">Server belum diperbarui ke V.0.15. Ikuti langkah A di Panduan Pembaruan, lalu buka lagi halaman ini.</p></div>';
+    var kol = function (k, x, judul, ph) { return medan(k, judul, '', { tipe: 'password', ph: x.ada ? x.samar : ph, bantu: x.ada ? 'Tersimpan: <code>' + esc(x.samar) + '</code> <button type="button" class="btn kecil hantu" data-hapus="' + k + '">Hapus</button>' : '', extra: ' autocomplete="off"' }); };
+    return '<form class="kartu" id="fCariFoto" style="margin-top:var(--gap)"><div class="kartu-kepala"><div><h3>' + ik('search', 's') + ' Cari foto produk online</h3><div class="sub">Untuk tombol Cari online di formulir produk. Hasilnya dari Google Gambar, disaring yang berlatar putih.</div></div>' +
+      (ada ? '<span class="chip sukses"><span class="titik"></span>Aktif</span>' : '<span class="chip">Belum diisi</span>') + '</div>' +
+      kol('SERPER_API_KEY', A, 'Kunci Serper (utama)', 'Tempel kunci dari serper.dev') + kol('SERPAPI_API_KEY', B, 'Kunci SerpApi (cadangan, boleh dikosongkan)', 'Tempel kunci dari serpapi.com') +
+      '<details class="panduan" style="margin-bottom:14px"' + (ada ? '' : ' open') + '><summary class="tebal" style="cursor:pointer">Cara mendapatkan kunci (±3 menit, sekali saja)</summary><ol class="langkah" style="margin-top:12px">' +
+      '<li><span>Buka <b>serper.dev</b>, daftar gratis dengan email apotek, lalu konfirmasi emailnya. Kartu kredit tidak diminta.</span></li>' +
+      '<li><span>Di halaman akunnya, buka menu <b>API Key</b>, lalu salin kuncinya.</span></li>' +
+      '<li><span>Tempel di kolom <b>Kunci Serper</b>, tekan <b>Simpan</b>, lalu <b>Uji pencarian</b>.</span></li></ol>' +
+      '<p class="mini redup" style="margin-top:10px">Saat ini akun baru Serper mendapat 2.500 pencarian gratis sekali saja. SerpApi memberi 250 pencarian gratis setiap bulan, dan dipakai otomatis bila jatah Serper habis. Satu kali mencari memakai 1 sampai 2 pencarian. Jatah gratis bisa diubah penyedianya.</p></details>' +
+      '<div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">' + (ada ? '<button type="button" class="btn" id="cfUji">' + ik('zap', 's') + 'Uji pencarian</button>' : '') + '<button class="btn utama" type="submit">' + ik('check', 's') + 'Simpan</button></div></form>';
+  }
+  function pasangCariFoto(ctx, w) {
+    var f = $('#fCariFoto', w), u = $('#cfUji', w); if (!f) return;
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); var data = {}; ['SERPER_API_KEY', 'SERPAPI_API_KEY'].forEach(function (k) { var v = f[k].value.trim(); if (v) data[k] = v; });
+      if (!Object.keys(data).length) { Toast.info('Tidak ada perubahan.'); return; }
+      simpanForm(f, f.querySelector('[type=submit]'), 'integrasi.simpan', { data: data }, [['integrasi.get', {}]], 'Kunci tersimpan. Tekan Uji pencarian.').then(function () { Router.muatUlang(); }).catch(function () { });
+    });
+    if (u) u.onclick = function () {
+      Form.sibuk(u, true, 'Mencari…');
+      API.panggil('foto.cari', { q: 'Paracetamol 500 mg', hal: 1 }, { baca: true, ulang: false, batasMs: 60000 }).then(function (r) { Form.sibuk(u, false); if (r.hasil.length) Toast.sukses('Berhasil: ' + r.hasil.length + ' gambar ditemukan.'); else Toast.galat('Tersambung, tetapi tidak ada gambar yang diterima.'); })
+        .catch(function (er) { Form.sibuk(u, false); Toast.galat(er.message); });
+    };
+  }
   /* Pilih model Gemini: rekomendasi + daftar langsung dari akun (cache 6 jam); ganti → simpan → uji otomatis */
   function panelModelAi(ctx, w, ada) {
     var wadah = $('#aiModelWadah', w); if (!wadah) return;
