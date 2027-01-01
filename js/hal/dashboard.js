@@ -143,7 +143,7 @@
         var ikonHp = '<div class="dr-ikon"><button class="utama" data-aksi="periodeHp" aria-label="Pilih periode. Sekarang ' + esc(labelRentang(s)) + '">' + ik('calendar') + '</button>' +
           '<button data-aksi="segarkan" aria-label="Segarkan data">' + ik('refresh-cw') + '</button>' +
           '<a href="#/laporan/penjualan?dari=' + s.dari + '&sampai=' + s.sampai + '" aria-label="Buka laporan">' + ik('file-text') + '</a>' +
-          '<button data-aksi="kasirAktif" aria-label="Kasir aktif: ' + nK + ' orang. Lihat rincian">' + (nK ? '<span class="d-tumpuk"><span class="av-aktif">' + avatarHtml(d.kasirAktif[0], 'kecil') + '</span>' + (nK > 1 ? '<b class="dr-n">' + nK + '</b>' : '<i class="titik kedip"></i>') + '</span>' : ik('users')) + '</button></div>';
+          '<button data-aksi="kasirAktif" aria-label="Kasir aktif: ' + nK + ' orang. Lihat rincian">' + ik('users') + (nK ? '<b class="dr-n">' + (nK > 9 ? '9+' : nK) + '</b>' : '') + '</button></div>';          // v1.20.1: ikon + jumlah, bukan foto, supaya tidak kembar dengan foto akun di atasnya
         var html =
           '<div class="kepala-hal kepala-dash" style="align-items:center"><div class="rentang">' +
           '<div class="pilih-tgl"><button data-aksi="mundur" aria-label="Periode sebelumnya">' + ik('chevron-left', 's') + '</button>' +

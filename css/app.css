@@ -428,12 +428,11 @@ table.tabel { width: 100%; border-collapse: collapse; font-size: .9rem; }
   .kepala-dash { display: none; }
   .dr-kepala { display: flex; align-items: center; gap: 8px; } .dr-kepala > div:first-child { flex: 1; min-width: 0; } .dr-kepala h3 { font-size: 1.06rem; line-height: 1.25; }
   .dr-ket { display: block; margin-top: 3px; font-size: .78rem; line-height: 1.35; color: var(--teks-2); } .dr-ket i { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #22C55E; vertical-align: 1px; }
-  .dr-ikon { display: flex; gap: 7px; flex: none; } .dr-ikon > * { width: 42px; height: 42px; border-radius: 13px; border: 1px solid var(--garis); background: var(--kartu); color: var(--teks); display: grid; place-items: center; }
+  .dr-ikon { display: flex; gap: 7px; flex: none; } .dr-ikon > * { position: relative; width: 42px; height: 42px; border-radius: 13px; border: 1px solid var(--garis); background: var(--kartu); color: var(--teks); display: grid; place-items: center; }
   .dr-ikon > .utama { background: var(--p); border-color: var(--p); color: #fff; } .dr-ikon .ik { width: 19px; height: 19px; } .dr-ikon > :active { transform: scale(.94); }
-  .dr-ikon .d-tumpuk .avatar { width: 26px; height: 26px; }
 }
 @media (max-width: 385px) { .dr-ikon { gap: 5px; } .dr-ikon > * { width: 38px; height: 38px; border-radius: 12px; } .dr-kata { display: none; } .dr-kepala h3 { font-size: 1rem; } }
-.dr-n { position: absolute; right: -7px; bottom: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #15803D; color: #fff; font-size: .64rem; line-height: 14px; text-align: center; border: 1.5px solid var(--kartu); }
+.dr-n { position: absolute; right: -6px; top: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #15803D; color: #fff; font-size: .7rem; font-weight: 700; line-height: 16px; text-align: center; border: 2px solid var(--latar); }
 .dr-geser .pilih-tgl { width: 100%; height: 46px; } .dr-geser .pilih-tgl button { width: 46px; } .rentang.dr-geser .pilih-tgl .label { flex: 1 1 0; justify-content: center; }
 .dr-pilihan { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; } .dr-pilihan button { min-height: 44px; padding: 8px; border: 1px solid var(--garis); border-radius: 12px; font-weight: 600; font-size: .88rem; } .dr-pilihan button[aria-pressed=true] { border-color: var(--p); background: var(--p-tipis); color: var(--p-tua); }
 .rentang { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
