@@ -711,40 +711,39 @@ var Barang = (function () {
   B.hppTampil = function () { try { return localStorage.getItem('alamin_hpp') === '1'; } catch (e) { return false; } };
   B.gantiHpp = function () {
     var t = !B.hppTampil(); try { localStorage.setItem('alamin_hpp', t ? '1' : '0'); } catch (e) { }
-    $$('.tbl-harga').forEach(function (x) { x.classList.toggle('hpp-buka', t); }); $$('[data-hpp]').forEach(function (x) { x.innerHTML = ik(t ? 'eye-off' : 'eye', 's') + (t ? 'Tutup HPP' : 'Lihat HPP'); });
+    $$('.tbl-harga').forEach(function (x) { x.classList.toggle('hpp-buka', t); }); $$('[data-hpp]').forEach(function (x) { x.innerHTML = 'HPP' + ik(t ? 'eye-off' : 'eye', 's'); x.title = t ? 'Tutup HPP' : 'Lihat HPP'; });
   };
   B.tabelHarga = function (p, lihatHpp) {
     var D = Katalog.hargaDaftar(), buka = B.hppTampil();
-    return '<div class="tbl-harga-w"><table class="tbl-harga' + (buka ? ' hpp-buka' : '') + '"><thead><tr><th>Satuan</th><th class="num isi">Isi</th>' + (lihatHpp ? '<th class="num th-hpp">HPP</th>' : '') + D.map(function (h) { return '<th class="num"><small>Harga ' + h.no + '</small>' + esc(h.nama) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    return '<div class="tbl-harga-w"><table class="tbl-harga' + (buka ? ' hpp-buka' : '') + '"><thead><tr><th>Satuan</th><th class="num isi">Isi</th>' + (lihatHpp ? '<th class="num th-hpp"><button type="button" data-hpp title="' + (buka ? 'Tutup HPP' : 'Lihat HPP') + '">HPP' + ik(buka ? 'eye-off' : 'eye', 's') + '</button></th>' : '') + D.map(function (h) { return '<th class="num"><small>Harga ' + h.no + '</small>' + esc(h.nama) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       p.satuan.map(function (s, i) {
         var bw = i ? p.satuan[i - 1] : null, pas = bw && s[1] % bw[1] === 0, hp = (p.hpp || 0) * s[1];
         return '<tr><th scope="row">' + esc(s[0]) + (i ? '<small>isi ' + Fmt.angka(s[1]) + '</small>' : '') + '</th><td class="num isi">' + (i ? Fmt.angka(pas ? s[1] / bw[1] : s[1]) + ' ' + esc(pas ? bw[0] : p.dasar) + (pas && i > 1 ? '<small>= ' + Fmt.angka(s[1]) + ' ' + esc(p.dasar) + '</small>' : '') : '1') + '</td>' +
           (lihatHpp ? '<td class="num td-hpp"><span class="h-tutup">•••••</span><span class="h-buka">' + (hp > 0 ? Fmt.rp(hp) : 'belum ada') + '</span></td>' : '') +
-          D.map(function (h) { var x = h.no === 1 ? s[2] : +(s[5] || {})['H' + h.no] || 0, m = lihatHpp && hp > 0 && x > 0 ? (x - hp) / x * 100 : null; return '<td class="num">' + (x > 0 ? '<b>' + Fmt.rp(x) + '</b>' + (m != null ? '<small class="h-buka' + (m < 0 ? ' rugi' : '') + '">' + Fmt.angka(m, 0) + '%</small>' : '') : '<span class="redup">' + (h.no === 1 ? 'Belum ada' : s[2] > 0 ? '= Harga 1' : '—') + '</span>') + '</td>'; }).join('') + '</tr>';
+          D.map(function (h) { var x = h.no === 1 ? s[2] : +(s[5] || {})['H' + h.no] || 0, m = lihatHpp && hp > 0 && x > 0 ? (x - hp) / x * 100 : null; return '<td class="num">' + (x > 0 ? '<b>' + Fmt.rp(x) + '</b>' + (m != null ? '<small class="h-buka' + (m < 0 ? ' rugi' : '') + '">' + Fmt.angka(m, 0) + '%</small>' : '') : '<span class="redup">' + (h.no === 1 ? 'Belum ada' : '–') + '</span>') + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>';
   };
-  B.tabelBatch = function (p, owner) {
-    var bs = Katalog.batch(p.id); if (!bs.length) return '<div class="kosong kecil">Belum ada batch. ' + (owner ? 'Tambahkan lewat Input stok.' : '') + '</div>';
-    return '<div class="bt-daftar">' + bs.map(function (b, i) {
-      var lv = B.levelED(b.ed);
-      return '<div class="bt-i ' + lv.kelas + '"><span class="bt-no">' + (i + 1) + '</span><div class="bt-kode"><small>No. batch</small><b>' + esc(b.no) + '</b></div><div class="bt-ed"><small>Kedaluwarsa (ED)</small><b>' + (b.ed ? Fmt.tgl(b.ed) : 'Tanpa ED') + '</b>' + (b.ed ? '<em>' + (lv.hari < 0 ? ik('lock', 's') + 'Lewat ' + Fmt.angka(-lv.hari) + ' hari, tidak dijual' : Fmt.angka(lv.hari) + ' hari lagi') + '</em>' : '') + '</div>' +
-        '<div class="bt-sisa"><small>Sisa</small><b>' + esc(B.rincian(p, b.sisa)) + '</b>' + B.chipLokasi(b.lok) + '</div>' + (owner && b.masuk ? '<div class="bt-lain mini redup">Masuk ' + Fmt.tgl(b.masuk) + '</div>' : '') + '</div>';
-    }).join('') + '</div>';
+  B.tabelBatch = function (p) {
+    var bs = Katalog.batch(p.id), gd = bs.some(function (b) { return b.lok === 'gudang'; }); if (!bs.length) return '<p class="dp-kosong">Belum ada batch.</p>';
+    return '<table class="tbl-batch"><thead><tr><th>No. batch</th><th>Kedaluwarsa (ED)</th><th class="num">Sisa</th></tr></thead><tbody>' + bs.map(function (b) {
+      var lv = B.levelED(b.ed), dekat = b.ed && lv.level !== 'aman';
+      return '<tr class="' + lv.kelas + '"' + (b.masuk ? ' title="Masuk ' + Fmt.tgl(b.masuk) + '"' : '') + '><td><b>' + esc(b.no) + '</b></td><td><b>' + (b.ed ? Fmt.tgl(b.ed) : 'Tanpa ED') + '</b>' + (dekat ? '<small>' + (lv.hari < 0 ? 'Lewat ' + Fmt.angka(-lv.hari) + ' hari, tidak dijual' : Fmt.angka(lv.hari) + ' hari lagi') + '</small>' : '') + '</td><td class="num"><b>' + esc(B.rincian(p, b.sisa)) + '</b>' + (gd ? B.chipLokasi(b.lok) : '') + '</td></tr>';
+    }).join('') + '</tbody></table>';
   };
+  /* v1.22.1: susunan Master Stok aplikasi lama → identitas, tabel harga, stok, batch & ED, sumber. Satu warna tekanan saja: merah bila ada yang harus diperhatikan. */
   B.isiDetail = function (p, panel) {
-    var bStok = Sesi.bisa('stok') || Sesi.bisa('pembelian'), bProduk = Sesi.bisa('produk'), owner = p.hpp !== undefined && (bStok || bProduk), st = B.status(p), k = Katalog.K[p.kat] || {}, kunci = B.stokTerkunci(p), jual = B.stokJual(p), L = B.stokLokasi(p);
-    return '<div class="dp-kepala"><div class="dp-foto">' + B.foto(p, 'foto-besar') + '</div><div class="dp-teks">' + (panel ? '<h2>' + esc(p.nama) + '</h2>' : '') + '<div class="dp-kode">' + esc(p.kode) + (p.barcode ? ' · ' + esc(p.barcode) : '') + '</div>' +
-      '<div class="dp-chip"><span class="dp-rak">' + ik('box', 's') + 'Rak <b>' + esc(p.rak || 'belum diisi') + '</b></span><span class="gol">' + B.lambangGol(p.gol) + esc((k.nama ? k.nama + ' · ' : '') + p.gol) + '</span>' + (p.resep ? '<span class="chip bahaya">' + ik('stethoscope', 's') + 'Wajib resep</span>' : '') + (p.aktif ? '' : '<span class="chip">Nonaktif</span>') + '</div>' +
-      (p.zat ? '<div class="redup kecil">' + esc(p.zat) + '</div>' : '') + '</div></div>' +
-      '<div class="dp-stok ' + st.kelas + '"><div><small>Stok siap jual</small><b>' + esc(B.rincian(p, jual)) + '</b><span>' + (p.satuan.length > 1 ? 'total ' + Fmt.angka(jual) + ' ' + esc(p.dasar) + ' · ' : '') + 'minimum ' + Fmt.angka(p.min) + '</span></div><span class="chip ' + st.kelas + '">' + ik(st.ikon, 's') + esc(st.label) + '</span></div>' +
-      (kunci ? '<div class="mini dp-kunci">' + ik('lock', 's') + ' ' + esc(B.rincian(p, kunci)) + ' sudah kedaluwarsa, terkunci dan tidak bisa dijual</div>' : '') +
-      (L.gudang ? '<div class="stok-lokasi mini">' + B.chipLokasi('etalase') + ' <b>' + esc(B.rincian(p, L.etalaseJual)) + '</b> &nbsp; ' + B.chipLokasi('gudang') + ' <b>' + esc(B.rincian(p, L.gudangJual)) + '</b></div>' : '') +
-      (jual <= 0 ? Kandungan.bagian(p) : '') +
-      '<div class="dp-judul"><b>Batch & kedaluwarsa</b><small>Urutan keluar: dari atas</small></div>' + B.tabelBatch(p, owner) +
-      '<div class="dp-judul"><b>Harga jual</b>' + (owner ? '<button type="button" class="btn kecil hantu" data-hpp>' + (B.hppTampil() ? ik('eye-off', 's') + 'Tutup HPP' : ik('eye', 's') + 'Lihat HPP') + '</button>' : '') + '</div>' + B.tabelHarga(p, owner) +
-      (p.satuan.some(function (s) { return (s[4] || []).length; }) ? '<div class="mini grosir-info" style="margin-top:6px">' + ik('layers', 's') + 'Beli banyak: ' + p.satuan.filter(function (s) { return (s[4] || []).length; }).map(function (s) { return s[4].map(function (j) { return '≥' + j[0] + ' ' + esc(s[0]) + ' ' + Fmt.rp(j[1]); }).join(' · '); }).join(' · ') + '</div>' : '') +
-      (owner && (Katalog.m || {}).supplier ? '<div class="dp-pbf"><span class="redup">Sumber PBF</span><b>' + esc(Katalog.pbf(p).nama || 'belum diisi') + '</b>' + (Antrean.bisaAntre('produk.pbf') || navigator.onLine !== false ? '<button type="button" class="btn kecil hantu" data-a="pbf">' + ik('pencil', 's') + (Katalog.pbf(p).nama ? 'Ganti' : 'Isi') + '</button>' : '') + '</div>' : '') +
-      (jual > 0 ? (function (h) { return h ? '<div class="pemisah"></div>' + h : ''; })(Kandungan.bagian(p, { ringkas: true })) : '');
+    var bStok = Sesi.bisa('stok') || Sesi.bisa('pembelian'), bProduk = Sesi.bisa('produk'), owner = p.hpp !== undefined && (bStok || bProduk), k = Katalog.K[p.kat] || {}, kunci = B.stokTerkunci(p), jual = B.stokJual(p), L = B.stokLokasi(p);
+    var info = function (l, v) { return '<div><dt>' + l + '</dt><dd>' + v + '</dd></div>'; }, akhir = Katalog.batch(p.id).reduce(function (a, b) { return b.masuk && b.masuk > a ? b.masuk : a; }, ''), banyak = p.satuan.filter(function (s) { return (s[4] || []).length; });
+    var ganti = Kandungan.lihat(p) ? Kandungan.bagian(p, jual > 0 ? { ringkas: true } : {}) : '', adaPbf = owner && (Katalog.m || {}).supplier;
+    return '<div class="dp-kepala"><div class="dp-foto">' + B.foto(p, 'foto-besar') + '</div><div class="dp-teks">' + (panel ? '<h2>' + esc(p.nama) + '</h2>' : '') + '<dl class="dp-info">' + info('Kode', esc(p.kode)) + info('No. rak', '<b>' + esc(p.rak || '–') + '</b>') + info('Kategori', esc(k.nama || '–')) +
+      info('Golongan', B.lambangGol(p.gol) + esc(p.gol) + (p.resep ? ', wajib resep' : '')) + (p.barcode ? info('Barcode', esc(p.barcode)) : '') + (p.zat ? info('Kandungan', esc(p.zat)) : '') + (p.aktif ? '' : info('Status', '<b class="t-merah">Nonaktif</b>')) + '</dl></div></div>' +
+      B.tabelHarga(p, owner) + (Katalog.hargaDaftar().length > 1 && p.satuan.some(function (s) { return s[2] > 0 && [2, 3, 4].some(function (n) { return !(+(s[5] || {})['H' + n] > 0); }); }) ? '<p class="dp-catatan">Yang bertanda – memakai Harga 1.</p>' : '') +
+      (banyak.length ? '<p class="dp-catatan">Beli banyak: ' + banyak.map(function (s) { return s[4].map(function (j) { return '≥' + j[0] + ' ' + esc(s[0]) + ' ' + Fmt.rp(j[1]); }).join(', '); }).join(', ') + '</p>' : '') +
+      '<dl class="dp-stok"><div class="' + (jual <= 0 ? 't-merah' : '') + '"><dt>Stok saat ini</dt><dd>' + Fmt.angka(jual) + ' <small>' + esc(p.dasar) + '</small></dd></div>' + (p.satuan.length > 1 && jual > 0 ? '<div><dt>Terjemahan</dt><dd>' + esc(B.rincian(p, jual)) + '</dd></div>' : '') +
+      (L.gudang ? '<div><dt>Etalase</dt><dd>' + Fmt.angka(L.etalaseJual) + '</dd></div><div><dt>Gudang</dt><dd>' + Fmt.angka(L.gudangJual) + '</dd></div>' : '') + '<div><dt>Minimum</dt><dd>' + Fmt.angka(p.min) + '</dd></div></dl>' +
+      (kunci ? '<p class="dp-catatan t-merah">' + esc(B.rincian(p, kunci)) + ' sudah kedaluwarsa, tidak bisa dijual.</p>' : '') + B.tabelBatch(p) +
+      (adaPbf || akhir ? '<dl class="dp-info dp-bawah">' + (adaPbf ? '<div class="dp-pbf"><dt>Sumber PBF</dt><dd>' + esc(Katalog.pbf(p).nama || '–') + (Antrean.bisaAntre('produk.pbf') || navigator.onLine !== false ? ' <button type="button" class="ks-tautan" data-a="pbf">' + (Katalog.pbf(p).nama ? 'Ganti' : 'Isi') + '</button>' : '') + '</dd></div>' : '') + (akhir ? info('Beli akhir', Fmt.tgl(akhir)) : '') + '</dl>' : '') +
+      (ganti ? panel ? '<details class="dp-ganti"><summary>Obat pengganti (kandungan sama)</summary>' + ganti + '</details>' : '<div class="pemisah"></div>' + ganti : '');
   };
   B.kakiDetail = function (p) {
     var bS = Sesi.bisa('stok'), bM = bS || Sesi.bisa('pembelian'), bP = Sesi.bisa('produk');

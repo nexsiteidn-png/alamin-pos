@@ -38,14 +38,14 @@
       var lap = Data.punya('stok.laporList', {}) ? Data.c[Data.kunci('stok.laporList', {})].d : null;
       ctx.el.classList.toggle('hal-tab-dalam', !!tab);
       ctx.el.innerHTML =
-        '<div class="kepala-hal"><div><h1>Inventori</h1><p>Produk, harga, stok, batch, dan kedaluwarsa di satu tempat. Yang keluar lebih dulu selalu obat dengan kedaluwarsa terdekat.</p></div>' +
-        '<div class="aksi"><button class="btn" data-aksi="menuStok">' + ik('sliders-horizontal', 's') + 'Aksi stok' + ik('chevron-down', 's') + '</button>' + (bBeli ? '<button class="btn garis-p" data-aksi="fotoFaktur">' + ik('camera', 's') + 'Foto faktur</button>' : '') + (bStok ? '<button class="btn garis-p" data-aksi="koreksi">' + ik('pencil', 's') + 'Koreksi stok</button>' : '') + (bStok || bBeli ? '<button class="btn utama" data-aksi="masuk">' + ik('package', 's') + 'Input stok</button>' : '') + '</div></div>' +
+        '<div class="kepala-hal"><div><h1>Inventori</h1></div>' +
+        '<div class="aksi"><button class="btn" data-aksi="menuStok">' + ik('sliders-horizontal', 's') + 'Aksi stok' + ik('chevron-down', 's') + '</button>' + (bProduk ? '<button class="btn" data-aksi="tambah">' + ik('plus', 's') + 'Tambah produk</button>' : '') + (bStok || bBeli ? '<button class="btn utama" data-aksi="masuk">' + ik('package', 's') + 'Input stok</button>' : '') + '</div></div>' +
         '<div id="lapKasir"></div>' +
-        '<div class="grid g-3 g-kpi inv-kpi" style="margin-bottom:var(--gap)">' +
+        (tab !== 'batch' ? '' : '<div class="grid g-3 g-kpi inv-kpi" style="margin-bottom:var(--gap)">' +
         '<div class="kartu kpi sorot"><div class="kpi-kepala"><span>Total SKU obat</span><span class="kpi-ikon">' + ik('package', 's') + '</span></div><div class="kpi-nilai">' + Fmt.angka(k.total) + '</div><div class="kpi-banding"><span>Produk aktif</span></div></div>' +
         '<div class="kartu kpi"><div class="kpi-kepala"><span>Waspada (H-60 / menipis)</span><span class="kpi-ikon" style="background:var(--waspada-l);color:var(--waspada)">' + ik('clock', 's') + '</span></div><div class="kpi-nilai" style="color:var(--waspada)">' + Fmt.angka(k.waspada) + '</div><div class="kpi-banding"><span>Prioritaskan penjualan / restok</span></div></div>' +
         '<div class="kartu kpi"><div class="kpi-kepala"><span>Kritis (H-30 / habis / ED)</span><span class="kpi-ikon" style="background:var(--bahaya-l);color:var(--bahaya)">' + ik('circle-alert', 's') + '</span></div><div class="kpi-nilai" style="color:var(--bahaya)">' + Fmt.angka(k.kritis) + '</div><div class="kpi-banding"><span>Perlu retur, restok, atau tindakan</span></div></div>' +
-        '</div>' +
+        '</div>') +
         '<div class="kartu" style="padding-top:6px"><nav class="tab-bar">' + TAB1.map(function (t) { return '<a href="#/inventori' + (t[0] ? '/' + t[0] : '') + '" class="' + (t[0] === tab ? 'aktif' : '') + '">' + ik(t[2], 's') + '<span>' + t[1] + '</span></a>'; }).join('') + '</nav><div id="isiTab"></div></div>';
       var w = $('#isiTab', ctx.el);
       ctx.nanti(function () { var t = $('.tab-bar', ctx.el), a = $('.tab-bar a.aktif', ctx.el); if (t && a) t.scrollLeft = a.offsetLeft - (t.clientWidth - a.offsetWidth) / 2; });      // HP: tab yang terbuka selalu terlihat
@@ -55,14 +55,14 @@
       ctx.aksi('masuk', function () { Barang.formInputStok(); });
       ctx.aksi('pbf', function (e, t) { Barang.pilihPbf(t.dataset.pid); });
       ctx.aksi('koreksi', function (e, t) { Barang.koreksi(t.dataset.pid || ''); });
-      ctx.aksi('fotoFaktur', function () { Skrip.muat('js/hal/fotofaktur.js').then(function () { FotoFaktur.buka({ setelah: function () { Router.muatUlang(); } }); }).catch(function (er) { Toast.galat(er.message); }); });
+      function fotoFaktur() { Skrip.muat('js/hal/fotofaktur.js').then(function () { FotoFaktur.buka({ setelah: function () { Router.muatUlang(); } }); }).catch(function (er) { Toast.galat(er.message); }); }
+      ctx.aksi('fotoFaktur', fotoFaktur);
       ctx.aksi('tambah', function () { Barang.formProduk(null); });
       ctx.aksi('menuStok', function (e, t) {
-        Tarik.buka(t, (bStok ? '<button data-x="koreksi">' + ik('pencil', 's') + 'Koreksi stok</button>' : '') + '<a href="#/inventori/opname">' + ik('clipboard-list', 's') + 'Stok opname</a><button data-x="lembar">' + ik('printer', 's') + 'Cetak lembar opname</button><a href="#/inventori/kartu">' + ik('scroll-text', 's') + 'Kartu stok</a>' + (bProduk ? '<a href="#/library">' + ik('book-open', 's') + 'Library produk</a>' +
-          '<button data-x="kat">' + ik('layers', 's') + 'Kelola kategori</button>' : '') + (bBeli ? '<button data-x="retur">' + ik('truck', 's') + 'Retur ke PBF</button><a href="#/inventori/retur">' + ik('rotate-ccw', 's') + 'Riwayat retur</a>' : ''));
-        var xk = Tarik.aktif.querySelector('[data-x=kat]'), xr = Tarik.aktif.querySelector('[data-x=retur]'), xs = Tarik.aktif.querySelector('[data-x=koreksi]');
+        Tarik.buka(t, (bStok ? '<button data-x="koreksi">' + ik('pencil', 's') + 'Koreksi stok</button>' : '') + '<a href="#/inventori/opname">' + ik('clipboard-list', 's') + 'Stok opname</a><button data-x="lembar">' + ik('printer', 's') + 'Cetak lembar opname</button><a href="#/inventori/kartu">' + ik('scroll-text', 's') + 'Kartu stok</a>' + (bBeli ? '<button data-x="foto">' + ik('camera', 's') + 'Foto faktur</button><button data-x="retur">' + ik('truck', 's') + 'Retur ke PBF</button><a href="#/inventori/retur">' + ik('rotate-ccw', 's') + 'Riwayat retur</a>' : ''));
+        var xf = Tarik.aktif.querySelector('[data-x=foto]'), xr = Tarik.aktif.querySelector('[data-x=retur]'), xs = Tarik.aktif.querySelector('[data-x=koreksi]');
         Tarik.aktif.querySelector('[data-x=lembar]').onclick = LembarOpname.buka;
-        if (xs) xs.onclick = function () { Barang.koreksi(''); }; if (xk) xk.onclick = Barang.kelolaKategori; if (xr) xr.onclick = function () { Retur.formBeli({}); };
+        if (xs) xs.onclick = function () { Barang.koreksi(''); }; if (xf) xf.onclick = fotoFaktur; if (xr) xr.onclick = function () { Retur.formBeli({}); };
       });
       ctx.aksi('lembar', LembarOpname.buka);
       ctx.on('click', '[data-detail]', function (e, t) { if (tab && !e.target.closest('[data-aksi],[data-retur]')) Barang.detail(t.dataset.detail); });
