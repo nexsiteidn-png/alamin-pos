@@ -36,7 +36,7 @@
         var TT = Antrean.tertunda('pelanggan.simpan', 'pelanggan.hapus');                  // v1.17.0: yang sedang disimpan langsung terlihat
         var semua = TT.baru.map(function (i) { var v = i.payload; return { id: '', nama: v.nama, hp: v.hp || '', kategori: v.kategori || 'Umum', catatan: v.catatan || '', wa: !!v.wa, aktif: true, terakhir: '', n: 0, belanja: 0, antre: i }; })
           .concat(d.pelanggan.filter(function (p) { return !TT.hapus[p.id]; }).map(function (p) { var u = TT.ubah[p.id]; return u ? Object.assign({}, p, { nama: u.nama, hp: u.hp || '', catatan: u.catatan || '', wa: !!u.wa, kategori: own && u.kategori ? u.kategori : p.kategori, aktif: u.aktif === undefined ? p.aktif : !!u.aktif, antre: { latar: 1 } }) : p; }));
-        ctx.el.innerHTML = '<div class="kepala-hal"><div><h1>Pelanggan</h1><p>Kontak pelanggan & pasien, riwayat belanja, dan izin kirim WhatsApp. Pelanggan baru juga bisa ditambahkan langsung dari layar Kasir.</p></div>' +
+        ctx.el.innerHTML = Router.duaHalaman('pelanggan') + '<div class="kepala-hal"><div><h1>Pelanggan</h1><p>Kontak pelanggan & pasien, riwayat belanja, dan izin kirim WhatsApp. Pelanggan baru juga bisa ditambahkan langsung dari layar Kasir.</p></div>' +
           '<div class="aksi"><button class="btn utama" data-aksi="baru">' + ik('user-plus', 's') + 'Tambah pelanggan</button></div></div>' +
           '<div class="grid g-4 g-kpi" style="margin-bottom:var(--gap)">' +
           '<div class="kartu kpi sorot"><div class="kpi-kepala"><span>Pelanggan aktif</span><span class="kpi-ikon">' + ik('users', 's') + '</span></div><div class="kpi-nilai">' + Fmt.angka(k.n) + '</div><div class="kpi-banding"><span>Terdaftar</span></div></div>' +

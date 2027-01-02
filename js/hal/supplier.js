@@ -29,7 +29,7 @@
       return Promise.all(minta).then(function (h) {
         if (ctx.basi()) return;
         var sl = h[0], fl = h[1], hu = sl.hutang;
-        ctx.el.innerHTML = '<div class="kepala-hal"><div><h1>Supplier & Faktur Pembelian</h1><p>Hutang ke PBF, jatuh tempo, pembayaran, dan retur barang. Pembayaran faktur tidak dihitung sebagai pengeluaran operasional karena modal obat sudah masuk HPP.</p></div>' +
+        ctx.el.innerHTML = Router.duaHalaman('supplier') + '<div class="kepala-hal"><div><h1>Supplier & Faktur Pembelian</h1><p>Hutang ke PBF, jatuh tempo, pembayaran, dan retur barang. Pembayaran faktur tidak dihitung sebagai pengeluaran operasional karena modal obat sudah masuk HPP.</p></div>' +
           '<div class="aksi"><button class="btn" data-aksi="retur">' + ik('rotate-ccw', 's') + 'Retur ke PBF</button><button class="btn garis-p" data-aksi="supBaru">' + ik('plus', 's') + 'Supplier</button><button class="btn garis-p" data-aksi="fotoFaktur">' + ik('camera', 's') + 'Foto faktur</button><button class="btn utama" data-aksi="terima">' + ik('package-plus', 's') + 'Terima barang + faktur</button></div></div>' +
           '<div class="grid g-4 g-kpi" style="margin-bottom:var(--gap)">' +
           '<div class="kartu kpi sorot"><div class="kpi-kepala"><span>Total hutang ke PBF</span><span class="kpi-ikon">' + ik('wallet', 's') + '</span></div><div class="kpi-nilai">' + Fmt.rp(hu.total) + '</div><div class="kpi-banding"><span>' + hu.n + ' faktur belum lunas</span></div></div>' +

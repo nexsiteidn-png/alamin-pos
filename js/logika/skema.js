@@ -162,6 +162,7 @@ CC.PENGATURAN_BAWAAN = {
   sp_format_nomor: ['{no}/{kode}/APT-AA/{bln}/{thn}', 'Format nomor SP: {no} {kode} {bln} {bulan} {thn}'],
   sp_apoteker_hp: ['', 'Nomor telepon apoteker penanggung jawab (dicetak di SP)'],
   // ---- Tahap 7 ----
+  harga_daftar: ['', 'Nama 4 harga jual dan jenis penjualan yang memakainya (diatur dari aplikasi)'],
   harga_golongan: ['{}', 'Potongan harga (%) per golongan pelanggan, JSON mis. {"Member":5}. Harga khusus per produk diatur di form produk'],
   piutang_tempo: ['30', 'Tempo piutang pelanggan bawaan (hari)'],
   lokasi_masuk: ['gudang', 'Lokasi bawaan barang masuk: gudang / etalase'],

@@ -75,7 +75,7 @@ var Kasir = (function () {
   K.simpanCart = function () { try { localStorage.setItem('alamin_keranjang_' + Sesi.uid, JSON.stringify(K.cart)); } catch (e) { } };
   function dataCart(c) {
     return { tipe: c.tipe, pelanggan: c.pelanggan, diskon: c.diskon, biayaManual: c.biayaManual, biayaNominal: c.biayaNominal, biayaPorsi: c.biayaPorsi, resep: c.resep, catatan: c.catatan, splitDari: c.splitDari,
-      baris: c.baris.map(function (b) { return { pid: b.pid, nama: b.nama, satuan: b.satuan, isi: b.isi, qty: b.qty, harga: b.harga, diskon: b.diskon, catatan: b.catatan, aturan: b.aturan, custom: b.custom, hk: b.hk, sub: b.sub, hargaNormal: b.hargaNormal }; }) };
+      baris: c.baris.map(function (b) { return { pid: b.pid, nama: b.nama, satuan: b.satuan, isi: b.isi, qty: b.qty, harga: b.harga, diskon: b.diskon, catatan: b.catatan, aturan: b.aturan, custom: b.custom, hk: b.hk, sub: b.sub, hargaNormal: b.hargaNormal, lv: b.lv }; }) };
   }
   var perluResep = function (b) { return !!b.resep; };
   K.biayaBerlaku = function (c) {
@@ -97,12 +97,18 @@ var Kasir = (function () {
   function satuanUtama(p) { var h = Barang.hargaUtama(p); for (var i = 0; i < p.satuan.length; i++) if (p.satuan[i][0] === h.satuan) return i; return 0; }
   /* v7: harga otomatis — grosir (berdasarkan jumlah) & golongan pelanggan (Member/Klinik/Grosir).
    * Aturannya sama dengan server (CC.hargaJual): yang termurah dipakai. Bagian split bill memakai harga dari keranjang asal. */
+  /* v1.22.0: 4 harga jual. Nomor harga mengikuti jenis penjualan (diatur di Pengaturan), atau yang dipilih kasir di baris itu (lv). Yang belum diisi memakai Harga 1. */
+  K.hargaUntuk = function (c, s, qty, lv) {
+    var D = Katalog.hargaDaftar(), h = CC.hargaJual(s[2], s[4] || [], s[5] || {}, qty, (c.pelanggan && c.pelanggan.kat) || 'Umum', Katalog.hargaGol(), lv || CC.noHarga(D, c.tipe));
+    if (h.sumber === 'tingkat') h.ket = 'Harga ' + h.no + ' · ' + ((D[h.no - 1] || {}).nama || '');
+    return h;
+  };
   K.hargaOtomatis = function (c, b) {
     if (!b.pid || b.custom) return;
     var p = Katalog.produk(b.pid); if (!p) return;
     var s = p.satuan.filter(function (x) { return x[0] === b.satuan; })[0]; if (!s) return;
-    var h = CC.hargaJual(s[2], s[4] || [], s[5] || {}, b.qty, (c.pelanggan && c.pelanggan.kat) || 'Umum', Katalog.hargaGol());
-    b.harga = h.harga; b.hargaUmum = Math.round(s[2]); b.ketHarga = h.sumber === 'umum' ? '' : h.ket;
+    var h = K.hargaUntuk(c, s, b.qty, b.lv);
+    b.harga = h.harga; b.hargaUmum = Math.round(s[2]); b.ketHarga = h.sumber === 'umum' ? '' : h.ket; b.no = h.no || 1;
     K.pasangHk(b);
   };
   K.terapkanHarga = function (c) {
@@ -132,7 +138,7 @@ var Kasir = (function () {
         Kandungan.jendela(p, { pilih: function (q) { ok(K.tambah(q)); }, tetap: s[2] > 0 ? function () { c.izinMinus[p.id] = true; ok(K.tambah(p, si)); } : null, batal: ok });
       });
     }
-    if (!(s[2] > 0)) { Toast.galat(p.nama + ' belum ada harga jualnya.' + (Sesi.me && Sesi.me.peran === 'owner' ? ' Isi dulu di Library.' : ' Minta Owner mengisinya dulu.')); return Promise.resolve(); }
+    if (!(s[2] > 0)) { Toast.galat(p.nama + ' belum ada harga jualnya.' + (Sesi.me && Sesi.me.peran === 'owner' ? ' Isi dulu di Inventori.' : ' Minta Owner mengisinya dulu.')); return Promise.resolve(); }
     var sisa = Barang.stokJual(p) - qtyDasar(c, p.id);
     var lanjut = sisa >= s[1] || c.izinMinus[p.id] ? Promise.resolve(true) : Modal.konfirmasi({
       judul: 'Stok sistem tidak cukup', ya: 'Tetap jual',
@@ -217,15 +223,15 @@ var Kasir = (function () {
       '<section class="ks-katalog">' +
       '<div class="ks-cari"><div class="input-ikon">' + ik('search', 's') + '<input class="input" id="ksCari" placeholder="Cari nama, zat aktif, atau scan barcode…" autocomplete="off" enterkeyhint="search" value="' + esc(K.q) + '"></div>' +
       (window.BarcodeDetector ? '<button class="btn ikon" data-k="kamera" title="Scan dengan kamera">' + ik('camera') + '</button>' : '') +
-      '<div class="ks-alat-hp"><button class="btn ikon" data-k="fav" title="Favorit">' + ik('star') + '</button><button class="btn ikon" data-k="library" title="Library">' + ik('book-open') + '</button>' +
+      '<div class="ks-alat-hp"><button class="btn ikon" data-k="fav" title="Favorit">' + ik('star') + '</button><button class="btn ikon" data-k="library" title="Daftar A sampai Z">' + ik('book-open') + '</button>' +
       '<button class="btn ikon" data-k="custom" title="Custom">' + ik('calculator') + '</button><button class="btn ikon" data-k="menu" title="Menu">' + ik('menu') + '</button></div></div>' +
-      '<div class="ubin-baris ks-kat">' + ubin({ id: '_semua', nama: 'Semua Item' }) + ubin({ id: '_diskon', nama: 'Diskon' }) + ubin({ id: '_fav', nama: 'Favorit' }) +
+      '<div class="kat-teks ks-kat">' + ubin({ id: '_semua', nama: 'Semua item' }) + ubin({ id: '_diskon', nama: 'Diskon' }) + ubin({ id: '_fav', nama: 'Favorit' }) +
       kat.filter(function (k) { return k.aktif && !k.otomatis; }).map(ubin).join('') + '</div>' +
       '<div class="ks-grid-wadah" id="ksGridW"><div id="ksGrid"></div></div>' +
       '<nav class="ks-navbawah"><button data-k="menu">' + ik('menu') + '<span>Menu</span><i class="lencana-titik" id="ksLencana"></i></button><button data-k="fav">' + ik('star') + '<span>Favorit</span></button>' +
-      '<button data-k="library">' + ik('book-open') + '<span>Library</span></button><button data-k="custom">' + ik('calculator') + '<span>Custom</span></button></nav>' +
+      '<button data-k="library">' + ik('book-open') + '<span>A–Z</span></button><button data-k="custom">' + ik('calculator') + '<span>Custom</span></button></nav>' +
       '</section><aside class="ks-tagihan" id="ksPanel"></aside></div><div class="ks-bar-hp" id="ksBarHp"></div>';
-    var akar = K.root = $('#kasirRoot', ctx.el); K.panelEl = $('#ksPanel', ctx.el); K.terpasang = true;
+    var akar = K.root = $('#kasirRoot', ctx.el); K.panelEl = $('#ksPanel', ctx.el); K.terpasang = true; pasangPanel(K.panelEl);
     var cari = $('#ksCari', ctx.el);
     cari.addEventListener('input', debounce(function () { K.q = cari.value; K.n = 60; if (K.kat === '_diskon') K.kat = ''; gambarKat(); gambarGrid(); }, 70));
     cari.addEventListener('keydown', function (e) {
@@ -239,7 +245,7 @@ var Kasir = (function () {
     Kandungan.siap(function () { if (K.terpasang && K.root === akar) tandaiGanti(); });
     ctx.nanti(function () { aturTinggi(); if (window.matchMedia('(min-width: 1024px)').matches && !Modal.tumpuk.length) cari.focus({ preventScroll: true }); });
   }
-  function ubin(k) { return '<button class="ubin" data-kat="' + esc(k.id === '_semua' ? '' : k.id) + '">' + Barang.ubinKat(k, true) + '<b>' + esc(k.nama) + '</b></button>'; }
+  function ubin(k) { return '<button class="ubin" data-kat="' + esc(k.id === '_semua' ? '' : k.id) + '">' + esc(k.nama) + '</button>'; }
   function gambarKat() { $$('[data-kat]', K.root).forEach(function (b) { b.classList.toggle('aktif', b.dataset.kat === K.kat); }); }
   function aturTinggi() {
     if (!K.root || !document.body.contains(K.root)) return;
@@ -286,7 +292,7 @@ var Kasir = (function () {
     var g = K.root && $('#ksGrid', K.root); if (!g) return; K.urutan = Katalog.urutan;
     if (K.kat === '_diskon') { g.className = 'ks-dk-grid'; g.innerHTML = tampilDiskon(); return; }
     var L = daftarProduk();
-    if (!L.length) { g.className = ''; g.innerHTML = '<div class="kosong">' + ik('search') + (K.kat === '_fav' ? 'Belum ada produk favorit. Owner bisa menandai bintang di Library.' : 'Produk tidak ditemukan.') + '</div>'; return; }
+    if (!L.length) { g.className = ''; g.innerHTML = '<div class="kosong">' + ik('search') + (K.kat === '_fav' ? 'Belum ada produk favorit. Owner bisa menandai bintang di Inventori.' : 'Produk tidak ditemukan.') + '</div>'; return; }
     if (K.mode === 'list') {
       g.className = 'ks-list';
       var urut = L.slice().sort(function (a, b) { return a.nama.localeCompare(b.nama); }), huruf = '', html = '', ada = {};
@@ -294,7 +300,7 @@ var Kasir = (function () {
         var hf = (p.nama[0] || '#').toUpperCase(); if (!/[A-Z]/.test(hf)) hf = '#';
         if (hf !== huruf) { huruf = hf; ada[hf] = 1; html += '<div class="ks-huruf" id="ksH-' + hf + '">' + hf + '</div>'; }
         var h = Barang.hargaUtama(p), k = Katalog.K[p.kat] || {};
-        html += '<button class="ks-li" data-pid="' + esc(p.id) + '">' + Barang.ubinKat(k, true) + '<span class="ks-li-nama"><b>' + esc(p.nama) + '</b><small>' + esc(p.zat || '') + '</small></span>' +
+        html += '<button class="ks-li" data-pid="' + esc(p.id) + '"><span class="ks-li-nama"><b>' + esc(p.nama) + '</b><small>' + esc([k.nama, p.zat].filter(Boolean).join(' · ')) + '</small></span>' +
           '<span class="ks-li-harga">' + (h.harga > 0 ? Fmt.rp(h.harga) + '<small>/' + esc(h.satuan) + '</small>' : '<small>Belum ada harga</small>') + '</span>' + (Barang.lambangGol(p.gol) || '<i class="gl"></i>') + ik('chevron-right', 's') + '</button>';
       });
       g.innerHTML = '<div class="ks-list-isi">' + html + '</div><nav class="ks-az">' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(function (h) { return '<button data-az="' + h + '"' + (ada[h] ? '' : ' disabled') + '>' + h + '</button>'; }).join('') + '</nav>';
@@ -346,7 +352,61 @@ var Kasir = (function () {
     return '<div class="ks-shift"><span class="titik-hidup"></span><span><b>Shift ' + esc(sh.kasir) + (sh.kasir_id !== Sesi.uid ? ' <em>(laci bersama)</em>' : '') + '</b><small>sejak ' + esc(String(sh.buka).slice(11, 16)) + ' · ' + Fmt.angka(sh.trx) + ' trx · laci ' + Fmt.rp(sh.tunaiSistem) + (sh.lokal ? ' · belum tersinkron' : '') + '</small></span>' +
       '<button class="btn ikon kecil hantu" data-k="menu" title="Menu shift">' + ik('ellipsis-vertical', 's') + '</button></div>';
   }
+  /* v1.22.0: batch yang akan terpakai (otomatis, kedaluwarsa terdekat dulu), aturannya sama dengan server */
+  K.batchBaris = function (p, sudah, butuh) {
+    var L = Katalog.batch(p.id), M = {}, hari = Fmt.hariIni(), dulu = {}, B2 = L.map(function (b) { M[b.id] = b; return { id: b.id, ed: b.ed, sisa: b.sisa, lokasi: b.lok }; });
+    if (sudah) CC.alokasiLokasi(B2, sudah, hari).alok.forEach(function (x) { dulu[x.id] = x.q; });
+    return CC.alokasiLokasi(B2, sudah + butuh, hari).alok.map(function (x) { var b = M[x.id]; return { no: b.no, ed: b.ed, q: x.q - (dulu[x.id] || 0) }; }).filter(function (x) { return x.q > 0; });
+  };
+  /* Isian yang sedang diketik tidak hilang walau panel digambar ulang (mis. data baru masuk dari akun lain) */
+  K.ingatSel = function (el) { var a = document.activeElement, r = a && a.dataset && a.dataset.sel && el.contains(a) && a.closest('[data-bk]'); return r ? { k: r.dataset.bk, sel: a.dataset.sel, v: a.tagName === 'INPUT' && a.value !== a.defaultValue && !K.selSah ? a.value : null } : null; };
+  K.kembaliSel = function (el, o) {
+    if (!o) return; var r = el.querySelector('[data-bk="' + o.k + '"]'), x = r && r.querySelector('[data-sel="' + o.sel + '"]'); if (!x) return;
+    if (o.v != null) x.value = o.v; x.focus({ preventScroll: true }); if (x.tagName === 'INPUT' && o.v == null) try { x.select(); } catch (e) { }
+  };
+  /* Perubahan isian langsung dihitung, tetapi gambar ulang menunggu jari/tetikus dilepas supaya ketukan tombol tidak hilang */
+  var tekan = false, tunda = false;
+  document.addEventListener('pointerdown', function () { tekan = true; }, true);
+  ['pointerup', 'pointercancel'].forEach(function (ev) { document.addEventListener(ev, function () { setTimeout(function () { tekan = false; if (tunda) gambarNanti(); }, 30); }, true); });
+  function gambarNanti() { tunda = true; if (!tekan) setTimeout(function () { if (!tunda || tekan) return; tunda = false; if (K.panelEl) { gambarTagihan(); gambarBarHp(); } }, 0); }
+  function isiSel(t) {
+    var c = K.cart, r = t.closest('[data-i]'), b = r && c.baris.filter(function (x) { return x.k === r.dataset.bk; })[0]; if (!b) return;
+    var p = b.pid ? Katalog.produk(b.pid) : null, v = t.value, n = +v || 0, hb = K.hitung(c).baris[c.baris.indexOf(b)], jadi = function () { t.defaultValue = t.value; K.terapkanHarga(c); K.simpanCart(); if (K.kat === '_diskon') gambarGrid(); else tandaiJumlah(); gambarNanti(); };
+    switch (t.dataset.sel) {
+      case 'qty':
+        if (/^\d{8,}$/.test(v)) { t.value = b.qty; if (!K.tambahKode(v)) { Toast.info('Produk dengan kode itu tidak ditemukan.'); gambarNanti(); } return; }   // barcode terpindai saat kursor di kolom Qty
+        n = Math.round(n); if (!(n >= 1) || n > 99999) { if (v !== '') Toast.galat('Jumlah tidak wajar. Tombol silang untuk menghapus baris.'); t.value = b.qty; gambarNanti(); return; }
+        if (n === b.qty) return gambarNanti();
+        var kurang = p && !c.izinMinus[p.id] && n > b.qty && qtyDasar(c, p.id) + (n - b.qty) * b.isi > Barang.stokJual(p);
+        if (!kurang) { b.qty = n; return jadi(); }
+        t.value = b.qty; t.defaultValue = b.qty;
+        Modal.konfirmasi({ judul: 'Stok sistem tidak cukup', ya: 'Tetap jual', pesan: p.nama + ': stok siap jual di sistem ' + Barang.rincian(p, Math.max(0, Barang.stokJual(p))) + '. Bila barangnya memang ada di tangan Anda, penjualan tetap boleh dicatat dan akan ditandai untuk diperiksa Owner (opname).' }).then(function (ya) { if (ya) { c.izinMinus[p.id] = true; b.qty = n; } K.terapkanHarga(c); K.simpanCart(); tandaiJumlah(); gambarNanti(); });
+        return;
+      case 'satuan':
+        var s = p && p.satuan.filter(function (x) { return x[0] === v; })[0]; if (!s) return;
+        var sama = c.baris.filter(function (x) { return x !== b && x.pid === b.pid && x.satuan === v && !x.diskon && !b.diskon && !x.hk; })[0];
+        if (b.hk) K.lepasHk(b, 'satuannya berubah');
+        if (sama) { sama.qty += b.qty; c.baris.splice(c.baris.indexOf(b), 1); } else { b.satuan = s[0]; b.isi = s[1]; b.harga = s[2]; if (b.diskon && b.diskon.id === 'manual' && b.diskon.jenis === 'nominal') b.diskon = null; }
+        if (p && qtyDasar(c, p.id) > Barang.stokJual(p) && !c.izinMinus[p.id]) { c.izinMinus[p.id] = true; Toast.info(p.nama + ': jumlahnya melebihi stok sistem. Periksa barangnya dulu.'); }
+        return jadi();
+      case 'harga':
+        if (v === 'lain' || v === 'hk') { gambarNanti(); if (v === 'lain') modalBaris(c.baris.indexOf(b), true); return; }
+        if (b.custom || !p) { b.harga = Math.max(0, Math.round(n)); return jadi(); }
+        delete b.hk; delete b.sub; delete b.hargaNormal; b.lv = n; if (n === CC.noHarga(Katalog.hargaDaftar(), c.tipe)) delete b.lv; return jadi();
+      case 'drp': case 'dpc':
+        if (!Sesi.bisa('diskon')) return;
+        var pc = t.dataset.sel === 'dpc'; if (n < 0 || (pc && n > 100) || (!pc && n > hb.sub)) { Toast.galat(pc ? 'Diskon paling banyak 100%.' : 'Diskon melebihi harga barang (' + Fmt.rp(hb.sub) + ').'); t.value = t.defaultValue; gambarNanti(); return; }
+        b.diskon = n > 0 ? { id: 'manual', nama: 'Diskon manual', jenis: pc ? 'persen' : 'nominal', nilai: pc ? n : Math.round(n) } : null; return jadi();
+    }
+  }
+  function tombolSel(e) {                                                   // Enter = selesai, kembali ke kolom cari · Esc = batal · Tab = kolom berikutnya
+    var t = e.target; if (!t.dataset || !t.dataset.sel) return;
+    if (e.key === 'Enter') { e.preventDefault(); if (t.tagName === 'INPUT') t.blur(); var cr = K.root && $('#ksCari', K.root); if (cr && cr.offsetParent && !Modal.tumpuk.length) cr.focus(); }
+    else if (e.key === 'Escape' && t.tagName === 'INPUT') { e.stopPropagation(); t.value = t.defaultValue; t.blur(); }
+  }
+  function pasangPanel(el) { el.addEventListener('keydown', tombolSel); el.addEventListener('focusout', function (e) { var t = e.target; if (!K.menggambar && t.dataset && t.dataset.sel && t.tagName === 'INPUT' && t.value !== t.defaultValue) isiSel(t); }); el.addEventListener('wheel', function (e) { if (e.target === document.activeElement && e.target.type === 'number') e.target.blur(); }, { passive: true }); el.addEventListener('focusin', function (e) { if (!K.menggambar && e.target.dataset && e.target.dataset.sel && e.target.tagName === 'INPUT') { K.selBaru = e.target; try { e.target.select(); } catch (er) { } } }); el.addEventListener('click', function (e) { if (K.selBaru && e.target === K.selBaru) try { e.target.select(); } catch (er) { } K.selBaru = null; }); }
   function gambarTagihan() {
+    tunda = false;
     var el = K.panelEl; if (!el || !K.data) return;
     var c = K.cart, h = K.hitung(c), sh = K.shift(), nTg = K.daftarTagihan().length, kosong = !c.baris.length, dis = kosong ? ' disabled' : '';
     var perlu = c.baris.map(perluResep), adaResep = perlu.some(Boolean), resepKurang = Object.keys(CC.cekResep(perlu, c.resep, c.baris)).length > 0;
@@ -356,14 +416,32 @@ var Kasir = (function () {
         ? '<button class="ks-info ok" data-k="resep">' + ik('stethoscope', 's') + '<span>Resep: <b>' + esc(c.resep.pasien) + '</b> · ' + esc(c.resep.dokter || '-') + '</span>' + ik('pencil', 's') + '</button>'
         : '<button class="ks-info" data-k="resep">' + ik('info', 's') + '<span>' + (adaResep ? 'Produk bertanda <b>Wajib Resep</b> memerlukan data pasien sebelum bayar.' : 'Isi data resep & aturan pakai.') + '</span><b class="tautan">Isi data</b></button>';
     }
+    var D4 = Katalog.hargaDaftar(), bolehD = Sesi.bisa('diskon'), lalu = {};
+    var sel = function (nama, i, isi, kelas, label) { return '<div class="kt-s kt-' + nama + (kelas ? ' ' + kelas : '') + '"><span class="kt-l">' + label + '</span>' + isi + '</div>'; };
     var baris = c.baris.map(function (b, i) {
-      var hb = h.baris[i], p = b.pid ? Katalog.produk(b.pid) : null, lebih = p && qtyDasar(c, p.id) > Barang.stokJual(p);
-      return '<div class="ks-l" data-i="' + i + '" data-bk="' + esc(b.k) + '"><button class="ks-l-info" data-k="edit"><b>' + esc(b.nama) + '</b><small>' + esc(b.satuan) + ' · ' + Fmt.rp(b.harga) + (b.hk ? ' <s>' + Fmt.rp(b.hargaNormal) + '</s> <span class="ks-hk">Harga bill ini</span>' : b.ketHarga && b.hargaUmum > b.harga ? ' <s>' + Fmt.rp(b.hargaUmum) + '</s> <span class="ks-grosir">' + esc(b.ketHarga) + '</span>' : '') + (b.custom ? ' · manual' : '') + '</small>' +
-        (b.diskon ? '<small class="ks-dsk">' + ik('tag', 's') + esc(b.diskon.nama) + ' −' + Fmt.rp(hb.dsk) + '</small>' : '') +
-        (b.aturan ? '<small>' + ik('notebook-pen', 's') + esc(b.aturan) + '</small>' : (b.resep ? '<small class="ks-warn">' + ik('notebook-pen', 's') + 'Aturan pakai belum diisi</small>' : '')) +
-        (lebih ? '<small class="ks-warn">' + ik('triangle-alert', 's') + 'Melebihi stok sistem</small>' : '') + (b.catatan ? '<small>' + esc(b.catatan) + '</small>' : '') + '</button>' +
-        '<div class="ks-l-qty"><button data-k="kurang" aria-label="Kurangi">' + ik('minus', 's') + '</button><span>' + Fmt.angka(b.qty) + '</span><button data-k="tambah" aria-label="Tambah">' + ik('plus', 's') + '</button></div>' +
-        '<div class="ks-l-sub">' + Fmt.rp(hb.net) + (hb.dsk ? '<s>' + Fmt.rp(hb.sub) + '</s>' : '') + '</div></div>';
+      var hb = h.baris[i], p = b.pid ? Katalog.produk(b.pid) : null, lebih = p && qtyDasar(c, p.id) > Barang.stokJual(p), s = p && p.satuan.filter(function (x) { return x[0] === b.satuan; })[0], bt = p ? K.batchBaris(p, lalu[p.id] || 0, b.qty * b.isi) : [];
+      if (p) lalu[p.id] = (lalu[p.id] || 0) + b.qty * b.isi;
+      var ket = (b.hk ? '<span class="ks-hk">Harga bill ini</span>' : b.ketHarga && (b.no > 1 || b.hargaUmum > b.harga) ? '<span class="ks-grosir">' + esc(b.ketHarga) + '</span>' : '') +
+        (b.diskon && b.diskon.id !== 'manual' ? '<span class="ks-dsk">' + ik('tag', 's') + esc(b.diskon.nama) + '</span>' : '') +
+        (b.aturan ? '<span>' + ik('notebook-pen', 's') + esc(b.aturan) + '</span>' : b.resep ? '<span class="ks-warn">' + ik('notebook-pen', 's') + 'Aturan pakai belum diisi</span>' : '') +
+        (lebih ? '<span class="ks-warn">' + ik('triangle-alert', 's') + 'Melebihi stok sistem</span>' : '') + (b.catatan ? '<span>' + esc(b.catatan) + '</span>' : '');
+      var hargaSel;
+      if (b.custom || !s) hargaSel = '<input class="kt-in angka" data-sel="harga" type="number" min="0" inputmode="numeric" value="' + b.harga + '" aria-label="Harga ' + esc(b.nama) + '"' + (c.splitDari ? ' disabled' : '') + '>';
+      else {
+        var ops = D4.map(function (d) { var x = d.no === 1 ? K.hargaUntuk(c, s, b.qty, 1) : CC.hargaJual(s[2], [], s[5] || {}, 1, 'Umum', {}, d.no); return d.no > 1 && x.sumber !== 'tingkat' ? '' : '<option value="' + d.no + '"' + (!b.hk && (b.no || 1) === d.no ? ' selected' : '') + '>' + Fmt.rp(x.harga) + ' · ' + esc(d.nama) + '</option>'; }).join('');
+        hargaSel = '<select class="kt-in" data-sel="harga" aria-label="Harga ' + esc(b.nama) + '"' + (c.splitDari ? ' disabled' : '') + '>' + (b.hk ? '<option value="hk" selected>' + Fmt.rp(b.harga) + ' · bill ini</option>' : '') + ops + (K.bolehHk() ? '<option value="lain">Ketik harga lain…</option>' : '') + '</select>';
+      }
+      var pc = hb.sub > 0 && hb.dsk ? Math.round(hb.dsk / hb.sub * 10000) / 100 : 0, dP = b.diskon && b.diskon.jenis === 'persen' ? b.diskon.nilai : pc;
+      return '<div class="kt-b" data-i="' + i + '" data-bk="' + esc(b.k) + '"><span class="kt-no">' + (i + 1) + '</span>' +
+        '<button class="ks-l-info kt-nama" data-k="edit" title="Ubah detail baris ini"><b>' + esc(b.nama) + '</b><small>' + (p ? esc(p.kode) + (p.rak ? ' · Rak ' + esc(p.rak) : '') : 'Item manual') + '</small>' + (ket ? '<small class="kt-ket">' + ket + '</small>' : '') + '</button>' +
+        sel('batch', i, bt.length ? '<button class="kt-bt ' + Barang.levelED(bt[0].ed).kelas + '" data-k="edit" title="' + esc(bt.map(function (x) { return x.no + ' · ED ' + (x.ed ? Fmt.tgl(x.ed) : 'tanpa') + ' · ' + x.q + ' ' + p.dasar; }).join('\n')) + '"><b>' + esc(bt[0].no) + (bt.length > 1 ? ' <i>+' + (bt.length - 1) + '</i>' : '') + '</b><small>' + (bt[0].ed ? 'ED ' + Fmt.tgl(bt[0].ed) : 'Tanpa ED') + '</small></button>' : '<span class="redup">—</span>', '', 'No. batch') +
+        sel('qty', i, '<div class="ks-l-qty"><button data-k="kurang" tabindex="-1" aria-label="Kurangi">' + ik('minus', 's') + '</button><input class="kt-in" data-sel="qty" type="number" min="1" inputmode="numeric" value="' + b.qty + '" aria-label="Jumlah ' + esc(b.nama) + '"><button data-k="tambah" tabindex="-1" aria-label="Tambah">' + ik('plus', 's') + '</button></div>', '', 'Qty') +
+        sel('sat', i, p && !c.splitDari ? '<select class="kt-in" data-sel="satuan" aria-label="Satuan ' + esc(b.nama) + '">' + p.satuan.map(function (x) { return '<option' + (x[0] === b.satuan ? ' selected' : '') + (x[2] > 0 ? '' : ' disabled') + '>' + esc(x[0]) + '</option>'; }).join('') + '</select>' : '<span class="kt-teks">' + esc(b.satuan) + '</span>', '', 'Satuan') +
+        sel('harga', i, hargaSel, '', '@Harga') +
+        sel('drp', i, bolehD ? '<input class="kt-in angka" data-sel="drp" type="number" min="0" inputmode="numeric" placeholder="0" value="' + (hb.dsk || '') + '" aria-label="Diskon rupiah ' + esc(b.nama) + '">' : '<button class="kt-teks" data-k="edit">' + (hb.dsk ? Fmt.angka(hb.dsk) : '—') + '</button>', '', 'Disc (Rp)') +
+        sel('dpc', i, bolehD ? '<input class="kt-in angka" data-sel="dpc" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" value="' + (dP || '') + '" aria-label="Diskon persen ' + esc(b.nama) + '">' : '<button class="kt-teks" data-k="edit">' + (dP ? Fmt.angka(dP, dP % 1 ? 2 : 0) + '%' : '—') + '</button>', '', 'Disc (%)') +
+        sel('sub', i, '<b class="ks-l-sub">' + Fmt.rp(hb.net) + (hb.dsk || b.hk ? '<s>' + Fmt.rp(b.hk ? b.hargaNormal * b.qty : hb.sub) + '</s>' : '') + '</b>', '', 'Subtotal') +
+        '<button class="kt-x" data-k="buang" tabindex="-1" title="Hapus baris" aria-label="Hapus ' + esc(b.nama) + '">' + ik('x', 's') + '</button></div>';
     }).join('');
     var r = '';
     if (h.diskon) r += '<div class="ks-r">' + (c.diskon && h.diskonTrx ? '<span>' + esc(c.diskon.nama) + ' <button class="ks-x" data-k="hapusDiskon" title="Lepas diskon">' + ik('x', 's') + '</button></span>' : '<span>Diskon</span>') + '<span>(' + Fmt.rp(h.diskon) + ')</span></div>';
@@ -373,18 +451,20 @@ var Kasir = (function () {
     h.biaya.forEach(function (x) { r += '<div class="ks-r abu"><span>' + esc(x.nama) + '</span><span>' + Fmt.rp(x.n) + '</span></div>'; });
     if (h.bulat) r += '<div class="ks-r abu"><span>Pembulatan</span><span>' + (h.bulat < 0 ? '−' : '') + Fmt.rp(Math.abs(h.bulat)) + '</span></div>';
     var adaBiaya = K.data.penyesuaian.biaya.some(function (b) { return b.berlaku === 'manual' || b.bisa_ubah; });
-    r += '<div class="ks-r total"><span>Total</span><span>' + Fmt.rp(h.total) + '</span></div>';
-    el.innerHTML = shiftBar(sh) +
+    var TP = { 'Umum': 'Umum', 'Resep Dokter': 'Resep', 'Grosir': 'Grosir', 'Pesanan Online': 'Online' }, ingat = K.ingatSel(el);
+    K.menggambar = true;
+    el.innerHTML = '<div class="kt-atas">' + shiftBar(sh) +
       '<div class="ks-t-atas"><button class="btn ikon ks-bill" data-k="bill" title="Daftar Bill" aria-label="Daftar Bill">' + ik('receipt-text') + (nTg ? '<span class="lencana">' + nTg + '</span>' : '') + '</button>' +
       '<button class="btn ks-pel" data-k="pel">' + ik(c.pelanggan ? 'user' : 'user-plus', 's') + '<span>' + esc(c.pelanggan ? c.pelanggan.nama : '+ Tambah Pelanggan') + '</span>' + ik('chevron-down', 's') + '</button></div>' +
-      '<select class="input ks-tipe" data-k="tipe" aria-label="Tipe penjualan">' + CC.TIPE_JUAL.map(function (t) { return '<option' + (t === c.tipe ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>' +
+      '<div class="segmen ks-tipe" role="group" aria-label="Jenis penjualan">' + CC.TIPE_JUAL.map(function (t) { var d = D4.filter(function (x) { return x.tipe === t; })[0]; return '<button data-k="tipe" data-v="' + t + '" class="' + (t === c.tipe ? 'aktif' : '') + '" title="' + (d ? 'Memakai Harga ' + d.no + ' (' + esc(d.nama) + ')' : 'Memakai Harga 1') + '">' + (TP[t] || t) + '</button>'; }).join('') + '</div></div>' +
       (c.tagihan ? '<div class="ks-info tg">' + ik('receipt-text', 's') + '<span>Bill tersimpan: <b>' + esc(c.tagihan.nama) + '</b></span></div>' : '') + info +
-      '<div class="ks-items">' + (baris || '<div class="ks-kosong">' + ik('shopping-cart') + '<b>Keranjang kosong</b><span>Ketuk produk, scan barcode, atau pakai Custom.</span></div>') + '</div>' +
-      '<div class="ks-rincian">' + (kosong ? '' : r) + (kosong || !adaBiaya ? '' : '<button class="ks-tautan" data-k="biaya">' + ik('plus', 's') + 'Biaya tambahan</button>') + '</div>' +
-      '<div class="ks-aksi"><button class="ks-hapus" data-k="hapus"' + dis + '>Hapus Penjualan</button>' +
-      '<div class="ks-dua"><button class="btn" data-k="simpan"' + dis + '>' + ik('save', 's') + 'Simpan Bill</button><button class="btn" data-k="cetakTagihan"' + dis + '>' + ik('printer', 's') + 'Cetak Bill</button></div>' +
+      '<div class="ks-items">' + (baris ? '<div class="kt-kepala"><span>No</span><span>Nama barang</span><span>No. batch</span><span>Qty</span><span>Satuan</span><span>@Harga</span><span>Disc (Rp)</span><span>Disc (%)</span><span>Subtotal</span><span></span></div>' + baris : '<div class="ks-kosong">' + ik('shopping-cart') + '<b>Keranjang kosong</b><span>Ketuk produk, scan barcode, atau pakai Custom.</span></div>') + '</div>' +
+      '<div class="kt-bawah"><div class="ks-rincian">' + (kosong ? '' : r) + (kosong ? '' : '<div class="kt-tambah"><button class="ks-tautan" data-k="diskon">' + ik('tag', 's') + (c.diskon ? 'Ubah diskon total' : 'Diskon total') + '</button>' + (adaBiaya ? '<button class="ks-tautan" data-k="biaya">' + ik('plus', 's') + 'Biaya tambahan</button>' : '') + '</div>') + '</div>' +
+      '<div class="ks-aksi"><div class="kt-total"><span>Total' + (h.item ? ' · ' + Fmt.angka(h.item) + ' item' : '') + '</span><b>' + Fmt.rp(h.total) + '</b></div>' +
+      '<div class="ks-dua"><button class="btn ks-hapus" data-k="hapus" title="Hapus Penjualan"' + dis + '>' + ik('trash-2', 's') + 'Hapus</button><button class="btn" data-k="simpan"' + dis + '>' + ik('save', 's') + 'Simpan Bill</button><button class="btn" data-k="cetakTagihan"' + dis + '>' + ik('printer', 's') + 'Cetak Bill</button></div>' +
       '<div class="ks-bayar"><button class="btn ks-split" data-k="split"' + (h.item > 1 ? '' : ' disabled') + '>' + ik('split', 's') + '<span>Split Bill</span></button>' +
-      '<button class="btn utama ks-btn-bayar" data-k="bayar"' + dis + '>Bayar ' + Fmt.rp(h.total) + '</button></div></div>';
+      '<button class="btn utama ks-btn-bayar" data-k="bayar"' + dis + '>Bayar ' + Fmt.rp(h.total) + '</button></div></div></div>';
+    K.menggambar = false; K.kembaliSel(el, ingat);
     var lc = K.root && $('#ksLencana', K.root); if (lc) lc.hidden = !(nTg || Antrean.menunggu());
   }
   function gambarBarHp() {
@@ -396,23 +476,25 @@ var Kasir = (function () {
   function bukaSheet() {
     K.sheetM = Modal.buka({
       judul: 'Bill', laci: true, isi: '<div class="ks-tagihan sheet" id="ksPanelHp"></div>',
-      saatBuka: function (lp) { K.panelEl = lp.querySelector('#ksPanelHp'); K.panelEl.addEventListener('click', aksi); K.panelEl.addEventListener('change', aksi); gambarTagihan(); },
+      saatBuka: function (lp) { K.panelEl = lp.querySelector('#ksPanelHp'); pasangPanel(K.panelEl); K.panelEl.addEventListener('click', aksi); K.panelEl.addEventListener('change', aksi); gambarTagihan(); },
       saatTutup: function () { K.sheetM = null; K.panelEl = K.root && $('#ksPanel', K.root); gambarTagihan(); }
     });
   }
 
   /* ---------- Satu penangan klik untuk seluruh layar kasir ---------- */
   function aksi(e) {
+    if (e.type === 'change') { if (!K.menggambar && e.target.dataset && e.target.dataset.sel) isiSel(e.target); return; }
+    if (e.target.dataset && e.target.dataset.sel) return;
     var t = e.target.closest('[data-k],[data-pid],[data-kat],[data-dk],[data-az]'); if (!t) return;
-    if (e.type === 'change' && t.dataset.k !== 'tipe') return;
-    if (e.type === 'click' && t.dataset.k === 'tipe') return;
     var c = K.cart, i = t.closest('[data-i]') ? +t.closest('[data-i]').dataset.i : -1;
     if (t.dataset.pid) { var p = Katalog.produk(t.dataset.pid); if (p) K.tambah(p); return; }
     if (t.dataset.kat !== undefined) { K.kat = K.kat === t.dataset.kat && t.dataset.kat ? '' : t.dataset.kat; K.n = 60; gambarKat(); gambarGrid(); return; }
     if (t.dataset.dk) { pakaiDiskon(t.dataset.dk); return; }
     if (t.dataset.az) { var hz = $('#ksH-' + t.dataset.az, K.root); if (hz) hz.scrollIntoView({ block: 'start' }); return; }
     switch (t.dataset.k) {
-      case 'tipe': c.tipe = t.value; ubah(); break;
+      case 'tipe': if (c.tipe !== t.dataset.v) { c.tipe = t.dataset.v; c.baris.forEach(function (b) { delete b.lv; }); ubah(); } break;       // semua baris ikut harga jenis penjualan yang baru
+      case 'buang': if (c.baris[i]) { c.baris.splice(i, 1); ubah(); } break;
+      case 'diskon': modalDiskonTotal(); break;
       case 'kurang': if (c.baris[i]) { c.baris[i].qty--; if (c.baris[i].qty <= 0) c.baris.splice(i, 1); ubah(); } break;
       case 'tambah': if (c.baris[i]) { var pp = c.baris[i].pid && Katalog.produk(c.baris[i].pid); if (pp && !c.izinMinus[pp.id] && qtyDasar(c, pp.id) + c.baris[i].isi > Barang.stokJual(pp)) { K.tambah(pp, pp.satuan.map(function (s) { return s[0]; }).indexOf(c.baris[i].satuan)); } else { c.baris[i].qty++; ubah(); } } break;
       case 'edit': modalBaris(i); break;
@@ -429,7 +511,7 @@ var Kasir = (function () {
       case 'bukaShift': modalBukaShift(); break;
       case 'menu': menuKasir(t); break;
       case 'fav': K.kat = K.kat === '_fav' ? '' : '_fav'; K.mode = 'grid'; gambarKat(); gambarGrid(); break;
-      case 'library': K.mode = K.mode === 'list' ? 'grid' : 'list'; gambarGrid(); Toast.info(K.mode === 'list' ? 'Tampilan Library (A–Z)' : 'Tampilan grid'); break;
+      case 'library': K.mode = K.mode === 'list' ? 'grid' : 'list'; gambarGrid(); Toast.info(K.mode === 'list' ? 'Tampilan daftar A–Z' : 'Tampilan grid'); break;
       case 'custom': modalCustom(); break;
       case 'kamera': scanKamera(); break;
       case 'lagi': if (lanjutan.kini) lanjutan.kini(); break;
@@ -450,7 +532,7 @@ var Kasir = (function () {
   }
 
   /* ---------- Edit baris ---------- */
-  function modalBaris(i) {
+  function modalBaris(i, bukaHarga) {
     var c = K.cart, b = c.baris[i]; if (!b) return;
     var p = b.pid ? Katalog.produk(b.pid) : null, v = salin(b);
     var dItem = K.data.penyesuaian.diskon.filter(function (d) { return d.berlaku === 'item' && (!d.kategori_id || d.kategori_id === b.kat); });
@@ -460,7 +542,7 @@ var Kasir = (function () {
       isi: (p ? '<div class="medan"><label>Satuan</label><div class="pilih-sat">' + p.satuan.map(function (s, j) { return '<button type="button" class="chip-pilih' + (s[0] === b.satuan ? ' aktif' : '') + '" data-s="' + j + '">' + esc(s[0]) + ' · ' + Fmt.rp(s[2]) + '</button>'; }).join('') + '</div><div class="bantu">Stok siap jual: ' + esc(Barang.rincian(p, Barang.stokJual(p))) + '</div></div>' : '') +
         '<div class="medan"><label>Jumlah</label><div class="stepper besar"><button type="button" data-q="-1">' + ik('minus') + '</button><input class="input angka" id="mbQty" type="number" min="1" inputmode="numeric" value="' + b.qty + '"><button type="button" data-q="1">' + ik('plus') + '</button></div></div>' +
         (b.custom ? '<div class="baris-2"><div class="medan"><label>Nama item</label><input class="input" id="mbNama" value="' + esc(b.nama) + '" maxlength="60"></div><div class="medan"><label>Harga</label><input class="input angka" id="mbHarga" type="number" min="0" value="' + b.harga + '"></div></div>' : '') +
-        (p && K.bolehHk() ? '<details class="hk-kotak"' + (b.hk ? ' open' : '') + '><summary>' + ik('pencil', 's') + 'Ubah harga di bill ini<small id="hkRingkas"></small></summary>' +
+        (p && K.bolehHk() ? '<details class="hk-kotak"' + (b.hk || bukaHarga ? ' open' : '') + '><summary>' + ik('pencil', 's') + 'Ubah harga di bill ini<small id="hkRingkas"></small></summary>' +
           '<div class="segmen" style="margin-bottom:10px"><button type="button" data-hkj="sub">Subtotal</button><button type="button" data-hkj="harga">Harga satuan</button></div>' +
           '<input class="input angka" id="hkNilai" type="number" min="0" inputmode="numeric" aria-label="Harga khusus di bill ini"><div class="chip-baris kecil" id="hkChip" style="margin:8px 0 0"></div>' +
           '<div class="hk-hasil" id="hkHasil"></div><div class="bantu">Untuk pembulatan atau saat tidak ada kembalian. Hanya berlaku di bill ini; harga produk di stok <b>tidak berubah</b>.</div></details>' : '') +
@@ -475,7 +557,7 @@ var Kasir = (function () {
         var jml = function () { return Math.max(1, Math.round(+q.value || 1)); };
         var normal = function () {
           if (c.splitDari) return v.hargaNormal != null ? v.hargaNormal : v.harga;
-          var s = p.satuan.filter(function (x) { return x[0] === v.satuan; })[0]; return s ? CC.hargaJual(s[2], s[4] || [], s[5] || {}, jml(), (c.pelanggan && c.pelanggan.kat) || 'Umum', Katalog.hargaGol()).harga : v.harga;
+          var s = p.satuan.filter(function (x) { return x[0] === v.satuan; })[0]; return s ? K.hargaUntuk(c, s, jml(), v.lv).harga : v.harga;
         };
         var hkHitung = function () { var n = normal(), k = jml(), x = Math.max(0, Math.round(+hkI.value || 0)), sub = hkJ === 'sub' ? x : x * k; return { normal: n * k, sub: sub, x: x, qty: k, isi: hkUbah && hkI.value.trim() !== '' && sub !== n * k, sah: K.hkSah(sub, n * k) }; };
         var hkSegar = function (tulis) {
@@ -502,7 +584,7 @@ var Kasir = (function () {
         }
         lp.addEventListener('click', function (e) {
           var s = e.target.closest('[data-s]'), dq = e.target.closest('[data-q]'), ch = e.target.closest('[data-aturan]');
-          if (s) { var x = p.satuan[+s.dataset.s]; v.satuan = x[0]; v.isi = x[1]; v.harga = x[2]; $$('[data-s]', lp).forEach(function (z) { z.classList.toggle('aktif', z === s); }); hkUbah = false; hkSegar('normal'); }
+          if (s) { var x = p.satuan[+s.dataset.s]; v.satuan = x[0]; v.isi = x[1]; v.harga = x[2]; delete v.lv; $$('[data-s]', lp).forEach(function (z) { z.classList.toggle('aktif', z === s); }); hkUbah = false; hkSegar('normal'); }
           if (dq) { q.value = Math.max(1, (+q.value || 1) + (+dq.dataset.q)); hkSegar(); }
           if (ch) lp.querySelector('#mbAturan').value = ch.dataset.aturan;
         });
@@ -523,7 +605,7 @@ var Kasir = (function () {
           }
           if (lp.querySelector('#mbAturan')) v.aturan = lp.querySelector('#mbAturan').value.trim();
           v.catatan = lp.querySelector('#mbCat').value.trim();
-          var dupe = c.baris.filter(function (x, j) { return j !== i && x.pid && x.pid === v.pid && x.satuan === v.satuan && !x.diskon && !v.diskon && !x.hk && !v.hk; })[0];
+          var dupe = c.baris.filter(function (x, j) { return j !== i && x.pid && x.pid === v.pid && x.satuan === v.satuan && !x.diskon && !v.diskon && !x.hk && !v.hk && (x.lv || 0) === (v.lv || 0); })[0];
           if (dupe) { dupe.qty += v.qty; c.baris.splice(i, 1); } else c.baris[i] = v;
           m.tutup(); ubah(v.k);
         };
@@ -621,10 +703,17 @@ var Kasir = (function () {
       }
     });
   }
+  function modalDiskonTotal() {
+    Modal.buka({ judul: 'Diskon', isi: '<div class="ks-dk-grid">' + tampilDiskon() + '</div>', kaki: (K.cart.diskon ? '<button class="btn hantu" id="dtLepas" style="margin-right:auto">Lepas diskon total</button>' : '') + '<button class="btn" data-tutup>Tutup</button>',
+      saatBuka: function (lp, m) {
+        lp.addEventListener('click', function (e) { var d = e.target.closest('[data-dk]'); if (!d) return; m.tutup(); if (d.dataset.dk === 'manual') setTimeout(modalDiskonManual, 240); else pakaiDiskon(d.dataset.dk); });
+        var l = lp.querySelector('#dtLepas'); if (l) l.onclick = function () { K.cart.diskon = null; m.tutup(); ubah(); };
+      } });
+  }
   function modalDiskonManual() {
     var c = K.cart, d = c.diskon && c.diskon.id === 'manual' ? c.diskon : { jenis: 'persen', nilai: '' };
     Modal.buka({
-      judul: 'Diskon manual (Owner)',
+      judul: 'Diskon total, ketik sendiri',
       isi: '<div class="baris-2"><div class="medan"><label>Jenis</label><select class="input" id="dmJ"><option value="persen">Persen (%)</option><option value="nominal"' + (d.jenis === 'nominal' ? ' selected' : '') + '>Nominal (Rp)</option></select></div>' +
         '<div class="medan"><label>Nilai</label><input class="input angka" id="dmN" type="number" min="0" value="' + esc(d.nilai) + '"></div></div><p class="mini redup">Berlaku untuk seluruh belanja dan tercatat atas nama Anda.</p>',
       kaki: (c.diskon && c.diskon.id === 'manual' ? '<button class="btn hantu" id="dmLepas" style="margin-right:auto">Lepas</button>' : '') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="dmOk">Pakai</button>',
@@ -939,7 +1028,7 @@ var Kasir = (function () {
     var h = K.hitung(c), a = K.adj(c), no = K.noStruk(), cid = 'jual-' + acak(16), sh = K.shift(), waktu = Fmt.sekarang();
     var payload = { client_id: cid, no_struk: no, waktu: waktu, shift_id: sh ? sh.id : '', tipe: c.tipe,
       pelanggan: c.pelanggan ? { id: c.pelanggan.id, nama: c.pelanggan.nama, hp: c.pelanggan.hp || '', alamat: c.pelanggan.alamat || '' } : null,
-      baris: c.baris.map(function (b) { return { pid: b.pid || '', nama: b.nama, satuan: b.satuan, isi: b.isi, qty: b.qty, harga: b.harga, diskon: b.diskon, catatan: b.catatan, aturan: b.aturan, hk: b.hk ? (b.hk.sub != null ? { sub: b.sub } : { harga: b.hk.harga }) : undefined }; }),
+      baris: c.baris.map(function (b) { return { pid: b.pid || '', nama: b.nama, satuan: b.satuan, isi: b.isi, qty: b.qty, harga: b.harga, diskon: b.diskon, catatan: b.catatan, aturan: b.aturan, lv: b.lv || undefined, hk: b.hk ? (b.hk.sub != null ? { sub: b.sub } : { harga: b.hk.harga }) : undefined }; }),
       diskon: c.diskon, pajak: a.pajak, biaya: a.biaya, pembulatan: a.pembulatan, pembulatanArah: a.pembulatanArah,
       metode: o.metode, bayar: o.metode === 'tunai' ? o.bayar : o.metode === CC.METODE_PIUTANG ? 0 : h.total, ref_bayar: o.ref || '', resep: c.resep, catatan: c.catatan, jatuh_tempo: o.jatuh_tempo || '',
       tagihan_id: !o.split && c.tagihan ? c.tagihan.id : '', split_dari: o.split || c.splitDari ? (c.splitDari || c.id) : '', total_klien: h.total, perangkat: 'Kasir-' + K.perangkat() };

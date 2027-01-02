@@ -247,7 +247,7 @@ CC.daftar('penjualan.simpan', {
     var waktu = CC.waktuKlien_(p.waktu), hari = waktu.slice(0, 10), peran = CC.peranKatalog_(ctx.user);
     if (p.waktu && waktu !== p.waktu) tanda('waktu_server');
     var versiAwal = p.versi_stok ? CC.env.hash(JSON.stringify(CC.katalogStok_(peran))) : '';
-    var satAll = db.all('Satuan_Konversi'), BP = {}, persenGol = CC.persenGolongan_();
+    var satAll = db.all('Satuan_Konversi'), BP = {}, persenGol = CC.persenGolongan_(), noTipe = CC.noHarga(CC.hargaDaftar(CC.setelan().harga_daftar), CC.TIPE_JUAL.indexOf(p.tipe) > -1 ? p.tipe : 'Umum');
     // v7: pelanggan terdaftar menentukan golongan harga (Member, Grosir, …); piutang hanya Owner & wajib pelanggan
     var pel0 = p.pelanggan || null, pelLama = pel0 && pel0.id ? db.get('Pelanggan', pel0.id) : null, katPel = pelLama ? (pelLama.kategori || 'Umum') : 'Umum';
     var piutang = p.metode === CC.METODE_PIUTANG;
@@ -272,7 +272,8 @@ CC.daftar('penjualan.simpan', {
         var daftarSat = CC.satuanDari(pr.id, satAll), sat = daftarSat.filter(function (s) { return s.satuan === b.satuan; })[0];
         if (!sat) { tanda('satuan_beda'); sat = daftarSat[0] || { satuan: pr.satuan_dasar, isi: 1, harga_jual: pr.harga_jual }; }
         isi = CC.angka(sat.isi) || 1; satuan = sat.satuan;
-        var hj = CC.hargaJual(sat.harga_jual, sat.jenjang, sat.harga_gol, qty, katPel, persenGol), boleh = [hj.harga];
+        var hj = CC.hargaJual(sat.harga_jual, sat.jenjang, sat.harga_gol, qty, katPel, persenGol, +b.lv >= 1 && +b.lv <= 4 ? +b.lv : noTipe), boleh = [hj.harga];
+        [1, 2, 3, 4].forEach(function (n) { var x = CC.hargaJual(sat.harga_jual, sat.jenjang, sat.harga_gol, qty, katPel, persenGol, n).harga; if (x > 0 && boleh.indexOf(x) < 0) boleh.push(x); });     // v1.22.0: kasir boleh memilih salah satu dari 4 harga resmi
         if (split) {      // split bill: jumlah per bagian bisa di bawah batas grosir → harga grosir/golongan dari keranjang asal tetap sah
           CC.jenjangValid(sat.jenjang, CC.angka(sat.harga_jual)).forEach(function (j) { boleh.push(j[1]); });
           boleh.push(CC.hargaJual(sat.harga_jual, [], sat.harga_gol, 1, katPel, persenGol).harga, Math.round(CC.angka(sat.harga_jual)));
@@ -283,7 +284,7 @@ CC.daftar('penjualan.simpan', {
           if (!bebasHarga && !boleh.some(function (hb) { return CC.hargaKhususSah(jadi, qty * hb, maksHarga); })) { if (p.ketat) throw CC.galat('HARGA_KHUSUS', 'Harga ' + pr.nama + ' melebihi batas yang diizinkan Owner (' + maksHarga + '%).'); tanda('harga_khusus'); }
           if (jadi !== normal) HK.push([pr.nama, satuan, qty, normal, jadi]);
         } else if (boleh.indexOf(harga) < 0) tanda('harga_beda');
-        if (!(CC.angka(sat.harga_jual) > 0) && !(harga > 0)) { if (p.ketat) throw CC.galat('HARGA_KOSONG', pr.nama + ' belum ada harga jualnya. Isi dulu di Library.'); tanda('harga_beda'); }      // v1.11.3
+        if (!(CC.angka(sat.harga_jual) > 0) && !(harga > 0)) { if (p.ketat) throw CC.galat('HARGA_KOSONG', pr.nama + ' belum ada harga jualnya. Isi dulu di Inventori.'); tanda('harga_beda'); }      // v1.11.3
         if (!CC.bool(pr.aktif)) tanda('produk_nonaktif');
       }
       if (harga < 0) { harga = 0; tanda('harga_beda'); }

@@ -32,7 +32,10 @@ CC.IMPOR = {
     ['harga2', 'Harga jual satuan ke-2', 0, 'harga jual satuan 2|harga satuan 2|harga jual 2|harga 2|harga jual satuan ke 2'],
     ['satuan3', 'Satuan ke-3 (mis. Box)', 0, 'satuan 3|satuan ke 3|satuan besar|satuan terbesar'],
     ['isi3', 'Isi satuan ke-3', 0, 'isi satuan 3|isi 3|konversi 3|isi satuan ke 3|konversi satuan 3'],
-    ['harga3', 'Harga jual satuan ke-3', 0, 'harga jual satuan 3|harga satuan 3|harga jual 3|harga 3|harga jual satuan ke 3']] },
+    ['harga3', 'Harga jual satuan ke-3', 0, 'harga jual satuan 3|harga satuan 3|harga jual 3|harga 3|harga jual satuan ke 3'],
+    ['hj_2', 'Harga 2 (satuan terkecil)', 0, 'harga resep dokter|harga dokter'],
+    ['hj_3', 'Harga 3 (satuan terkecil)', 0, 'harga grosir|harga partai|harga jual grosir'],
+    ['hj_4', 'Harga 4 (satuan terkecil)', 0, 'harga jual 4|harga 4|harga online|harga jual online|harga marketplace']] },
   pelanggan: { judul: 'Pelanggan', satuan: 'pelanggan', kolom: [
     ['nama', 'Nama pelanggan', 1, 'nama pelanggan|nama customer|nama konsumen|nama member|nama pasien|nama|pelanggan|customer|customer name'],
     ['hp', 'Nomor HP / WhatsApp', 0, 'no hp|hp|nomor hp|no telp|no telepon|telepon|telp|whatsapp|no wa|wa|phone|handphone|nomor telepon|kontak'],
@@ -65,6 +68,8 @@ CC.imporTebakPeta = function (jenis, kepala) {
     var baik = null; A.forEach(function (a) { if (a.length < 4 || a === 'harga' || a === 'jumlah' || a === 'nama' || a === 'barang') return; if ((' ' + h + ' ').indexOf(' ' + a + ' ') > -1) { var n = h.length - a.length; if (baik === null || n < baik) baik = n; } });
     return baik;
   });
+  // v1.22.0: kasir lama punya Harga Jual 1–4. Tanpa kolom "Satuan 2/3", kolom "Harga jual 2/3" berarti tingkat harga, bukan harga satuan lain.
+  if (jenis === 'produk') [2, 3].forEach(function (n) { if (peta['harga' + n] !== undefined && peta['satuan' + n] === undefined) { if (peta['hj_' + n] === undefined) peta['hj_' + n] = peta['harga' + n]; delete peta['harga' + n]; } });
   return peta;
 };
 /* Baris judul kolom: baris (dari 20 pertama) yang paling banyak dikenali */
@@ -165,7 +170,7 @@ CC.imporSusun = function (jenis, baris, peta, mulai, opsi) {
     x.gol = CC.imporGolongan(r.golongan) || CC.imporGolongan(r.kategori); x.golDari = x.gol ? 'excel' : 'pilihan'; if (!x.gol) x.gol = opsi.golongan || '';
     x.adaKat = !!x.kategori; if (!x.kategori) x.kategori = opsi.kategori || 'Umum';
     x.adaSat = !!CC.imporTeks_(r.satuan); var s1 = CC.imporTeks_(r.satuan, 20) || opsi.satuan || 'Pcs'; s1 = CC.imporSatuan(s1); if (tanpa) x.tanpa = true;
-    x.satuan = [[s1, 1, x.harga]];
+    x.satuan = [[s1, 1, x.harga]]; var H4 = {}; [2, 3, 4].forEach(function (n) { var v = Math.round(CC.imporAngka(r['hj_' + n]) || 0); if (v > 0 && !tanpa) H4['H' + n] = v; }); if (Object.keys(H4).length) x.satuan[0].push(H4);
     [2, 3].forEach(function (n) {
       var s = CC.imporTeks_(r['satuan' + n], 20), isi = Math.floor(CC.imporAngka(r['isi' + n]) || 0), h = Math.round(CC.imporAngka(r['harga' + n]) || 0); if (!s || tanpa || (peta['isi' + n] === undefined && !isi)) return;
       s = CC.imporSatuan(s);
@@ -239,7 +244,7 @@ CC.imporProduk_ = function (ctx, item, o, h, tolak) {
     var id = 'k-' + CC.env.uuid().replace(/-/g, '').slice(0, 8); urut++; baruK.push({ id: id, nama: nama, inisial: CC.inisialKategori(nama), warna: WARNA[urut % WARNA.length], urutan: urut, aktif: true }); K[k] = id; h.kategori++; return id;
   }
   item.forEach(function (x) {
-    var nama = CC.teks(x && x.nama, 120), S = ((x && x.satuan) || []).slice(0, 4).map(function (s) { return [CC.teks(s[0], 20), Math.floor(CC.angka(s[1])), Math.round(CC.angka(s[2]))]; }), gol = G[x && x.gol];
+    var nama = CC.teks(x && x.nama, 120), S = ((x && x.satuan) || []).slice(0, 4).map(function (s) { return [CC.teks(s[0], 20), Math.floor(CC.angka(s[1])), Math.round(CC.angka(s[2])), s[3] && typeof s[3] === 'object' ? CC.hargaGolValid_(s[3], 0) : {}]; }), gol = G[x && x.gol];
     if (!nama) return tolak(x, 'Nama kosong.');
     var tanpa = x.tanpa === true && S.length === 1 && S[0][2] === 0;                       // belum ada harga: stok boleh masuk, kasir menguncinya
     if (!S.length || S[0][1] !== 1 || !tanpa && S.some(function (s, i) { return !s[0] || !(s[2] > 0) || (i && !(s[1] > S[i - 1][1])); })) return tolak(x, 'Satuan atau harga jual tidak lengkap.');
@@ -256,8 +261,8 @@ CC.imporProduk_ = function (ctx, item, o, h, tolak) {
       db.update('Produk', id, u);
       if (!tanpa) S.forEach(function (s) {
         var z = L.filter(function (y) { return String(y.satuan).toLowerCase() === s[0].toLowerCase(); })[0];
-        if (z) db.update('Satuan_Konversi', z.id, { harga_jual: s[2], isi: s[1] === 1 ? 1 : CC.angka(z.isi) });                     // isi satuan lama tidak diubah: stok & riwayat memakainya
-        else if (L.length < 4 && !L.some(function (y) { return CC.angka(y.isi) === s[1]; })) { var n = { id: 'sk-' + CC.env.uuid().replace(/-/g, '').slice(0, 10), produk_id: id, satuan: s[0], isi: s[1], harga_jual: s[2], barcode: '', urutan: L.length + 1, jenjang: '', harga_gol: '' }; baruS.push(n); L.push(n); }
+        if (z) db.update('Satuan_Konversi', z.id, Object.assign({ harga_jual: s[2], isi: s[1] === 1 ? 1 : CC.angka(z.isi) }, Object.keys(s[3]).length ? { harga_gol: JSON.stringify(Object.assign(CC.json(z.harga_gol, {}) || {}, s[3])) } : {}));                     // isi satuan lama tidak diubah: stok & riwayat memakainya
+        else if (L.length < 4 && !L.some(function (y) { return CC.angka(y.isi) === s[1]; })) { var n = { id: 'sk-' + CC.env.uuid().replace(/-/g, '').slice(0, 10), produk_id: id, satuan: s[0], isi: s[1], harga_jual: s[2], barcode: '', urutan: L.length + 1, jenjang: '', harga_gol: Object.keys(s[3]).length ? JSON.stringify(s[3]) : '' }; baruS.push(n); L.push(n); }
       });
       h.ubah++;
     } else {
@@ -268,7 +273,7 @@ CC.imporProduk_ = function (ctx, item, o, h, tolak) {
       var n = { id: id, kode: kode, barcode: barcode, nama: nama, zat_aktif: CC.teks(x.zat, 160), kategori_id: kategori(CC.teks(x.kategori, 40) || 'Umum'), golongan: gol[0], satuan_dasar: S[0][0], hpp: hpp, harga_jual: S[0][2], stok: 0, rak: CC.teks(x.rak, 20),
         stok_min: Math.max(0, Math.floor(CC.angka(x.min))), foto_url: '', favorit: false, wajib_resep: gol[2], aktif: true, dibuat: now, diubah: now };
       baruP.push(n); ada = n; if (barcode) bar[barcode] = id; idx.kode[kode.toLowerCase()] = n; idx.nama[nama.toLowerCase()] = n; if (barcode) idx.barcode[barcode] = n;
-      S.forEach(function (s, i) { baruS.push({ id: 'sk-' + CC.env.uuid().replace(/-/g, '').slice(0, 10), produk_id: id, satuan: s[0], isi: s[1], harga_jual: s[2], barcode: '', urutan: i + 1, jenjang: '', harga_gol: '' }); });
+      S.forEach(function (s, i) { baruS.push({ id: 'sk-' + CC.env.uuid().replace(/-/g, '').slice(0, 10), produk_id: id, satuan: s[0], isi: s[1], harga_jual: s[2], barcode: '', urutan: i + 1, jenjang: '', harga_gol: Object.keys(s[3]).length ? JSON.stringify(s[3]) : '' }); });
       h.baru++;
     }
     // stok awal: hanya bila barang ini belum pernah punya batch

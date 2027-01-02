@@ -2,7 +2,7 @@
  * ALAMIN POS — Kandungan obat & pengganti saat stok habis (v1.16.0)
  *
  * Aturannya sengaja ketat, karena menyangkut keamanan pasien:
- *  1. Kandungan yang DIISI Owner di Library selalu dipakai lebih dulu.
+ *  1. Kandungan yang DIISI Owner di Inventori selalu dipakai lebih dulu.
  *  2. Bila belum diisi, kandungan hanya diambil dari NAMA obat yang memang menyebut zat aktifnya
  *     (mis. "ACETYLCYSTEIN 200 MG (NOVA)"). Nama merek TIDAK pernah ditebak isinya.
  *  3. Pengganti = semua zat aktif sama + kekuatan sama + bentuk sediaan sama. Bila salah satunya belum
@@ -165,15 +165,15 @@
   /* Isi bagian "pengganti". o.pilih: tombol Pilih (Kasir). o.ringkas: tanpa penjelasan bila tidak ada apa-apa */
   X.bagian = function (p, o) {
     o = o || {}; var h = X.cari(p), k = h.k, bisaIsi = Sesi.bisa('produk'), kat = (Katalog.K[p.kat] || {}).nama || '';
-    if (!k) return o.ringkas || /alat kesehatan|alkes|non[\s-]*obat/i.test(kat) ? '' : '<div class="panduan kecil">' + ik('info', 's') + ' Kandungan obat ini belum diisi, jadi penggantinya belum bisa dicarikan.' + (bisaIsi ? '' : ' Minta Owner mengisinya di Library.') + '</div>';
+    if (!k) return o.ringkas || /alat kesehatan|alkes|non[\s-]*obat/i.test(kat) ? '' : '<div class="panduan kecil">' + ik('info', 's') + ' Kandungan obat ini belum diisi, jadi penggantinya belum bisa dicarikan.' + (bisaIsi ? '' : ' Minta Owner mengisinya di Inventori.') + '</div>';
     if (o.ringkas && !h.sama.length && !h.cek.length) return '';
     var N = 6, lagi = h.sama.length > N;
-    return '<div class="kd-zat">' + ik('pill', 's') + '<span>Kandungan: <b>' + esc(k.teks) + '</b>' + (k.sediaan ? ' · ' + esc(k.sediaan) : '') + '<small>' + (k.sumber === 'isi' ? 'sesuai isian di Library' : 'terbaca dari nama obatnya') + '</small></span></div>' +
+    return '<div class="kd-zat">' + ik('pill', 's') + '<span>Kandungan: <b>' + esc(k.teks) + '</b>' + (k.sediaan ? ' · ' + esc(k.sediaan) : '') + '<small>' + (k.sumber === 'isi' ? 'sesuai isian di Inventori' : 'terbaca dari nama obatnya') + '</small></span></div>' +
       (h.sama.length ? '<div class="mini redup tebal kd-judul">KANDUNGAN SAMA PERSIS, STOK ADA (' + h.sama.length + ')</div><div class="daftar kd-daftar">' + h.sama.slice(0, N).map(function (q) { return baris(q, '', o.pilih); }).join('') + '</div>' +
         (lagi ? '<details class="kd-lagi"><summary>Tampilkan ' + (h.sama.length - N) + ' lagi</summary><div class="daftar kd-daftar">' + h.sama.slice(N).map(function (q) { return baris(q, '', o.pilih); }).join('') + '</div></details>' : '') +
-        (o.pilih && h.sama.some(Barang.tanpaHarga) ? '<p class="mini redup kd-ket">Yang belum ada harganya belum bisa dijual. ' + (bisaIsi ? 'Isi harganya di Library.' : 'Minta Owner mengisinya.') + '</p>' : '') +
+        (o.pilih && h.sama.some(Barang.tanpaHarga) ? '<p class="mini redup kd-ket">Yang belum ada harganya belum bisa dijual. ' + (bisaIsi ? 'Isi harganya di Inventori.' : 'Minta Owner mengisinya.') + '</p>' : '') +
         (CC.perluResep(p.resep, p.gol) ? '<p class="mini redup kd-ket">' + ik('stethoscope', 's') + ' Obat resep: minta persetujuan dokter atau pasien dulu sebelum mengganti mereknya.</p>' : '')
-        : '<div class="kosong kecil kd-kosong">' + (k.lengkap ? 'Tidak ada obat lain dengan kandungan sama persis yang stoknya ada.' : k.beda ? 'Kekuatan di nama dan di isian kandungan berbeda. Perbaiki dulu di Library.' : (k.bentuk ? 'Kekuatan obat ini belum tercatat (mis. 500 mg)' : 'Bentuk sediaan obat ini belum dikenali') + ', jadi belum bisa dipastikan sama persis.') + '</div>') +
+        : '<div class="kosong kecil kd-kosong">' + (k.lengkap ? 'Tidak ada obat lain dengan kandungan sama persis yang stoknya ada.' : k.beda ? 'Kekuatan di nama dan di isian kandungan berbeda. Perbaiki dulu di Inventori.' : (k.bentuk ? 'Kekuatan obat ini belum tercatat (mis. 500 mg)' : 'Bentuk sediaan obat ini belum dikenali') + ', jadi belum bisa dipastikan sama persis.') + '</div>') +
       (h.cek.length ? '<details class="kd-lagi"' + (h.sama.length ? '' : ' open') + '><summary>Zatnya sama, tetapi perlu dicek apoteker (' + h.cek.length + ')</summary><div class="daftar kd-daftar">' + h.cek.slice(0, 20).map(function (x) { return baris(x[0], x[2].teks + (x[2].sediaan ? ' · ' + x[2].sediaan : '') + ' — ' + x[1], false); }).join('') + '</div></details>' : '');
   };
   /* Kasir: produk yang stoknya kosong diketuk. o.pilih(produk), o.tetap() atau null */

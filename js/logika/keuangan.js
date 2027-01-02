@@ -259,7 +259,7 @@ CC.daftar('niaga.setelan', {
   roles: ['owner'],
   fn: function () {
     var s = CC.setelan();
-    return { persen: CC.persenGolongan_(), golongan: CC.KAT_HARGA, tempo: CC.tempoPiutang_(null), lokasi: CC.lokasiDari(s.lokasi_masuk) };
+    return { persen: CC.persenGolongan_(), golongan: CC.KAT_HARGA, harga: CC.hargaDaftar(s.harga_daftar), tipe: CC.TIPE_JUAL, tempo: CC.tempoPiutang_(null), lokasi: CC.lokasiDari(s.lokasi_masuk) };
   }
 });
 CC.daftar('niaga.simpan', {
@@ -272,6 +272,12 @@ CC.daftar('niaga.simpan', {
     });
     var tempo = parseInt(p.tempo, 10); if (!(tempo >= 0 && tempo <= 365)) f.tempo = 'Tempo 0–365 hari.';
     if (Object.keys(f).length) throw CC.galat('VALIDATION', f[Object.keys(f)[0]], f);
+    var hd = null;
+    if (Array.isArray(p.harga)) {
+      var pk = {}; p.harga.slice(1, 4).forEach(function (x) { var t = x && x.tipe; if (!t) return; if (t === 'Umum') f.harga = 'Penjualan Umum selalu memakai Harga 1.'; else if (pk[t]) f.harga = t + ' dipilih di dua harga. Pilih salah satu.'; pk[t] = 1; });
+      if (f.harga) throw CC.galat('VALIDATION', f.harga, f); hd = CC.hargaDaftar(p.harga);
+    }
+    if (hd) CC.simpanSetelan_({ harga_daftar: JSON.stringify(hd) });
     CC.simpanSetelan_({ harga_golongan: JSON.stringify(persen), piutang_tempo: String(tempo), lokasi_masuk: CC.lokasiDari(p.lokasi) });
     CC.audit(ctx, 'niaga.simpan', 'golongan ' + JSON.stringify(persen) + ' · tempo ' + tempo + ' · lokasi ' + CC.lokasiDari(p.lokasi));
     return CC.A['niaga.setelan'].fn(ctx, {});

@@ -10,7 +10,19 @@
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 
 CC.METODE = { tunai: 'Tunai', qris: 'QRIS', transfer: 'Transfer Bank', kartu: 'Kartu Debit/Kredit' };
-CC.TIPE_JUAL = ['Umum', 'Resep Dokter', 'Pesanan Online'];
+CC.TIPE_JUAL = ['Umum', 'Resep Dokter', 'Grosir', 'Pesanan Online'];
+/* v1.22.0: 4 harga jual per satuan. Harga 1 = kolom harga_jual (dasar), Harga 2–4 disimpan di harga_gol sebagai H2, H3, H4 (kolom lama, tanpa migrasi).
+ * Nama dan penjualan yang memakainya diatur Owner (pengaturan harga_daftar). Yang kosong memakai Harga 1. */
+CC.HARGA_BAWAAN = [['Umum', 'Umum'], ['Resep', 'Resep Dokter'], ['Grosir', 'Grosir'], ['Online', 'Pesanan Online']];
+CC.hargaDaftar = function (v) {
+  var a = CC._json(v, []), pakai = {};
+  return CC.HARGA_BAWAAN.map(function (b, i) {
+    var x = Array.isArray(a) && a[i] && typeof a[i] === 'object' ? a[i] : null, tipe = i === 0 ? 'Umum' : x ? String(x.tipe || '') : b[1];
+    if (tipe && (CC.TIPE_JUAL.indexOf(tipe) < 0 || pakai[tipe])) tipe = ''; if (tipe) pakai[tipe] = 1;
+    return { no: i + 1, nama: String((x && x.nama) || b[0]).trim().slice(0, 20) || b[0], tipe: tipe };
+  });
+};
+CC.noHarga = function (daftar, tipe) { var h = (daftar || []).filter(function (x) { return x.tipe === tipe; })[0]; return h ? h.no : 1; };
 // Tahap 7: Piutang (bon) hanya untuk Owner/Admin — bukan metode yang diatur di Pengaturan Pembayaran
 CC.METODE_PIUTANG = 'piutang';
 CC.METODE_SEMUA = { tunai: 'Tunai', qris: 'QRIS', transfer: 'Transfer Bank', kartu: 'Kartu Debit/Kredit', piutang: 'Piutang (bon)' };
@@ -96,7 +108,10 @@ CC.jenjangValid = function (jenjang, harga) {
     .filter(function (x) { return x[0] >= 2 && x[1] > 0 && (!harga || x[1] < harga); }).sort(function (a, b) { return a[0] - b[0]; });
 };
 CC._json = function (v, def) { if (v && typeof v === 'object') return v; try { var o = JSON.parse(String(v || '')); return o && typeof o === 'object' ? o : def; } catch (e) { return def; } };
-CC.hargaJual = function (harga, jenjang, hargaGol, qty, kat, persen) {
+/* no (v1.22.0): harga jual ke-2..4. Bila terisi dipakai apa adanya (boleh lebih mahal dari Harga 1, mis. resep); bila kosong kembali ke aturan Harga 1. */
+CC.hargaJual = function (harga, jenjang, hargaGol, qty, kat, persen, no) {
+  var hx = no >= 2 && no <= 4 ? Math.round(CC._n(CC._json(hargaGol, {})['H' + no])) : 0;
+  if (hx > 0) return { harga: hx, sumber: 'tingkat', ket: 'Harga ' + no, no: +no };
   var dasar = Math.round(CC._n(harga)), q = CC._n(qty), o = { harga: dasar, sumber: 'umum', ket: '' };
   CC.jenjangValid(jenjang, dasar).forEach(function (x) { if (q >= x[0] && x[1] < o.harga) { o.harga = x[1]; o.sumber = 'grosir'; o.ket = 'Grosir ≥' + x[0]; } });
   if (kat && kat !== 'Umum') {

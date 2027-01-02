@@ -6,7 +6,7 @@
   var MENU = [
     ['AKUN', [['profil', 'user', 'Profil Saya']]],
     ['APOTEK', [['toko', 'store', 'Toko & Identitas'], ['tampilan', 'palette', 'Tampilan & Logo'], ['pengguna', 'users', 'Pengguna & Akses'], ['sp', 'file-signature', 'Surat Pesanan']]],
-    ['PENJUALAN', [['struk', 'printer', 'Struk & Printer'], ['pembayaran', 'credit-card', 'Pembayaran, Diskon & Pajak'], ['niaga', 'hand-coins', 'Harga Golongan & Piutang']]],
+    ['PENJUALAN', [['struk', 'printer', 'Struk & Printer'], ['pembayaran', 'credit-card', 'Pembayaran, Diskon & Pajak'], ['niaga', 'hand-coins', 'Harga Jual & Piutang']]],
     ['SISTEM', [['integrasi', 'key-round', 'Integrasi'], ['notifikasi', 'bell-ring', 'Notifikasi'], ['monitoring', 'gauge', 'Monitoring Sistem'], ['data', 'database', 'Data & Cadangan'], ['impor', 'upload', 'Impor dari Excel']]]
   ];
   var JUDUL = {}; MENU.forEach(function (g) { g[1].forEach(function (m) { JUDUL[m[0]] = m[2]; }); });
@@ -230,7 +230,7 @@
           if (!u.username) cara.push('<span style="color:var(--waspada)">' + ik('triangle-alert', 's') + ' Username belum diisi</span>');
           else cara.push(u.punyaPin ? ik('key-round', 's') + ' PIN' : '<span style="color:var(--waspada)">' + ik('triangle-alert', 's') + ' PIN belum diatur</span>');
           return '<tr style="' + (u.aktif ? '' : 'opacity:.55') + '"><td><div style="display:flex;gap:10px;align-items:center">' + avatarHtml(u, 'kecil') + '<div><b>' + esc(u.nama) + '</b><div class="mini redup">' + esc(u.email || '@' + u.username) + '</div></div></div></td>' +
-            '<td><span class="chip ' + (u.peran === 'owner' ? 'p' : 'info') + '">' + esc(u.peranLabel) + '</span>' + ((u.izin || []).length ? '<div class="izin-chip">' + u.izin.map(function (z) { return '<span class="chip p" style="height:20px;font-size:.7rem">+ ' + esc((izinDari(z) || { judul: z }).judul) + '</span>'; }).join('') + '</div>' : '') + '</td><td class="kecil">' + cara.join('<br>') + '</td>' +
+            '<td><span class="chip ' + (u.peran === 'owner' ? 'p' : 'info') + '">' + esc(u.peranLabel) + '</span>' + ((u.izin || []).some(function (z) { return !/^hp:/.test(z); }) ? '<div class="izin-chip">' + u.izin.filter(function (z) { return !/^hp:/.test(z); }).map(function (z) { return '<span class="chip p" style="height:20px;font-size:.7rem">+ ' + esc((izinDari(z) || { judul: z }).judul) + '</span>'; }).join('') + '</div>' : '') + '</td><td class="kecil">' + cara.join('<br>') + '</td>' +
             '<td>' + (u.aktif ? '<span class="chip sukses"><span class="titik"></span>Aktif</span>' : '<span class="chip">Nonaktif</span>') + '<div class="mini redup" style="margin-top:4px;white-space:nowrap" title="Terakhir masuk">' + ik('clock', 's') + ' ' + esc(Fmt.relatif(u.loginTerakhir)) + '</div>' + (u.batasPerangkat ? '<div class="mini redup" style="margin-top:2px;white-space:nowrap" title="Perangkat yang sedang masuk / batasnya">' + ik('smartphone', 's') + ' ' + (u.perangkat || []).length + ' dari ' + u.batasPerangkat + ' perangkat</div>' : '') + '</td>' +
             '<td class="num" style="white-space:nowrap"><button class="btn kecil ikon" data-aksi="pin" data-id="' + esc(u.id) + '" title="Atur PIN" aria-label="Atur PIN ' + esc(u.nama) + '">' + ik('key-round', 's') + '</button> ' +
             '<button class="btn kecil ikon" data-aksi="ubah" data-id="' + esc(u.id) + '" title="Ubah" aria-label="Ubah ' + esc(u.nama) + '">' + ik('pencil', 's') + '</button> ' + (u.id === me.id ? '' : '<button class="btn kecil ikon bahaya-teks" data-aksi="hapus" data-id="' + esc(u.id) + '" title="Hapus akun" aria-label="Hapus ' + esc(u.nama) + '">' + ik('trash-2', 's') + '</button>') + '</td></tr>';
@@ -254,7 +254,17 @@
     var L = (Sesi.boot && Sesi.boot.izinTersedia) || []; if (!L.length) return '';
     return '<div class="medan" id="blokIzin"><label>Akses tambahan</label><div class="bantu" style="margin:-2px 0 6px">Hanya untuk akun ini. Kasir lain tidak ikut berubah.</div><div class="kartu-dalam" style="padding:2px 14px">' + L.map(function (z) {
       return '<label class="izin-i">' + ik(z.ikon, 's') + '<span class="tengah"><b class="kecil">' + esc(z.judul) + '</b><small>' + esc(z.ket) + (z.modal ? '. <b>Ikut melihat harga modal (HPP).</b>' : '') + '</small></span><span class="saklar"><input type="checkbox" data-izin="' + esc(z.id) + '"' + ((u.izin || []).indexOf(z.id) > -1 ? ' checked' : '') + '><span></span></span></label>';
-    }).join('') + '</div></div>';
+    }).join('') + '</div></div>' + (Sesi.boot.hpAtur ? htmlHp(u) : '');
+  }
+  /* v1.22.0: yang boleh dibuka akun ini di HP */
+  var HP = [['hp:kasir', 'shopping-cart', 'Kasir', 'Melayani penjualan dari HP'], ['hp:riwayat', 'history', 'Riwayat transaksi', 'Melihat transaksi, retur, dan pembatalan'], ['hp:pelanggan', 'users', 'Pelanggan', 'Melihat dan menambah pelanggan'], ['hp:input', 'package', 'Input sesuai Akses tambahan', 'Stok, produk, faktur, pengeluaran, dan laporan yang dinyalakan di atas']];
+  function htmlHp(u) {
+    var z = u.izin || [], cara = z.indexOf('hp:semua') > -1 ? 'semua' : z.some(function (x) { return /^hp:/.test(x); }) ? 'pilih' : 'lihat';
+    return '<div class="medan" id="blokHp"><label>Akses di HP</label><div class="bantu" style="margin:-2px 0 6px">Di laptop dan tablet akun ini tetap bekerja seperti biasa.</div>' +
+      '<div class="segmen penuh" id="segHp"><button type="button" data-v="lihat">Hanya lihat stok</button><button type="button" data-v="pilih">Pilih sendiri</button><button type="button" data-v="semua">Semua menu</button></div><input type="hidden" name="hp_cara" value="' + cara + '">' +
+      '<div class="bantu" id="ketHp"></div><div class="kartu-dalam" id="daftarHp" style="padding:2px 14px;margin-top:8px">' + HP.map(function (h) {
+        return '<label class="izin-i">' + ik(h[1], 's') + '<span class="tengah"><b class="kecil">' + h[2] + '</b><small>' + h[3] + '</small></span><span class="saklar"><input type="checkbox" data-hp="' + h[0] + '"' + (z.indexOf(h[0]) > -1 ? ' checked' : '') + '><span></span></span></label>';
+      }).join('') + '</div></div>';
   }
   function formPengguna(u) {
     var baru = !u; u = u || { peran: 'kasir', aktif: true, nama: '', email: '', username: '' };
@@ -273,11 +283,14 @@
       kaki: (baru || (Sesi.me && Sesi.me.id === u.id) ? '' : '<button class="btn hantu bahaya-teks" id="btnHapusUser" style="margin-right:auto">' + ik('trash-2', 's') + 'Hapus akun</button>') + '<button class="btn" data-tutup>Batal</button><button class="btn utama" id="btnSimpanUser">' + ik('check', 's') + 'Simpan</button>',
       saatBuka: function (lp, m) {
         var f = lp.querySelector('#fUser'), seg = lp.querySelector('#segPeran');
-        var atur = function () { var p = f.peran.value; $$('button', seg).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === p); }); var bi = lp.querySelector('#blokIzin'); if (bi) bi.hidden = p !== 'kasir';
+        var atur = function () { var p = f.peran.value; $$('button', seg).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === p); }); ['#blokIzin', '#blokHp'].forEach(function (x) { var bi = lp.querySelector(x); if (bi) bi.hidden = p !== 'kasir'; });
           f.sebutan.placeholder = p === 'owner' ? 'Pemilik Apotek' : 'Kasir'; lp.querySelector('#usContoh').innerHTML = (p === 'owner' ? ['Pemilik Apotek', 'Apoteker', 'Apoteker Penanggung Jawab', 'Owner', 'Admin'] : ['Kasir', 'Apoteker', 'Asisten Apoteker', 'Admin Toko']).map(function (x) { return '<button type="button" class="chip-pilih" data-sbt="' + x + '">' + x + '</button>'; }).join(''); };
         lp.querySelector('#usContoh').onclick = function (e) { var b = e.target.closest('[data-sbt]'); if (b) f.sebutan.value = b.dataset.sbt; };
         var sb = lp.querySelector('#segBatas'), aturB = function () { $$('button', sb).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === f.batas_perangkat.value); }); };
         sb.onclick = function (e) { var b = e.target.closest('button'); if (b) { f.batas_perangkat.value = b.dataset.v; aturB(); } }; aturB();
+        var sh = lp.querySelector('#segHp'), KET = { lihat: 'Di HP hanya bisa membuka Cek Stok dan daftar Kedaluwarsa. Tidak bisa menjual, menginput, atau mengubah apa pun.', pilih: 'Cek Stok dan Kedaluwarsa selalu bisa dibuka. Nyalakan menu lain yang diizinkan:', semua: 'Semua menu akun ini bisa dipakai di HP.' };
+        var aturHp = function () { var v = f.hp_cara.value; $$('button', sh).forEach(function (b) { b.classList.toggle('aktif', b.dataset.v === v); }); lp.querySelector('#ketHp').textContent = KET[v]; lp.querySelector('#daftarHp').hidden = v !== 'pilih'; };
+        if (sh) { sh.onclick = function (e) { var b = e.target.closest('button'); if (b) { f.hp_cara.value = b.dataset.v; aturHp(); } }; aturHp(); }
         var pd = lp.querySelector('#prkForm');
         if (!baru) Q('pengguna.list', {}, { paksa: true }).then(function (L) { var x = L.filter(function (y) { return y.id === u.id; })[0]; if (x && pd.isConnected) { u.perangkat = x.perangkat; pd.innerHTML = htmlPerangkat(u); } }).catch(function () { });      // daftar perangkat selalu yang terbaru
         pd.onclick = function (e) {
@@ -289,7 +302,7 @@
         atur();
         lp.querySelector('#btnSimpanUser').onclick = function () {
           var v = Form.nilai(f); if (!baru) v.id = u.id; else v.aktif = true; v.perangkat = Perangkat.data();
-          if (lp.querySelector('#blokIzin')) v.izin = v.peran === 'kasir' ? $$('[data-izin]', lp).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.izin; }) : [];
+          if (lp.querySelector('#blokIzin')) v.izin = v.peran === 'kasir' ? $$('[data-izin]', lp).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.izin; }).concat(!sh ? [] : v.hp_cara === 'semua' ? ['hp:semua'] : v.hp_cara === 'pilih' ? $$('[data-hp]', lp).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.hp; }) : []) : []; delete v.hp_cara;
           simpanForm(f, this, 'pengguna.simpan', v, [['pengguna.list', {}]], baru ? 'Pengguna ditambahkan.' : 'Perubahan tersimpan.').then(function (res) {
             m.tutup(); Router.muatUlang(); if (Sesi.me && res.data.id === Sesi.me.id) Shell.segarkanLencana();
             if ((baru || !u.username) && res.data.username) setTimeout(function () { formPin(res.data); }, 280);
@@ -692,8 +705,11 @@
     return Q('niaga.setelan', {}).then(function (d) {
       if (ctx.basi()) return;
       var contoh = 10000;
-      w.innerHTML = kepala('Harga Golongan & Piutang', 'Harga untuk pelanggan Member, Klinik/Instansi, dan Grosir/Toko Obat, tempo piutang bawaan, serta lokasi penyimpanan barang masuk.') +
-        '<form id="fNiaga"><div class="kartu"><div class="kartu-kepala"><div><h3>' + ik('percent', 's') + ' Potongan harga per golongan pelanggan</h3><div class="sub">Berlaku otomatis di Kasir saat pelanggan golongan ini dipilih. Kosongkan atau 0 = tanpa potongan umum.</div></div></div>' +
+      w.innerHTML = kepala('Harga Jual & Piutang', 'Nama 4 harga jual dan penjualan yang memakainya, potongan untuk golongan pelanggan, tempo piutang, serta lokasi barang masuk.') +
+        '<form id="fNiaga">' + (d.harga ? '<div class="kartu" style="margin-bottom:var(--gap)"><div class="kartu-kepala"><div><h3>' + ik('tag', 's') + ' 4 harga jual</h3><div class="sub">Tiap satuan obat bisa punya 4 harga. Di Kasir, harganya berganti sendiri mengikuti jenis penjualan.</div></div></div><div class="harga-atur">' +
+          d.harga.map(function (h) { return '<div class="ha-i"><span class="ha-no">' + h.no + '</span><div class="medan"><label>Nama harga</label><input class="input" data-hn="' + h.no + '" maxlength="20" value="' + esc(h.nama) + '"></div><div class="medan"><label>Dipakai untuk</label>' +
+            (h.no === 1 ? '<input class="input" value="Umum (harga dasar)" disabled>' : '<select class="input" data-ht="' + h.no + '"><option value="">Dipilih sendiri di Kasir</option>' + d.tipe.filter(function (t) { return t !== 'Umum'; }).map(function (t) { return '<option' + (t === h.tipe ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>') + '</div></div>'; }).join('') +
+          '</div><p class="bantu" style="margin-top:8px">Harga 2, 3, atau 4 yang belum diisi di sebuah obat otomatis memakai Harga 1.</p></div>' : '') + '<div class="kartu"><div class="kartu-kepala"><div><h3>' + ik('percent', 's') + ' Potongan harga per golongan pelanggan</h3><div class="sub">Berlaku otomatis di Kasir saat pelanggan golongan ini dipilih. Kosongkan atau 0 = tanpa potongan umum.</div></div></div>' +
         '<div class="gol-atur">' + d.golongan.map(function (g) {
           var v = d.persen[g] || '';
           return '<div class="medan"><label>' + esc(g) + '</label><div class="input-akhir"><input class="input angka" name="persen_' + esc(g) + '" data-gol="' + esc(g) + '" type="number" min="0" max="99" step="0.5" inputmode="decimal" value="' + v + '" placeholder="0"><span>%</span></div>' +
@@ -719,7 +735,8 @@
       f.onsubmit = function (e) {
         e.preventDefault();
         var persen = {}; $$('[data-gol]', f).forEach(function (i) { if (i.value.trim() !== '') persen[i.dataset.gol] = +i.value; });
-        simpanForm(f, f.querySelector('[type=submit]'), 'niaga.simpan', { persen: persen, tempo: f.tempo.value, lokasi: f.lokasi.value }, Katalog.sesudah().concat([['niaga.setelan', {}]]), 'Harga golongan & piutang tersimpan.')
+        var harga = d.harga ? d.harga.map(function (h) { var t = f.querySelector('[data-ht="' + h.no + '"]'); return { nama: f.querySelector('[data-hn="' + h.no + '"]').value.trim(), tipe: h.no === 1 ? 'Umum' : t.value }; }) : undefined;
+        simpanForm(f, f.querySelector('[type=submit]'), 'niaga.simpan', { harga: harga, persen: persen, tempo: f.tempo.value, lokasi: f.lokasi.value }, Katalog.sesudah().concat([['niaga.setelan', {}]]), 'Harga golongan & piutang tersimpan.')
           .then(function (res) { Katalog.terimaSesudah(res); }).catch(function () { });
       };
     });

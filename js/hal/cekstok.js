@@ -6,21 +6,34 @@
  * ===================================================================== */
 (function () {
   var PER = 40;
-  function st() { return HST.cekstok = HST.cekstok || { q: '', kat: '', n: PER }; }
+  function st() { return HST.cekstok = HST.cekstok || { q: '', kat: '', n: PER, tab: '', ed: 'dekat' }; }
   Router.daftar('cekstok', {
     judul: 'Cek Stok', pakaiKatalog: true,
     render: function (ctx) {
-      var s = st(); if (ctx.q.q != null) s.q = ctx.q.q;
+      var s = st(); if (ctx.q.q != null) s.q = ctx.q.q; if (ctx.q.tab != null) s.tab = ctx.q.tab === 'ed' ? 'ed' : '';
+      var lihat = Sesi.hpLihat();                                          // v1.22.0: di HP karyawan hanya melihat, tanpa tombol input
       if (!Katalog.siap) { Barang.menungguKatalog(ctx.el); return; }
       var offline = navigator.onLine === false;
       ctx.el.innerHTML =
-        '<div class="cek-kepala cs-kepala"><div class="cek-judul"><h1>Cek Stok & Harga</h1><button class="btn kecil' + ((Sesi.boot.badge || {}).perluPindah ? ' garis-p' : '') + '" data-aksi="mutasi">' + ik('move', 's') + 'Gudang ⇄ Etalase' + ((Sesi.boot.badge || {}).perluPindah ? ' <span class="lencana statis">' + Sesi.boot.badge.perluPindah + '</span>' : '') + '</button><button class="btn kecil" data-aksi="lembar">' + ik('printer', 's') + 'Lembar opname</button></div><p class="redup kecil">' + ik(offline ? 'cloud-off' : 'cloud', 's') + ' Katalog di perangkat · diperbarui ' + esc((Katalog.waktu || '').slice(11) || '-') + (offline ? ' · <b>sedang offline</b>, pencarian tetap jalan' : '') + '</p>' +
-        '<div class="input-ikon cari-besar">' + ik('search') + '<input class="input" id="cariCek" placeholder="Nama obat, zat aktif, barcode, atau rak…" value="' + esc(s.q) + '" autocomplete="off" enterkeyhint="search"></div>' +
-        '<div class="chip-baris"><button class="chip-pilih' + (!s.kat ? ' aktif' : '') + '" data-kat="">Semua</button>' + Katalog.kategori().filter(function (k) { return k.aktif && !k.otomatis; }).map(function (k) {
-          return '<button class="chip-pilih' + (s.kat === k.id ? ' aktif' : '') + '" data-kat="' + esc(k.id) + '"><i class="titik" style="color:' + esc(Barang.warnaKat(k)) + '"></i>' + esc(k.nama) + '</button>';
+        '<div class="cek-kepala cs-kepala"><div class="cek-judul"><h1>Cek Stok & Harga</h1>' + (lihat ? '' : '<button class="btn kecil' + ((Sesi.boot.badge || {}).perluPindah ? ' garis-p' : '') + '" data-aksi="mutasi">' + ik('move', 's') + 'Gudang ⇄ Etalase' + ((Sesi.boot.badge || {}).perluPindah ? ' <span class="lencana statis">' + Sesi.boot.badge.perluPindah + '</span>' : '') + '</button><button class="btn kecil" data-aksi="lembar">' + ik('printer', 's') + 'Lembar opname</button>') + '</div><p class="redup kecil">' + ik(offline ? 'cloud-off' : 'cloud', 's') + ' Katalog di perangkat · diperbarui ' + esc((Katalog.waktu || '').slice(11) || '-') + (offline ? ' · <b>sedang offline</b>, pencarian tetap jalan' : '') + '</p>' +
+        '<div class="segmen penuh cs-tab"><button data-tab="" class="' + (s.tab ? '' : 'aktif') + '">Stok & harga</button><button data-tab="ed" class="' + (s.tab ? 'aktif' : '') + '">Kedaluwarsa</button></div><div class="input-ikon cari-besar">' + ik('search') + '<input class="input" id="cariCek" placeholder="Nama obat, zat aktif, barcode, atau rak…" value="' + esc(s.q) + '" autocomplete="off" enterkeyhint="search"></div>' +
+        '<div class="kat-teks"><button class="' + (!s.kat ? 'aktif' : '') + '" data-kat="">Semua</button>' + Katalog.kategori().filter(function (k) { return k.aktif && !k.otomatis; }).map(function (k) {
+          return '<button class="' + (s.kat === k.id ? 'aktif' : '') + '" data-kat="' + esc(k.id) + '">' + esc(k.nama) + '</button>';
         }).join('') + '</div></div><div id="hasilCek"></div>';
       var cari = $('#cariCek', ctx.el), w = $('#hasilCek', ctx.el);
+      /* v1.22.0: daftar kedaluwarsa, hanya untuk dibaca. Memakai katalog di perangkat, jadi tetap tampil saat offline. */
+      function gambarED() {
+        var F = [['dekat', 'Dalam 90 hari'], ['kedaluwarsa', 'Sudah lewat'], ['h30', '30 hari'], ['h60', '60 hari'], ['h90', '90 hari'], ['semua', 'Semua']], L = [];
+        Katalog.cari(s.q, { kat: s.kat }).forEach(function (p) { Katalog.batch(p.id).forEach(function (b) { if (b.ed && b.sisa > 0) L.push({ p: p, b: b, lv: Barang.levelED(b.ed) }); }); });
+        var masuk = function (x, f) { return f === 'semua' || (f === 'dekat' ? x.lv.level !== 'aman' : x.lv.level === f); };
+        var d = L.filter(function (x) { return masuk(x, s.ed); }).sort(function (a, b) { return a.b.ed < b.b.ed ? -1 : a.b.ed > b.b.ed ? 1 : a.p.nama.localeCompare(b.p.nama); });
+        w.innerHTML = '<div class="chip-baris">' + F.map(function (f) { return '<button class="chip-pilih' + (f[0] === s.ed ? ' aktif' : '') + '" data-ed="' + f[0] + '">' + f[1] + ' <span>' + Fmt.angka(L.filter(function (x) { return masuk(x, f[0]); }).length) + '</span></button>'; }).join('') + '</div>' +
+          (d.length ? '<div class="ed-daftar">' + d.slice(0, s.n).map(function (x) {
+            return '<button class="bt-i ' + x.lv.kelas + '" data-pid="' + esc(x.p.id) + '"><div class="ed-nama"><b>' + esc(x.p.nama) + '</b><small>Rak ' + esc(x.p.rak || '—') + ' · sisa ' + esc(Barang.rincian(x.p, x.b.sisa)) + '</small></div><div class="bt-kode"><small>No. batch</small><b>' + esc(x.b.no) + '</b></div><div class="bt-ed"><small>Kedaluwarsa (ED)</small><b>' + Fmt.tgl(x.b.ed) + '</b><em>' + (x.lv.hari < 0 ? ik('lock', 's') + 'Lewat ' + Fmt.angka(-x.lv.hari) + ' hari' : Fmt.angka(x.lv.hari) + ' hari lagi') + '</em></div></button>';
+          }).join('') + '</div>' + (d.length > s.n ? '<div style="text-align:center;margin-top:14px"><button class="btn" data-aksi="lagi">Tampilkan lebih banyak (' + Fmt.angka(d.length - s.n) + ')</button></div>' : '') : '<div class="kartu kosong">' + ik('circle-check') + '<h3>Tidak ada di daftar ini</h3><p class="redup">Tidak ada batch yang cocok dengan pilihan ini.</p></div>');
+      }
       function gambar() {
+        if (s.tab === 'ed') return gambarED();
         var d = Katalog.cari(s.q, { kat: s.kat }), tampil = d.slice(0, s.n);
         if (!d.length) { w.innerHTML = '<div class="kartu kosong">' + ik('search') + '<h3>Obat tidak ditemukan</h3><p class="redup">Periksa ejaan, coba zat aktifnya, atau tanyakan ke apoteker.</p></div>'; return; }
         w.innerHTML = '<div class="daftar-cek">' + tampil.map(function (p) {
@@ -45,11 +58,13 @@
         var r = Katalog.cari(cari.value, { kat: s.kat }); if (r.length === 1) Barang.detail(r[0].id);
       });
       ctx.on('click', '[data-kat]', function (e, t) { s.kat = t.dataset.kat; s.n = PER; $$('[data-kat]', ctx.el).forEach(function (x) { x.classList.toggle('aktif', x === t); }); gambar(); });
+      ctx.on('click', '[data-tab]', function (e, t) { s.tab = t.dataset.tab; s.n = PER; $$('[data-tab]', ctx.el).forEach(function (x) { x.classList.toggle('aktif', x === t); }); gambar(); });
+      ctx.on('click', '[data-ed]', function (e, t) { s.ed = t.dataset.ed; s.n = PER; gambar(); });
       ctx.on('click', '[data-pid]', function (e, t) { Barang.detail(t.dataset.pid); });
       ctx.aksi('lagi', function () { s.n += PER; gambar(); });
       ctx.aksi('lembar', LembarOpname.buka);
       ctx.aksi('mutasi', function () { Mutasi.buka(); });
-      if (ctx.q.pindah) ctx.nanti(function () { Mutasi.buka(); });
+      if (ctx.q.pindah && !lihat) ctx.nanti(function () { Mutasi.buka(); });
       ctx.nanti(function () { if (window.matchMedia('(min-width: 768px)').matches) cari.focus(); });
     }
   });

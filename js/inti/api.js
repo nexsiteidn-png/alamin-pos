@@ -258,7 +258,15 @@ var Sesi = {
     catch (e) { return false; }
   },
   kedaluwarsaSejak: function (t) { try { var b = t.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '='; return Date.now() - JSON.parse(decodeURIComponent(escape(atob(b)))).x; } catch (e) { return Infinity; } },
-  bisa: function (z) { var m = this.me; return !!m && (m.peran === 'owner' || (m.izin || []).indexOf(z) > -1); },      // v1.7.0: hak akses khusus (server tetap memeriksa ulang)
+  /* v1.22.0: pembatasan akun Kasir di HP. Bawaannya hanya melihat stok & kedaluwarsa; Owner mengaturnya per akun di Pengaturan > Pengguna. */
+  diHp: function () {
+    if (this._hp === undefined) { var n = navigator, s = window.screen || {}; this._hp = !!(n.userAgentData && n.userAgentData.mobile) || /iPhone|iPod|Android.+Mobile/i.test(n.userAgent || '') || (window.matchMedia('(pointer: coarse)').matches && Math.min(s.width || 9999, s.height || 9999) < 600); }
+    return this._hp;
+  },
+  hpBatas: function () { var m = this.me; return !!(m && m.peran === 'kasir' && this.boot && this.boot.hpAtur && (m.izin || []).indexOf('hp:semua') < 0 && this.diHp()); },
+  hpBoleh: function (id) { if (!this.hpBatas() || id === 'cekstok' || id === 'profil') return true; return (this.me.izin || []).indexOf('hp:' + ({ kasir: 'kasir', riwayat: 'riwayat', pelanggan: 'pelanggan' }[id] || 'input')) > -1; },
+  hpLihat: function () { return this.hpBatas() && (this.me.izin || []).indexOf('hp:input') < 0; },              // di HP hanya melihat: tombol input disembunyikan
+  bisa: function (z) { if (z !== 'diskon' && this.hpLihat()) return false; var m = this.me; return !!m && (m.peran === 'owner' || (m.izin || []).indexOf(z) > -1); },      // v1.7.0: hak akses khusus (server tetap memeriksa ulang)
   simpan: function (token, me) {
     API.token = token; this.habis = false; this.me = me; this.uid = me.id;
     try { localStorage.setItem(this.K_TOKEN, token); localStorage.setItem(this.K_ME, JSON.stringify(me)); } catch (e) { }

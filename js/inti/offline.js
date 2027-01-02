@@ -123,7 +123,7 @@ var Katalog = {
     if (this.tab && Object.keys(d.tab).every(function (k) { return self.tab[k] === d.tab[k]; })) return;            // sudah diterima lewat jalur lain
     var urut = sama(this.tab, d.dari), baru = {}, ada = {}; d.pids.forEach(function (id) { h[id] = 1; }); d.master.produk.forEach(function (p) { baru[p.id] = p; });
     m.produk = m.produk.map(function (p) { if (!h[p.id]) return p; ada[p.id] = 1; return baru[p.id] || null; }).filter(Boolean).concat(d.master.produk.filter(function (p) { return !ada[p.id]; }));
-    ['kategori', 'golongan', 'hargaGol', 'lokasiMasuk', 'supplier', 'rak', 'ikon'].forEach(function (k) { if (d.master[k] !== undefined) m[k] = d.master[k]; });
+    ['kategori', 'golongan', 'hargaGol', 'hargaDaftar', 'lokasiMasuk', 'supplier', 'rak', 'ikon'].forEach(function (k) { if (d.master[k] !== undefined) m[k] = d.master[k]; });
     if (d.master.supplierLama) m.supplierLama = Object.assign({}, m.supplierLama, d.master.supplierLama);
     this._supDari = null;
     d.pids.forEach(function (id) { if (d.stok.stok[id] === undefined) delete s.stok[id]; else s.stok[id] = d.stok.stok[id]; });
@@ -261,6 +261,7 @@ var Katalog = {
     var o = {}; this.batch(p.id).forEach(function (b) { if (b.sup && b.sup !== p.pbf && S[b.sup]) o[b.sup] = 1; });
     return { id: S[p.pbf] ? p.pbf : '', nama: S[p.pbf] || '', lain: Object.keys(o).length };
   },
+  hargaDaftar: function () { return (this.m && this.m.hargaDaftar) || [{ no: 1, nama: 'Umum', tipe: 'Umum' }]; },           // v1.22.0: server lama belum mengirimnya → hanya Harga 1
   hargaGol: function () { return (this.m && this.m.hargaGol) || {}; },              // v7: potongan % per golongan pelanggan
   cari: function (q, opsi) {
     opsi = opsi || {}; q = String(q || '').trim().toLowerCase();
@@ -339,7 +340,7 @@ var Antrean = {
     return API.panggil(aksi, this.bisaAntre(aksi) ? p : payload, { sesudah: o.sesudah, lengkap: o.lengkap }).catch(function (er) { if (er.code === 'JARINGAN' && self.bisaAntre(aksi)) return simpan(); throw er; });
   },
   /* Pita di atas halaman: apa saja yang masih menunggu dikirim, dan bila datanya bukan yang terbaru */
-  HAL: { pengeluaran: /^pengeluaran\./, kas: /^(kas|pengeluaran)\./, pelanggan: /^(pelanggan|piutang)\./, supplier: /^(supplier|faktur|sp|retur\.beli|stok\.masuk)/, riwayat: /^(penjualan|retur\.jual|transaksi)/, inventori: /^(stok|retur\.beli)/, library: /^(produk|rak|kategori)/ },
+  HAL: { pengeluaran: /^pengeluaran\./, kas: /^(kas|pengeluaran)\./, pelanggan: /^(pelanggan|piutang)\./, supplier: /^(supplier|faktur|sp|retur\.beli|stok\.masuk)/, riwayat: /^(penjualan|retur\.jual|transaksi)/, inventori: /^(stok|retur\.beli|produk|rak|kategori)/ },
   TAMPIL: /^(pengeluaran|pelanggan|kas)\./,                              // halamannya sudah menampilkan sendiri data yang sedang disimpan
   /* Yang sedang dikirim untuk satu jenis data: { baru: [item], ubah: {id: payload}, hapus: {id: 1} } → dipakai halaman supaya hasilnya langsung terlihat */
   tertunda: function (simpan, hapus) {

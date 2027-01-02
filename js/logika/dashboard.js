@@ -90,7 +90,7 @@ CC.daftar('dash.data', {
       { id: 'transfer', label: 'Transfer', nilai: kini.m_transfer, n: kini.n_transfer },
       { id: 'kartu', label: 'Kartu Debit/Kredit', nilai: kini.m_kartu, n: kini.n_kartu }
     ];
-    var tipe = [{ id: 'umum', label: 'Umum', n: kini.t_umum }, { id: 'resep', label: 'Resep Dokter', n: kini.t_resep }, { id: 'online', label: 'Pesanan Online', n: kini.t_online }];
+    var tipe = [{ id: 'umum', label: 'Umum & Grosir', n: kini.t_umum }, { id: 'resep', label: 'Resep Dokter', n: kini.t_resep }, { id: 'online', label: 'Pesanan Online', n: kini.t_online }];
 
     // Produk & kategori dari Rekap_Produk (bulanan)
     var bulanDari = R.dari.slice(0, 7), bulanSampai = R.sampai.slice(0, 7);

@@ -59,7 +59,7 @@ var App = {
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }          // minta peramban tidak menghapus data offline
     // v1.7.0: siapkan SEMUA menu milik akun ini selagi perangkat luang — skripnya, lalu datanya sedikit demi sedikit.
     // Hasilnya: membuka menu mana pun langsung tampil, dan tetap bisa dibuka saat offline.
-    var uid = Sesi.uid, menu = (Sesi.boot.menu || []).filter(function (m) { return m.siap && m.id !== 'pengaturan' && m.id !== 'profil'; });
+    var uid = Sesi.uid, menu = Router.izinMenu().filter(function (m) { return m.siap && m.id !== 'pengaturan' && m.id !== 'profil'; });
     var kerja = function () {
       var nanti = [];                                                 // v1.15.0: halaman utama semua menu dulu, baru tab & laporan lainnya
       menu.reduce(function (p, m) { return p.then(function (L) { return Router.siapkan(m.id).then(function (d) { if (d && d.muatLuring) nanti = nanti.concat(d.muatLuring()); return L.concat(d && d.muat ? d.muat({}) : []); }, function () { return L; }); }); }, Promise.resolve([]))

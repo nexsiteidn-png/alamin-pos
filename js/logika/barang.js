@@ -60,7 +60,7 @@ CC.katalogMaster_ = function (peran, hanya) {            // hanya: { id produk: 
     if (owner) { o.hpp = CC.angka(p.hpp); o.diubah = p.diubah || ''; o.pbf = sup[p.pbf_id] ? p.pbf_id : (dariBatch[p.id] || [])[1] || ''; }
     return o;
   });
-  var hasil = { kategori: kategori, produk: produk, golongan: CC.GOLONGAN.map(function (g) { return [g[0], g[1], g[2], g[3]]; }), hargaGol: CC.persenGolongan_() };
+  var hasil = { kategori: kategori, produk: produk, golongan: CC.GOLONGAN.map(function (g) { return [g[0], g[1], g[2], g[3]]; }), hargaGol: CC.persenGolongan_(), hargaDaftar: CC.hargaDaftar(CC.setelan().harga_daftar) };
   hasil.ikon = CC.ikonKategori_(); if (owner) hasil.rak = CC.rakDaftar_();           // v1.14.0: gambar kategori unggahan & daftar nomor rak buatan sendiri
   if (owner) hasil.lokasiMasuk = CC.lokasiDari(CC.setelan().lokasi_masuk);        // v7: bawaan pilihan lokasi di form barang masuk
   if (owner) hasil.supplier = CC.env.db.all('Supplier').filter(function (s) { return CC.bool(s.aktif); }).map(function (s) { return { id: s.id, nama: s.nama, tempo: CC.angka(s.tempo_hari) }; });
@@ -77,7 +77,7 @@ CC.persenGolongan_ = function () {
 };
 CC.hargaGolValid_ = function (v, harga) {
   var o = CC.json(v, {}) || {}, h = {};
-  Object.keys(o).forEach(function (k) { var x = Math.round(CC.angka(o[k])); if ((CC.KAT_HARGA || []).indexOf(k) > -1 && x > 0 && (!harga || x < harga)) h[k] = x; });
+  Object.keys(o).forEach(function (k) { var x = Math.round(CC.angka(o[k])); if (x > 0 && (/^H[234]$/.test(k) || ((CC.KAT_HARGA || []).indexOf(k) > -1 && (!harga || x < harga)))) h[k] = x; });
   return h;
 };
 CC.katalogStok_ = function (peran, hanya) {
@@ -163,7 +163,7 @@ CC.daftar('produk.simpan', {
       if (i > 0 && !(s.isi > sat[i - 1].isi)) f.satuan = 'Isi ' + s.satuan + ' harus lebih besar dari ' + sat[i - 1].satuan + ' (dalam ' + sat[0].satuan + ').';
       if (s.harga_jual < 0) f.satuan = 'Harga jual ' + s.satuan + ' tidak boleh minus.';
       else if (!s.harga_jual && !belumHarga && !(satLama[i] && !(CC.angka(satLama[i].harga_jual) > 0))) f.satuan = satLama[i] ? 'Harga jual ' + s.satuan + ' sebelumnya Rp ' + CC.angka(satLama[i].harga_jual) + ', tidak boleh dikosongkan.' : 'Harga jual ' + s.satuan + ' wajib diisi.';
-      if (!s.harga_jual && (s.jenjang.length || Object.keys(s.gol).some(function (k) { return CC.angka(s.gol[k]); }))) f.satuan = 'Isi dulu harga jual ' + s.satuan + ' sebelum harga grosir atau golongan.';
+      if (!s.harga_jual && (s.jenjang.length || Object.keys(s.gol).some(function (k) { return CC.angka(s.gol[k]); }))) f.satuan = 'Isi dulu harga jual ' + s.satuan + ' sebelum harga lainnya.';
       // Tahap 7: harga grosir bertingkat — jumlah minimal naik, harga turun, di bawah harga umum
       s.jenjang.forEach(function (j, k) {
         if (!(j[0] >= 2)) f.jenjang = s.satuan + ': jumlah minimal harga grosir paling sedikit 2.';
@@ -175,7 +175,8 @@ CC.daftar('produk.simpan', {
       var gol = {};
       Object.keys(s.gol).forEach(function (k) {
         var v = Math.round(CC.angka(s.gol[k])); if (!v) return;
-        if ((CC.KAT_HARGA || []).indexOf(k) < 0) f.harga_gol = 'Golongan harga "' + k + '" tidak dikenal.';
+        if (/^H[234]$/.test(k)) { if (v < 0) f.harga_gol = s.satuan + ': Harga ' + k.charAt(1) + ' tidak boleh minus.'; else gol[k] = v; }        // v1.22.0
+        else if ((CC.KAT_HARGA || []).indexOf(k) < 0) f.harga_gol = 'Golongan harga "' + k + '" tidak dikenal.';
         else if (v < 0 || (s.harga_jual > 0 && v >= s.harga_jual)) f.harga_gol = s.satuan + ': harga ' + k + ' harus lebih murah dari harga umum.';
         else gol[k] = v;
       });

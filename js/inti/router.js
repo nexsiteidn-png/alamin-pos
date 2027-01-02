@@ -12,7 +12,7 @@ var Router = {
   seq: 0, kini: null,
   /* v1.8.0: halaman yang sudah digambar disimpan utuh dan dipasang kembali tanpa menggambar ulang, selama data, stok, tanggal,
    * filter, dan hak aksesnya masih sama. Halaman berisi formulir tidak disimpan (isian lama tidak boleh muncul lagi). */
-  SIMPAN: { dashboard: 1, kasir: 1, laporan: 1, riwayat: 1, library: 1, inventori: 1, pelanggan: 1, supplier: 1, pengeluaran: 1, kas: 1 }, JANGAN: { opname: 1, mutasi: 1, kartu: 1, retur: 1 },
+  SIMPAN: { dashboard: 1, kasir: 1, laporan: 1, riwayat: 1, inventori: 1, pelanggan: 1, supplier: 1, pengeluaran: 1, kas: 1 }, JANGAN: { opname: 1, mutasi: 1, kartu: 1, retur: 1 },
   lemari: {}, lupakan: function () { Router.lemari = {}; },
   tanda: function (id) { try { return JSON.stringify([Sesi.uid, Fmt.hariIni(), window.Katalog && Halaman[id] && Halaman[id].pakaiKatalog ? Katalog.urutan : id === 'kasir' && window.Katalog ? hashData(Katalog.kategori()) : 0, HST[id] || 0, (Sesi.me && Sesi.me.izin) || 0, navigator.onLine === false]); } catch (e) { return Math.random(); } },
   titip: function () {                                                 // dipanggil sebelum pindah: simpan halaman yang sedang tampil
@@ -27,7 +27,7 @@ var Router = {
     return Object.keys(x.pakai).every(function (k) { return Data.c[k] && x.pakai[k] === Data.c[k].h; }) ? x : null;       // v1.15.0: data yang mungkin sudah berubah tetap ditampilkan dulu, lalu disegarkan di latar
   },
   SKRIP: { dashboard: ['js/hal/grafik.js', 'js/hal/dashboard.js'], pengaturan: ['js/hal/pengaturan.js'], profil: ['js/hal/pengaturan.js'],
-    library: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/library.js'], kasir: ['js/logika/hitung.js', 'js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/struk.js', 'js/hal/kasir.js'], inventori: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/retur.js', 'js/hal/mutasi.js', 'js/hal/lembar-opname.js', 'js/hal/inventori.js'], cekstok: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/mutasi.js', 'js/hal/lembar-opname.js', 'js/hal/cekstok.js'],
+    kasir: ['js/logika/hitung.js', 'js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/struk.js', 'js/hal/kasir.js'], inventori: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/library.js', 'js/hal/retur.js', 'js/hal/mutasi.js', 'js/hal/lembar-opname.js', 'js/hal/inventori.js'], cekstok: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/mutasi.js', 'js/hal/lembar-opname.js', 'js/hal/cekstok.js'],
     riwayat: ['js/logika/hitung.js', 'js/hal/struk.js', 'js/hal/retur.js', 'js/hal/riwayat.js'], supplier: ['js/hal/barang.js', 'js/hal/kandungan.js', 'js/hal/retur.js', 'js/hal/suratpesanan.js', 'js/hal/supplier.js'],
     pelanggan: ['js/hal/pelanggan.js'], pengeluaran: ['js/hal/pengeluaran.js'], kas: ['js/hal/grafik.js', 'js/hal/kas.js'], laporan: ['js/hal/grafik.js', 'js/hal/ekspor.js', 'js/hal/laporan.js'] },
   daftar: function (id, def) { Halaman[id] = def; },
@@ -37,8 +37,26 @@ var Router = {
     return { id: jalur[0] || '', sub: jalur[1] || '', q: q };
   },
   ke: function (hash) { if (location.hash === hash) Router.tampilkan(); else location.hash = hash; },
-  menuIzin: function (id) { var m = (Sesi.boot && Sesi.boot.menu) || []; return m.filter(function (x) { return x.id === id; })[0] || null; },
-  awal: function () { var m = (Sesi.boot && Sesi.boot.menu) || []; var siap = m.filter(function (x) { return x.siap; }); return (siap[0] || m[0] || { id: 'profil' }).id; },
+  /* v1.22.0: Library menyatu dengan Inventori, Supplier menyatu dengan Pelanggan. Halamannya tetap dua, menunya satu. Hak akses tetap dari server. */
+  izinMenu: function () {
+    var b = Sesi.boot; if (!b) return [];
+    if (Router._m && Router._m.b === b.menu && Router._m.h === Sesi.hpBatas()) return Router._m.L;
+    var L = b.menu.slice(), ada = function (id) { return L.some(function (x) { return x.id === id; }); };
+    L = L.filter(function (x) { return x.id !== 'library' || !ada('inventori'); }).map(function (x) { return x.id === 'library' ? Object.assign({}, x, { id: 'inventori', judul: 'Inventori', ikon: 'package' }) : x; });
+    L = L.filter(function (x) { return Sesi.hpBoleh(x.id); });
+    Router._m = { b: b.menu, h: Sesi.hpBatas(), L: L }; return L;
+  },
+  menu: function () {
+    var L = Router.izinMenu(), dua = L.some(function (x) { return x.id === 'pelanggan'; }) && L.some(function (x) { return x.id === 'supplier'; });
+    return !dua ? L : L.filter(function (x) { return x.id !== 'supplier'; }).map(function (x) { return x.id === 'pelanggan' ? Object.assign({}, x, { judul: 'Pelanggan & Supplier' }) : x; });
+  },
+  menuIzin: function (id) { return Router.izinMenu().filter(function (x) { return x.id === id; })[0] || null; },
+  /* Pindah antara Pelanggan dan Supplier: dua tombol di atas halaman (hanya bila akunnya boleh membuka keduanya) */
+  duaHalaman: function (kini) {
+    if (!Router.menuIzin('pelanggan') || !Router.menuIzin('supplier')) return '';
+    return '<nav class="dua-hal" aria-label="Pelanggan dan Supplier">' + [['pelanggan', 'users', 'Pelanggan'], ['supplier', 'truck', 'Supplier & Faktur']].map(function (x) { return '<a href="#/' + x[0] + '"' + (x[0] === kini ? ' class="aktif" aria-current="page"' : '') + '>' + ik(x[1], 's') + x[2] + '</a>'; }).join('') + '</nav>';
+  },
+  awal: function () { var m = Router.menu(); var siap = m.filter(function (x) { return x.siap; }); return (siap[0] || m[0] || { id: 'profil' }).id; },
   siapkan: function (id) {
     var m = Router.menuIzin(id);
     var skrip = m && !m.siap ? ['js/hal/segera.js'] : (Router.SKRIP[id] || ['js/hal/segera.js']);
@@ -50,8 +68,9 @@ var Router = {
     if (!Sesi.boot) return;
     var r = Router.parse();
     if (!r.id) { location.replace('#/' + Router.awal()); return; }
+    if (r.id === 'library') { location.replace(location.hash.replace('#/library', '#/inventori')); return; }
     var m = Router.menuIzin(r.id);
-    if (!m) { if (r.id !== 'login') Toast.info('Menu itu tidak tersedia untuk akun Anda.'); location.replace('#/' + Router.awal()); return; }
+    if (!m) { if (r.id !== 'login') Toast.info(Sesi.hpBatas() && (Sesi.boot.menu || []).some(function (x) { return x.id === r.id; }) ? 'Di HP, akun ini hanya untuk melihat stok dan kedaluwarsa. Buka lewat laptop, atau minta Owner mengubah aksesnya.' : 'Menu itu tidak tersedia untuk akun Anda.'); location.replace('#/' + Router.awal()); return; }
     // v1.15.0: aplikasi dibiarkan terbuka sampai ganti hari → pilihan "hari ini / bulan ini" ikut bergeser, tidak tertinggal di tanggal kemarin
     var hr = Fmt.hariIni(); if (Router.hari && Router.hari !== hr) { ['riwayat', 'pengeluaran', 'laporan', 'retur', 'dashboard'].forEach(function (k) { delete HST[k]; }); Router.lupakan(); } Router.hari = hr;
     var seq = ++Router.seq, t0 = performance.now(), isi = $('#isi'), kunci = location.hash;

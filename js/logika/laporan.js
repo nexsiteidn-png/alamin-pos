@@ -103,7 +103,7 @@ CC.lapPenjualan_ = function (R) {
   var total = ['Total', tot.trx, tot.item, tot.kotor, tot.diskon, tot.pb, tot.retur, tot.bersih, tot.hpp, tot.laba, Math.round(CC.bagi_(tot.laba, tot.bersih) * 1000) / 10];
   var semuaM = tot.m.tunai + tot.m.qris + tot.m.transfer + tot.m.kartu + tot.m.piutang;
   var metode = ['tunai', 'qris', 'transfer', 'kartu', 'piutang'].filter(function (m) { return m !== 'piutang' || tot.n.piutang; }).map(function (m) { return [CC.METODE_LABEL[m], tot.n[m], tot.m[m], Math.round(CC.bagi_(tot.m[m], semuaM) * 1000) / 10]; });
-  var tipe = [['Umum', tot.tp[0]], ['Resep Dokter', tot.tp[1]], ['Pesanan Online', tot.tp[2]]].map(function (x) { return [x[0], x[1], Math.round(CC.bagi_(x[1], tot.trx) * 1000) / 10]; });
+  var tipe = [['Umum & Grosir', tot.tp[0]], ['Resep Dokter', tot.tp[1]], ['Pesanan Online', tot.tp[2]]].map(function (x) { return [x[0], x[1], Math.round(CC.bagi_(x[1], tot.trx) * 1000) / 10]; });
   return {
     ringkasan: [['Penjualan kotor', tot.kotor, 'rp'], ['Penjualan bersih', tot.bersih, 'rp'], ['Laba kotor', tot.laba, 'rp'], ['Transaksi', tot.trx, 'n'],
       ['Rata-rata per transaksi', Math.round(CC.bagi_(tot.bersih, tot.trx)), 'rp'], ['Margin kotor', Math.round(CC.bagi_(tot.laba, tot.bersih) * 1000) / 10, 'p']],

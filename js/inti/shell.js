@@ -46,10 +46,10 @@ var Shell = {
     Shell.gambarStatus(Status);
   },
   gambarMenu: function () {
-    var boot = Sesi.boot, menu = boot.menu, badge = boot.badge || {};
+    var boot = Sesi.boot, menu = Router.menu(), badge = boot.badge || {}, dua = !menu.some(function (m) { return m.id === 'supplier'; });
     var lencana = function (id) {
       var n = id === 'dashboard' ? (badge.stokMenipis || 0) + (badge.hampirED || 0) : id === 'inventori' ? (badge.laporanStok || 0) + (badge.perluPindah || 0) : id === 'supplier' ? (badge.jatuhTempo || 0) + (badge.spMenunggu || 0) :
-        id === 'cekstok' ? (badge.perluPindah || 0) : id === 'pelanggan' ? (badge.piutangTempo || 0) : 0;   // v7: perlu dipindah ke etalase, piutang jatuh tempo
+        id === 'cekstok' ? (badge.perluPindah || 0) : id === 'pelanggan' ? (badge.piutangTempo || 0) + (dua && Router.menuIzin('supplier') ? (badge.jatuhTempo || 0) + (badge.spMenunggu || 0) : 0) : 0;   // v7: perlu dipindah ke etalase, piutang jatuh tempo
       return n ? '<span class="lencana">' + n + '</span>' : '';
     };
     $('#menuSisi').innerHTML = menu.map(function (m) {
@@ -69,7 +69,7 @@ var Shell = {
     if (Router.kini) Shell.aktifkan(Router.kini.r.id, Router.kini.ctx.menu.judul);
   },
   aktifkan: function (id, judul) {
-    $$('[data-menu]').forEach(function (a) { a.classList.toggle('aktif', a.getAttribute('data-menu') === id); });
+    $$('[data-menu]').forEach(function (a) { a.classList.toggle('aktif', a.getAttribute('data-menu') === (id === 'supplier' && !$('[data-menu=supplier]') ? 'pelanggan' : id)); });
     var j = $('#judulHal'); if (j) j.textContent = judul || '';
     document.title = (judul ? judul + ' · ' : '') + ((Tema.b && Tema.b.namaApp) || 'ALAMIN POS');
   },
@@ -99,7 +99,7 @@ var Shell = {
   ],
   cari: function (input) {
     var q = input.value.trim().toLowerCase(); if (!q) { Tarik.tutup(); return; }
-    var hasil = Sesi.boot.menu.map(function (m) { return [m.judul, m.id, m.ikon]; });
+    var hasil = Router.menu().map(function (m) { return [m.judul, m.id, m.ikon]; });
     if (Sesi.me.peran === 'owner') hasil = hasil.concat(Shell.INDEKS);
     hasil = hasil.filter(function (x) { return x[0].toLowerCase().indexOf(q) > -1; }).slice(0, 5);
     if (window.Katalog && Katalog.siap) {
@@ -150,7 +150,7 @@ var Shell = {
     API.panggil('auth.boot', {}, { diam: true }).then(function (b) { if (Sesi.boot && hashData(b) !== hashData(Sesi.boot)) { Sesi.terapkanBoot(b); Shell.gambarMenu(); } }).catch(function () { });
   }, 1200),
   lainnya: function () {
-    var menu = Sesi.boot.menu.slice(4), me = Sesi.me;
+    var menu = Router.menu().slice(4), me = Sesi.me;
     Modal.buka({
       judul: 'Menu lainnya',
       isi: '<div class="daftar">' + menu.map(function (m) { return '<a class="daftar-i" href="#/' + m.id + '">' + ik(m.ikon) + '<span class="tengah"><b>' + esc(m.judul) + '</b>' + (m.siap ? '' : '<small>Dibangun di Tahap ' + m.tahap + '</small>') + '</span>' + ik('chevron-right', 's') + '</a>'; }).join('') +
@@ -171,7 +171,7 @@ var Shell = {
       isi: '<div class="daftar">' +
         [['/', 'Fokus ke kolom cari'], ['Esc', 'Tutup jendela / menu'], ['Alt + 1…9', 'Pindah ke menu ke-1 sampai ke-9'], ['Ketik / scan', 'Di layar kasir, langsung masuk ke kolom cari']]
           .map(function (x) { return '<div class="daftar-i"><code class="kode" style="min-width:86px;text-align:center">' + x[0] + '</code><span class="tengah">' + x[1] + '</span></div>'; }).join('') +
-        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.16</b></div>'
+        '</div><div class="panduan" style="margin-top:16px">Versi aplikasi <b>' + esc(window.APP_VERSI) + '</b> · server <b>' + esc(API.versiServer || (API.demo() ? 'demo' : '–')) + '</b> · rilis <b>2026 V.0.17</b></div>'
     });
   },
   keluar: function () {
@@ -216,5 +216,5 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') { if (Tarik.aktif) { Tarik.tutup(); return; } if (Modal.tutupAtas()) return; }
   var ketik = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName) || (e.target && e.target.isContentEditable);
   if (e.key === '/' && !ketik && $('#cariGlobal') && getComputedStyle($('.atas .cari')).display !== 'none') { e.preventDefault(); $('#cariGlobal').focus(); }
-  if (e.altKey && /^[1-9]$/.test(e.key) && Sesi.boot) { var m = Sesi.boot.menu[+e.key - 1]; if (m) { e.preventDefault(); location.hash = '#/' + m.id; } }
+  if (e.altKey && /^[1-9]$/.test(e.key) && Sesi.boot) { var m = Router.menu()[+e.key - 1]; if (m) { e.preventDefault(); location.hash = '#/' + m.id; } }
 });

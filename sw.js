@@ -1,12 +1,12 @@
 /* =====================================================================
- * ALAMIN POS — Service Worker (PWA) · v1.21.0
+ * ALAMIN POS — Service Worker (PWA) · v1.22.0
  *  - Aset aplikasi & halaman: SELALU dari perangkat dulu → buka instan, tidak menunggu internet, tetap jalan offline.
  *  - Berkas berversi (?v=) tidak diunduh ulang; hanya config.js & index.html yang diperiksa di latar.
  *  - API Google Apps Script & login Google: TIDAK PERNAH di-cache.
  *  - Push notification: tampil di panel notifikasi walau aplikasi ditutup; ditekan → buka halaman terkait.
  * Naikkan VERSI setiap rilis agar perangkat mengambil berkas terbaru.
  * ===================================================================== */
-var VERSI = 'alamin-1.21.0', V = '?v=1.21.0';
+var VERSI = 'alamin-1.22.0', V = '?v=1.22.0';
 var JS = ['config', 'inti/ikon', 'inti/util', 'inti/tema', 'inti/api', 'inti/router', 'inti/shell', 'inti/offline', 'inti/sinyal', 'inti/latar-dash', 'inti/push', 'inti/app',
   'hal/login', 'hal/dashboard', 'hal/grafik', 'hal/pengaturan', 'hal/monitoring', 'hal/segera', 'hal/barang', 'hal/kandungan', 'hal/library', 'hal/lembar-opname', 'hal/inventori', 'hal/koreksi', 'hal/cekstok', 'logika/hitung', 'hal/struk', 'hal/kasir',
   'hal/retur', 'hal/riwayat', 'hal/suratpesanan', 'hal/cek', 'vendor/qrcode', 'hal/supplier', 'hal/pelanggan', 'hal/pengeluaran', 'hal/fotofaktur', 'hal/editor-foto', 'hal/cari-foto', 'hal/ekspor', 'hal/laporan', 'hal/mutasi', 'hal/kas', 'logika/impor', 'hal/baca-excel', 'hal/impor'];
@@ -28,7 +28,7 @@ self.addEventListener('activate', function (e) {
 function perbarui(req, kunci) {
   return fetch(req).then(function (res) { if (res && res.ok && res.type === 'basic') { var s = res.clone(); caches.open(VERSI).then(function (c) { c.put(kunci || req, s); }); } return res; });
 }
-/* ---------- Foto produk dari Google Drive (v1.21.0) ----------
+/* ---------- Foto produk dari Google Drive (v1.22.0) ----------
  * drive.google.com tidak mengizinkan isinya dibaca (jawaban "opaque"), dan browser menghitung tiap jawaban seperti itu ±7 MB walau fotonya hanya ±20 KB.
  * Karena itu foto diambil dari alamat Google yang mengizinkan (lh3…/d/ID), sehingga dihitung sesuai ukuran aslinya. Bila ditolak, kembali ke alamat lama. */
 var RUANG = 'alamin-foto', FOTO_MAKS = 3000, FOTO_BURAM = 120, corsGagal = 0, corsJeda = 0, nSimpan = 0, antreTukar = [], tukarJalan = 0;

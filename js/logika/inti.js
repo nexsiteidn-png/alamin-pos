@@ -9,8 +9,8 @@
  * ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) ? CC : {};
 CC.A = CC.A || {};
-CC.VERSI = '1.21.0';
-CC.RILIS = '2026 V.0.16';
+CC.VERSI = '1.22.0';
+CC.RILIS = '2026 V.0.17';
 CC.TAHAP = 7;
 CC.OFFSET_MENIT = 420; // WIB (UTC+7). Bisa diubah lewat pengaturan zona_offset.
 
@@ -103,10 +103,12 @@ CC.IZIN = [
   { id: 'laporan', judul: 'Lihat laporan', ket: 'Buka semua laporan termasuk laba, dan unduh Excel/PDF', ikon: 'chart-column', menu: ['laporan'], modal: true, aksi: ['laporan.data'] },
   { id: 'diskon', judul: 'Diskon manual', ket: 'Memberi diskon bebas di kasir tanpa ditandai untuk diperiksa', ikon: 'percent', menu: [], aksi: [] }
 ];
+/* v1.22.0: yang boleh dibuka akun Kasir di HP. Tanpa tanda = hanya melihat stok & kedaluwarsa. Diterapkan di aplikasi (menu & halaman); hak di server tetap mengikuti peran dan izin. */
+CC.HP_AKSES = ['hp:semua', 'hp:kasir', 'hp:riwayat', 'hp:pelanggan', 'hp:input'];
 CC.izinRapi_ = function (v) {
   var a = Array.isArray(v) ? v : String(v || '').split(',');
   a = a.map(function (x) { return String(x).trim(); });
-  return CC.IZIN.map(function (z) { return z.id; }).filter(function (id) { return a.indexOf(id) > -1; });
+  return CC.IZIN.map(function (z) { return z.id; }).filter(function (id) { return a.indexOf(id) > -1; }).concat(CC.HP_AKSES.filter(function (id) { return a.indexOf(id) > -1; }));
 };
 CC.izinPengguna_ = function (id) {
   try { var r = CC.env.db.get('Pengguna', id); return r && r.peran === 'kasir' && CC.bool(r.aktif) ? CC.izinRapi_(r.izin) : []; } catch (e) { return []; }

@@ -73,7 +73,7 @@
       if (k === 'golonganKhusus') return pilih('golongan', 'Golongan', ['Narkotika', 'Psikotropika', 'Prekursor', 'OOT']);
       if (k === 'kasir') return pilih('kasir', 'Kasir', o.kasir);
       if (k === 'metode') return pilih('metode', 'Metode', o.metode);
-      if (k === 'tipe') return pilih('tipe', 'Jenis', ['Umum', 'Resep Dokter', 'Pesanan Online']);
+      if (k === 'tipe') return pilih('tipe', 'Jenis', ['Umum', 'Resep Dokter', 'Grosir', 'Pesanan Online']);
       if (k === 'status') return pilih('status', 'Status', [['lunas', 'Lunas'], ['void', 'Dibatalkan']]);
       if (k === 'statusStok') return pilih('status', 'Status', ['Aman', 'Menipis', 'Habis']);
       if (k === 'hari') return '<label class="lap-filter"><span>ED dalam</span><select class="input" data-filter="hari">' + [['30', '30 hari'], ['60', '60 hari'], ['90', '90 hari'], ['180', '6 bulan'], ['365', '1 tahun'], ['0', 'Sudah lewat saja']]
